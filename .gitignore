@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Editors and OS files
+.DS_Store
+.idea/
+.vscode/
+
+# Medical data and credentials
+*.dcm
+*.dicom
+*.nii
+*.nii.gz
+*.nrrd
+*.mha
+*.mhd
+credentials.json
+*api_key*
+*access_token*
+data/
+downloads/
+
+# Generated demo outputs
+outputs/
+demo/outputs/
+
+# Large archives
+*.zip
+*.tar
+*.tar.gz
