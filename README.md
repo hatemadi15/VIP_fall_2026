@@ -6,13 +6,14 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 
 - Step 1: literature review completed (cutoff: 2026-09-18).
 - Step 2: lightweight dataset inspection and visualization demo implemented.
-- Step 3: complementary-dataset search intentionally deferred.
+- Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30).
 
 ## Read first
 
 - [Literature review and research gaps](docs/literature_review.md)
 - [Dataset structure, labels, metadata, and linkage](docs/dataset_guide.md)
 - [How the previous AUBMC CT paper connects](docs/previous_paper_notes.md)
+- [Complementary datasets and suggested paper direction](docs/complementary_datasets_and_paper_direction.md)
 
 ## Five-minute demo
 
@@ -47,4 +48,4 @@ Raw CSpineSeg medical data is deliberately excluded from Git. Download it from [
 
 ## Bottom line
 
-CSpineSeg is an anatomical cervical MRI segmentation resource, not a fracture-labeled dataset. The recommended feasible research direction is level-aware, provenance-aware cervical MRI segmentation with uncertainty-based quality control and evaluation restricted to expert masks. Reproducing the attached AUBMC vertebral-compression-fracture classifier would require new pathology labels and is not supported by CSpineSeg alone.
+CSpineSeg is an anatomical cervical MRI segmentation resource, not a fracture-labeled dataset. After the Step 3 search, the recommended directions are (A) benchmarking public spine-MRI tools against CSpineSeg expert masks, (B) a level-aware model trained across datasets with conflicting label protocols, and (D) lumbar-to-cervical degeneration grading validated with new radiologist grades; see [the Step 3 document](docs/complementary_datasets_and_paper_direction.md). Reproducing the attached AUBMC vertebral-compression-fracture classifier would require new pathology labels and is not supported by CSpineSeg alone.

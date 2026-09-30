@@ -1,0 +1,448 @@
+# Complementary datasets and suggested paper direction
+
+**Step 3 of the CSpineSeg project.** Search date: 2026-09-30.
+**Anchor dataset:** Duke CSpineSeg, MIDRC DOI [10.60701/H6K0-A61V](https://doi.org/10.60701/H6K0-A61V).
+**Assumptions agreed with the team:** we have MIDRC access, we have GPU compute, and radiologist time is available.
+
+## Recommendation in one paragraph
+
+Pursue three linked directions:
+
+- **A. Benchmark.** Test public spine-MRI segmentation tools against CSpineSeg's expert masks.
+- **B. Multi-dataset model.** Build a level-aware cervical model trained across datasets that use conflicting label protocols.
+- **D. Degeneration grading.** Transfer lumbar degeneration grading to cervical MRI, validated against new radiologist grades on CSpineSeg.
+
+A and B together make the core paper. It needs only open data plus a short radiologist reading of the test set, and it supports a defensible "beats public state of the art on cervical expert labels" claim. D has the highest novelty. It reuses the same radiologist reading session and the same level-aware model from B, and it turns CSpineSeg from an anatomy-only resource into the first public cervical degeneration benchmark.
+
+Beating the published CSpineSeg Dice by itself is **not** recommended as a paper goal (see Section 1). We also advise against making silver-label quality control the headline contribution, because another group is actively publishing on it.
+
+## How this was researched, and its limits
+
+- Five parallel searches covered:
+  - cervical MRI and spinal cord datasets
+  - lumbar and whole-spine MRI datasets
+  - CT and paired MR–CT datasets
+  - state-of-the-art tools and papers that use CSpineSeg
+  - prior art for each candidate idea, plus venues
+- The claims most important to the recommendation were checked directly against cloned repositories: the official Dice code, the False Confidence splits and results, spine-generic metadata, and whole-spine labels.
+- **Citation counts could not be retrieved.** This environment's network policy blocks Semantic Scholar, Google Scholar, OpenAlex, Crossref, arXiv, nature.com and most publisher sites. Quality was judged instead by venue, research group, recency, Kaggle team counts and GitHub stars.
+  - **Rule applied:** keep work that is old and widely cited, or recent from a reputable venue or established group; flag anything else.
+  - The identifiers needed to fill in counts later are listed in the appendix.
+- Web search hit a session budget limit part-way through. The search is a strong snapshot, not an exhaustive guarantee.
+
+**Legend:**
+- **VERIFIED** means checked in a primary source: a paper page, repository, or data file.
+- **Repo-verified** means checked in cloned code or data.
+- **UNVERIFIED** means seen only in search excerpts or recalled from memory.
+
+---
+
+## 1. What we learned about CSpineSeg itself
+
+These points correct or extend `docs/literature_review.md` and `docs/dataset_guide.md`.
+
+### 1.1 Gold/silver provenance is recoverable (VERIFIED)
+
+- MIDRC's data dictionary has an `annotation_method` field with the values `Clinically_derived`, `Retrospective_expert`, `Retrospective_general` and `Retrospective_auto` ([midrc_dictionary](https://github.com/uc-cdis/midrc_dictionary), `annotation_file.yaml`).
+- The False Confidence code fetches this field from MIDRC's public GraphQL API without a login. It uses project `Open-Duke-CSpineSeg`, where `Retrospective_expert` marks the 491 expert masks ([provenance.py](https://github.com/linusjuni/false-confidence/blob/main/src/false_confidence/splits/provenance.py)). Repo-verified.
+- The demo currently hard-codes provenance as unknown (`demo/cspineseg_demo.py:389`, `:418`). That can now be replaced with this field.
+- Official repo issue #1 (2026-09-15, unanswered) asks the authors for the 491 expert IDs. So this is not widely known yet.
+
+### 1.2 The official Dice metric is non-standard (repo-verified)
+
+- In `DSC_analysis.ipynb`, `calculate_nifti_all_labels_dice_score` averages **2D Dice over every slice along the last axis**. It scores a slice where both masks are empty as **1.0**.
+- Its saved outputs reproduce the published numbers exactly:
+  - ensemble vertebral body 0.9287
+  - ensemble disc 0.9039
+  - 2D model 0.928 / 0.901
+  - 3D full-resolution model 0.925 / 0.900
+- Any comparison against the published baseline must use this function, and should also report standard 3D Dice, HD95 and normalized surface Dice.
+
+### 1.3 The official split and weights are not public (repo-verified)
+
+- The scripts read placeholder paths (`<PATH_TO_TEST_METADATA_CSV>`, `<PATH_TO_CV_SPLITS_JSON>`).
+- The README says trained models are available "via reasonable requests".
+- **Action:** email the authors for the 391/100 split and the weights.
+- **Public alternative:** use the False Confidence split files (repo-verified):
+  - `split_gold.tsv`: 408 gold exams, split 288 / 44 / 76 by patient
+  - `split_mix.tsv`: 1,142 exams, split 798 / 116 / 228
+
+### 1.4 Current best public numbers on expert labels (repo-verified)
+
+**False Confidence mixed-label model** (nnU-Net ResEnc-L, 2D+3D ensemble) on its 76 gold test exams, 3D Dice:
+
+| Reference | Vertebral body | Disc | Macro | HD95 vertebral body |
+|---|---:|---:|---:|---:|
+| Expert masks | 0.922 | 0.872 | 0.897 | 2.09 mm |
+| Silver "ruler" | 0.979 | 0.968 | 0.973 | 0.48 mm |
+
+Scoring against the silver ruler inflates Dice by about 8 points, as that paper reports. These numbers are the most reproducible public baseline for expert-label evaluation.
+
+**Official per-level disc Dice** (2D mid-sagittal, connected components, from `connected_component.ipynb`):
+
+| C2/3 | C3/4 | C4/5 | C5/6 | C6/7 | C7/T1 |
+|---:|---:|---:|---:|---:|---:|
+| 0.915 | 0.900 | 0.894 | 0.871 | 0.879 | 0.907 |
+
+- The mid-cervical levels are hardest and differ significantly from C2/3 and C7/T1.
+- 13 of the 100 test cases are hard-coded as excluded from this analysis.
+- The descriptor reportedly attributes those failures to fused bodies and oblique slices, where even the reference masks break automatic level ordering (UNVERIFIED; from a search excerpt of the supplement). This is a concrete target for B.
+
+### 1.5 Other work using CSpineSeg (update to the literature review)
+
+| Work | Status | Quality verdict | Relevance |
+|---|---|---|---|
+| Zhou et al., [Sci Data 12:1695 (2025)](https://doi.org/10.1038/s41597-025-05975-w) | Peer reviewed | Keep: dataset descriptor, Duke | Baseline |
+| Juni, Feragen, Parikh, [False Confidence, arXiv 2607.07852](https://arxiv.org/abs/2607.07852) | FAIMI 2026 workshop at MICCAI (oral per repo); [code](https://github.com/linusjuni/false-confidence) and splits public, released 2026-09-27 | Keep: established DTU group, workshop level | Provenance-aware **evaluation** is done |
+| Parikh, Frank, Das, Feragen, [Label bias in segmentation, arXiv 2605.06891](https://arxiv.org/abs/2605.06891) | Preprint, May 2026 | Keep with flag: same group, not peer reviewed | **Missed by our literature review.** Adapts confident learning to detect label errors in CSpineSeg silver masks, so silver QC is crowded |
+| Parikh, Das, Feragen, [arXiv 2511.00477](https://arxiv.org/abs/2511.00477) | Preprint, 2025 | Flag: preprint | Machine-generated labels amplify bias (breast MRI); same line of work |
+| Luo et al., [arXiv 2602.09407](https://arxiv.org/abs/2602.09407) | Preprint (also on Research Square) | Keep as a usage example: credible Harvard lab | Single-slice-to-3D reconstruction; **not** a segmentation competitor |
+| MedSegMNIST "SpineSegMNIST3D" (Zenodo 20694762) | Redistribution | **Avoid** | Repackages CSpineSeg; likely conflicts with the MIDRC data use agreement |
+
+---
+
+## 2. Public spine-MRI tools our literature review missed
+
+Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already available off the shelf**. None of these tools has been validated against CSpineSeg's expert masks. That gap is what direction A targets.
+
+| Tool | Output | Level IDs? | License | Year · venue | GitHub stars (2026-09-30) | Quality verdict |
+|---|---|---|---|---|---:|---|
+| [TotalSpineSeg](https://github.com/neuropoly/totalspineseg) | Whole vertebrae C1–sacrum, discs, cord, canal | Yes, anatomical | LGPL-3.0; also inside SCT | 2025 · ISMRM abstract + preprint | 117 | Keep: NeuroPoly; not peer reviewed. Reportedly Dice 0.88 vertebrae / 0.80 discs, 99% labeling, and no cervical segmentation evaluation (UNVERIFIED) |
+| [SPINEPS](https://github.com/Hendrik-code/spineps) + VERIDAH | Vertebra instances, discs (100+X), endplates (200+X); subregions including the **vertebral body (corpus)** | Yes, handles T13/L6 | Apache-2.0 | 2024 · Eur Radiol; VERIDAH arXiv 2601.14066 | 65 | Keep: TUM group. **Its body subregion maps closest to CSpineSeg's body-only protocol** |
+| [TotalSegmentator MRI](https://github.com/wasserth/TotalSegmentator) | `total_mr`: one vertebra class + one disc class; `vertebrae_mr`: per-level vertebrae, no per-level discs | Vertebrae only | Apache-2.0 | 2025 · Radiology | 3,030 | Keep: top venue. Whole vertebrae, not bodies |
+| [nnU-Net](https://github.com/MIC-DKFZ/nnUNet) ResEnc (M/L) | Framework | — | Apache-2.0 | 2021 Nat Methods; "Revisited" MICCAI 2024 | 8,921 | Keep: the in-domain baseline to match |
+| [SpineNetV2](https://github.com/rwindsor1/SpineNet) | Detects and labels vertebral bodies; lumbar grading | Yes | Non-commercial | 2022 tech report (V1 MICCAI 2020) | 59 | Older, established Oxford VGG group; optional |
+| [nnInteractive](https://github.com/MIC-DKFZ/nnInteractive), MedSAM2, SAM-Med3D | Promptable segmentation | No | CC BY-NC-SA (nnInteractive weights) / open | 2024–25 | 502 / 725 / 963 | Useful for annotation and QC, not level-aware |
+| MRSegmentator, VIBESegmentator | Torso MRI; one "spine" class or VIBE-specific | No (VIBE instances moved to SPINEPS) | Apache-2.0 / open | 2025 · Radiol AI / Eur Radiol | 164 / 96 | Not relevant for cervical T2 |
+| VISTA3D / NV-Segment-CTMR | Per-level vertebrae | CT (MR support for levels UNVERIFIED) | NVIDIA license | 2025 · CVPR | 298 | Optional check |
+
+---
+
+## 3. Complementary datasets
+
+### 3.1 Ranked shortlist
+
+**Tier 1: use for A and B**
+
+| Dataset | Size and scope | Labels | License | Quality verdict | Role |
+|---|---|---|---|---|---|
+| [spine-generic multi-subject](https://github.com/spine-generic/data-multi-subject) | 267 participants, **43 sites**, Siemens 180 / Philips 50 / GE 37 (repo-verified); 3D T2w at 0.8 mm isotropic, plus T1w, T2\*w, MT, DWI | Level-specific vertebra and disc masks (`label-spine_dseg`, **generated by TotalSpineSeg active learning**), manual disc points, cord, canal, rootlets; `pathology` = 203 HC / 62 MildCompression / 2 DCM; free-text notes naming levels | CC-BY 4.0 | Keep: Sci Data 2021 + Nat Protoc 2021, NeuroPoly, widely used | Multi-site external test; level supervision; weak cervical pathology labels |
+| [whole-spine, OpenNeuro ds005616](https://github.com/OpenNeuroDatasets/ds005616) | 62 participants, 2 Siemens 3T sites, 3D T2 SPACE 1 mm whole spine + T1w | **Manually** drawn level-specific vertebra and disc masks (Warszawer & Molinier, 2024; repo-verified); `stenosis` column for 23 participants, 6 with cervical levels (repo-verified) | CC0 | Keep with flag: credible group, dataset DOI only | Clean manual level ground truth; test set for A |
+| [SPIDER](https://spider.grand-challenge.org/) | 218 patients, 447 sagittal series (T1, T2, T2-SPACE), 4 Dutch hospitals | Vertebrae, discs, canal with level IDs (numbered **bottom-up**, relative); per-disc grades: Pfirrmann, Modic, herniation, bulging, narrowing, spondylolisthesis, endplate/Schmorl | CC BY 4.0 | Keep: Sci Data 2024; about 106 citations (search excerpt, UNVERIFIED); public leaderboard | Label-protocol partner for B; **grading source for D** |
+| [Multi-scanner lumbar vertebral-body/disc set](https://doi.org/10.1038/s41597-022-01222-8) | 34 patients, 12 scanners, 8 image types | Manual **vertebral bodies** and discs, the **same body-only protocol as CSpineSeg** | UNVERIFIED | Keep: Sci Data 2022, small | Protocol-consistent external test |
+| [ds004507 head positions](https://github.com/OpenNeuroDatasets/ds004507) | 10 healthy subjects × flexion / neutral / extension, sagittal T2w 0.6 mm | Manual cord masks; disc labels on 19/30 scans | CC0 | Keep: Sci Rep 2023, small | Robustness to neck posture |
+
+**Tier 2: extra sources for D**
+
+| Dataset | Size and scope | Labels | License | Quality verdict | Role |
+|---|---|---|---|---|---|
+| [RSNA 2024 Lumbar Spine Degenerative (LumbarDISC)](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification) | 2,697 patients, 8,593 series (sagittal T1, sagittal T2/STIR, axial T2); multi-institution | Severity (normal/mild, moderate, severe) for canal, foraminal and subarticular stenosis at L1/2–L5/S1, with coordinates; **no masks** | **Non-commercial research, no redistribution** | Keep: 1,874 Kaggle teams (RSNA record); Radiology: AI paper; many follow-ups | Canal-stenosis severity source for D |
+| [LSS-MRI AISSLab](https://github.com/AISSLab2025/LSS-MRI-AISSLab-Dataset) | 500 patients, single Turkish hospital, sagittal T2 | Foraminal stenosis boxes (4 grades); 2D **body-only** masks | Non-commercial | Keep with flag: Sci Data 2026; box counts differ between paper and repo | Optional grading and body-only data |
+
+**Tier 3: CT and cross-modality (optional; links to the earlier AUBMC CT paper)**
+
+| Dataset | Size and scope | Labels | License | Quality verdict |
+|---|---|---|---|---|
+| [RSNA 2022 Cervical Spine Fracture](https://www.kaggle.com/competitions/rsna-2022-cervical-spine-fracture-detection) | 2,019 public training CTs (3,112 total from 12 sites) | Fracture per level C1–C7; boxes on 235 studies; whole-vertebra masks on a subset (about 87, UNVERIFIED) | Non-commercial | Keep: 883 Kaggle teams; Radiology: AI 2023 |
+| [VerSe '19/'20](https://github.com/anjany/verse) | 374 CTs | Whole-vertebra masks with levels, centroids, **Genant grades** | CC BY-SA 4.0 | Keep: MedIA 2021 challenge paper; classic benchmark |
+| [SynthRAD2025](https://synthrad2025.grand-challenge.org/) head-and-neck | About 156 freely usable MR–CT pairs covering the neck (T1/bSSFP, not T2) | Registered CT; no spine labels | CC BY-NC, and centre D data must be deleted after the challenge | Keep with flag: Med Phys 2025; license caveats |
+| [CTSpine1K](https://github.com/MIRACLE-Center/CTSpine1K) | 1,005 CTs; cervical cases come from the HNSCC subset | 25 vertebra classes | CC BY-NC-SA | Keep: MICCAI 2024 Open Data, MELBA 2025 |
+
+### 3.2 Label-protocol differences B must handle
+
+| Dataset | Vertebra definition | Discs | Level IDs | Label source |
+|---|---|---|---|---|
+| CSpineSeg | **Body only**; no posterior elements; C1 excluded; fusions as one block | Includes bulge/herniation and adjacent endplates | None | 491 expert + 764 model-generated |
+| SPIDER | Whole vertebra (believed; confirm visually) | Yes | Relative, counted from the bottom | Semi-automatic, expert-supervised |
+| whole-spine | Whole vertebra (TotalSpineSeg-style) | Yes | Anatomical | Manual |
+| spine-generic | Whole vertebra (TotalSpineSeg-style) | Yes | Anatomical | TotalSpineSeg-generated (**silver**) |
+| Multi-scanner lumbar | **Body only** | Yes | Unknown | Manual |
+
+**Leakage and circularity rules:**
+- TotalSpineSeg was trained on spine-generic, whole-spine and SPIDER. SPINEPS was trained on SPIDER's training split. Never score a tool on data it was trained on.
+- spine-generic masks were **produced by TotalSpineSeg**, so scoring TotalSpineSeg against them is circular. For spine-generic, use its manual disc points for level accuracy.
+
+### 3.3 Evaluated and dropped
+
+- **Too small, old or saturated:**
+  - MICCAI 2015 IVD (25 scans)
+  - IVDM3Seg 2018
+  - SCGM Challenge (cord grey matter only)
+  - Akdeniz MS cord set (2D PNG, license unknown)
+- **No spine labels:**
+  - HNTS-MRG 2024
+  - AAPM RT-MAC
+  - OpenMind (114k volumes, mostly head)
+- **No cervical coverage:** SynthRAD2023, Gold Atlas.
+- **Uncertain access:** MRSpineSeg/SpineParseNet, BIMCV MIDAS lumbar subset.
+- **Not public:**
+  - NAKO
+  - UK Biobank (application required)
+  - AO Spine DCM trials
+  - SCIseg multi-site
+  - Oxford Genodisc
+  - SPINEPS/VERIDAH training labels
+  - RSNA hidden test labels
+- **No public cervical myelopathy/stenosis MRI dataset with clinical scores was found.** Large cervical cohorts exist (e.g., Rhee et al. 2025, 7,645 patients, Kang grades), but their data are private. That scarcity is the case for D.
+- **Other portals:** no other spine MRI collection on MIDRC; TCIA spine collections are CT only.
+
+---
+
+## 4. Candidate ideas scored
+
+| Idea | Novelty | Feasibility | Closest prior work | Decision |
+|---|---|---|---|---|
+| **A.** Benchmark public spine tools on CSpineSeg expert masks | Medium–High | Very high | None on cervical expert labels. TotalSpineSeg reportedly left cervical segmentation unevaluated; SPINEPS found cervical weakest (NAKO internal test only) | **Recommended** |
+| **B.** Level-aware model trained across datasets with conflicting label protocols | Medium | High | MultiTalent (MICCAI 2023, DKFZ; CT organs); annotation-style conditioning (MELBA 2022); TotalSpineSeg harmonizes by registration and correction, not conditioning. Nothing spine-specific for body-only vs whole-vertebra | **Recommended** |
+| C. Provenance-aware training + anatomical QC of silver masks | Low–Medium | High | DTU group (2605.06891, 2607.07852); SegAE (JHU, 2026) | Optional add-on to B, not the headline |
+| **D.** Lumbar → cervical degeneration grading | **High** | Medium (needs radiologist grades) | Lumbar only: Monzon, Zisserman, Jamaludin et al., arXiv 2608.04810 (2026). Private-data cervical models: Hallinan (BMC Med Imaging 2024), Spine J 2024. No lumbar → cervical transfer study and no public cervical grading benchmark found | **Recommended** |
+| E. Unsupervised CT → MRI transfer of level labels | Low–Medium | Medium | MRI level labeling already solved (TotalSpineSeg, SPINEPS, TotalSegmentator); Graf et al. 2023 (MRI → CT translation) | Not now; revisit to link with fracture work |
+| F. Cervical morphometry by age/sex | Low–Medium | High | Streckenbach et al. 2022 (10,215 NAKO spine MRIs); CSpineSeg is a clinical, not healthy, cohort | Not now; possible side analysis |
+| G. Metric inflation from silver reference masks | Low | — | Done by False Confidence | Drop |
+
+---
+
+## 5. Recommended direction: A + B + D
+
+### 5.1 How the three connect
+
+```mermaid
+flowchart LR
+    A["A. Benchmark<br/>public tools on CSpineSeg gold"] --> B["B. Multi-dataset model<br/>level-aware C2–T1 bodies + discs"]
+    B -->|"per-level disc/canal crops"| D["D. Degeneration grading<br/>lumbar → cervical transfer"]
+    R["One radiologist reading session<br/>levels + grades per disc"] --> A
+    R --> B
+    R --> D
+```
+
+This mirrors the pipeline pattern of the earlier AUBMC CT paper: localize anatomy, assign levels, then make per-level clinical predictions, with radiologist review. It is applied to cervical MRI, where no public per-level benchmark exists.
+
+### 5.2 Direction A: benchmark public tools on CSpineSeg expert masks
+
+**Question.** How well do public spine-MRI tools segment and label the cervical spine when scored against expert masks, and where do they fail?
+
+**Data.**
+- All **491 expert exams**, identified via MIDRC `annotation_method`. No training is involved, so the full gold set can be used.
+- whole-spine: manual level labels.
+- spine-generic: manual disc points only, for level accuracy.
+
+**Tools.**
+- TotalSpineSeg
+- SPINEPS + VERIDAH
+- TotalSegmentator (`total_mr`, `vertebrae_mr`)
+- In-domain reference: nnU-Net ResEnc-L trained on the False Confidence gold split
+
+**Label mapping.**
+- Map each tool's output to {vertebral body, disc} over C2–T1.
+- SPINEPS: use its vertebral-body subregion.
+- Whole-vertebra tools: report both raw whole-vertebra overlap and a body-only version (derived via SPINEPS subregions, or clipping at the posterior body wall).
+- Drop C1 and anything below T1.
+
+**Metrics.**
+- Official slice-averaged Dice, using the repo function
+- 3D Dice, HD95, normalized surface Dice
+- Level-identification accuracy: per vertebra, and per exam with all levels correct
+- Failures by subgroup: fused segments, hardware, severe degeneration, field of view cut off above T1, scanner/field strength, age and sex
+
+**Level ground truth on CSpineSeg.** Radiologists assign C2–T1 levels on the 76-exam gold test split and on all fused or flagged cases, during the shared reading session (Section 5.5).
+
+**Output.** The first cervical expert-label benchmark of these tools, released as a reproducible evaluation script. It also sets the baselines B must beat.
+
+### 5.3 Direction B: one level-aware model across conflicting label protocols
+
+**Question.** Can one model learn from CSpineSeg (body-only, no levels), SPIDER (whole vertebra, relative levels), whole-spine (manual anatomical levels) and spine-generic (silver anatomical levels) without inheriting their conflicts? It should output C2–T1 level-identified vertebral bodies and discs.
+
+**Method sketch.**
+- **Backbone:** nnU-Net ResEnc-L, so gains come from label handling, not architecture.
+- **Protocol conditioning:** tell the model which dataset's protocol applies, either through dataset-specific output heads (MultiTalent-style) or a conditioning input. At inference, the CSpineSeg protocol is requested.
+- **Partial labels:** use a marginal loss so that CSpineSeg, which has no level IDs, supervises only the union of level classes. Level identity is learned from the datasets that have it.
+- **Label quality:** carry provenance weights through training (CSpineSeg silver and spine-generic silver lower than manual), plus anatomical plausibility checks: vertebra count and order, each disc between two bodies. This is idea C as a component.
+
+**Baselines.**
+1. nnU-Net trained on CSpineSeg gold only.
+2. The same, trained on gold + silver.
+3. A two-stage pipeline: CSpineSeg nnU-Net with levels borrowed from TotalSpineSeg.
+4. Naive pooling of all datasets after heuristic label mapping.
+5. The zero-shot tools from A.
+
+**Evaluation.**
+
+| Test set | What it measures |
+|---|---|
+| CSpineSeg gold test (76 exams, False Confidence split) | Official and 3D Dice, HD95, level accuracy (radiologist levels) |
+| whole-spine | Held out by subject; manual levels |
+| spine-generic (43 sites) | Disc-point level accuracy; multi-vendor robustness |
+| Multi-scanner lumbar set | Protocol-consistent generalization across body region |
+| SPIDER | Official test / leaderboard, to show no loss on lumbar |
+| Fused and degenerative subset | Where public tools and the official connected-component method fail |
+
+**Claim to aim for.** Better than every public tool on cervical expert labels. Equal to in-domain nnU-Net on CSpineSeg Dice, while adding level identities and staying robust across 43 sites.
+
+### 5.4 Direction D: transfer degeneration grading from lumbar to cervical MRI
+
+**Question.** Do per-level degeneration graders trained on large lumbar datasets transfer to cervical sagittal T2 MRI? How many cervical labels close the gap?
+
+**Why it matters.** There is no public cervical degeneration benchmark. Existing cervical models use private data. Our radiologist grades on CSpineSeg would create one, subject to MIDRC data use agreement and IRB checks before release.
+
+**Cervical grades per disc level (C2/3 to C7/T1) on sagittal T2**, chosen to align with the lumbar source labels:
+
+| Finding | Scale | Lumbar source it aligns with |
+|---|---|---|
+| Disc degeneration | Pfirrmann 1–5 (Miyazaki's cervical scale optional as a secondary field) | SPIDER Pfirrmann |
+| Central canal stenosis | Kang grade 0–3; proposed mapping 0–1 = normal/mild, 2 = moderate, 3 = severe (to validate) | RSNA LumbarDISC canal severity |
+| Disc herniation / bulging | Present / absent | SPIDER herniation, bulging |
+| Endplate change / Schmorl's node | Present / absent | SPIDER endplate/Schmorl (links to the AUBMC Schmorl's-node work) |
+| Spondylolisthesis | Present / absent | SPIDER |
+| Level QC | Correct level, fused segment, hardware, not assessable | — |
+
+- Modic *typing* needs T1. CSpineSeg is T2-only, so record only "endplate signal change present".
+- Foraminal stenosis needs axial or oblique views, so leave it out.
+- Scale references from memory, to verify: Pfirrmann et al., Spine 2001; Kang et al., AJR 2011; Miyazaki et al., 2008.
+
+**Model.** Use B's level-identified disc and canal masks to crop per-level regions. Train a per-level grader on SPIDER (sagittal T2) and on RSNA LumbarDISC (sagittal T2 series only, to match cervical input).
+
+**Experiments.**
+- **D1, zero-shot transfer:** apply the lumbar-trained grader directly to cervical levels.
+- **D2, learning curve:** fine-tune with k = 0 / 10 / 25 / 50 / 100 graded cervical exams. Compare against training from scratch on cervical data and against self-supervised pretraining on all 1,255 CSpineSeg exams.
+- **D3, segmentation guidance:** compare level crops and shape features from B's masks with whole-image grading.
+- **D4, agreement:** compare model vs each radiologist with inter-rater weighted kappa as the ceiling. This matches the earlier paper's point about "moderate" categories being ambiguous.
+- **D5, weak external check:** use spine-generic `MildCompression`, its level-named radiology notes, and the 6 cervical stenosis levels in whole-spine.
+
+**Licensing.** RSNA LumbarDISC allows non-commercial research only and forbids redistribution. Publish code and models; do not redistribute its images or crops.
+
+### 5.5 Shared radiologist reading session (serves A, B and D)
+
+One pass per exam, per level (C2/3–C7/T1):
+- level label
+- the grades in Section 5.4
+- QC flags
+
+**Sample.**
+- All 76 gold-test exams, for A/B level ground truth and the D test set.
+- About 100 more exams sampled at random from the remaining gold exams, stratified by scanner and age, as D's training and cross-validation pool.
+- A second radiologist independently reads about 50 exams to measure agreement.
+
+**Workload (estimate).** About 5 minutes per exam gives roughly 15 hours for the primary reader and about 4 hours for the second reader. Pilot 10 exams first to fix the protocol and timing.
+
+**Tooling.** 3D Slicer or ITK-SNAP, plus a per-level spreadsheet keyed by `series_submitter_id`. Keep grades out of Git, following the repository's data policy.
+
+### 5.6 Suggested sequencing (about 11 weeks)
+
+| Weeks | A | B | D | Radiologists |
+|---|---|---|---|---|
+| 1 | Download CSpineSeg + provenance; public datasets; email the Duke authors for split and weights | — | Finalize the grading protocol | Pilot 10 exams |
+| 2–3 | Run the tools on 491 gold exams; label mapping; metrics | Data loaders, label maps, baselines 1–2 | Prepare the lumbar grader on SPIDER + RSNA | Read the 76 test exams (levels first) |
+| 4–7 | Failure analysis; freeze the benchmark | Protocol-conditioned training and ablations | D1 zero-shot | Read the about 100 extra exams + 50 double reads |
+| 8–9 | — | External tests (spine-generic, whole-spine, lumbar) | D2–D4 | Adjudicate disagreements |
+| 10–11 | Writing | Writing | D5 and writing | — |
+
+A + B is the core paper. D can be folded into the same paper, or it can become the companion paper if the grading timeline slips.
+
+### 5.7 Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| TotalSpineSeg or SPINEPS publish their own cervical evaluation | Speed on A. Our unique assets are CSpineSeg's expert masks and new radiologist level and grade labels |
+| DTU group publishes provenance-aware training | Keep C as a component of B, not the headline |
+| MIDRC provenance API changes or fails | Fall back to False Confidence's split files (408 gold exams) and ask the Duke authors |
+| Body-only vs whole-vertebra mapping is imperfect | Report both raw and mapped metrics; validate the mapping visually on 20 exams |
+| Cervical grading reliability is low | Report inter-rater kappa as the ceiling; collapse grades (e.g., Pfirrmann ≤3 vs ≥4) as a secondary endpoint |
+| Data use limits on releasing derived labels | Check MIDRC DUA and IRB before promising a public release; offer labels back to MIDRC |
+
+---
+
+## 6. Immediate action items
+
+1. Download CSpineSeg and pull `annotation_method` via the MIDRC API. Record provenance in every dataframe.
+2. Email the CSpineSeg authors for the official 391/100 split and the trained weights.
+3. Download spine-generic (git-annex, about 26 GB), whole-spine (ds005616), SPIDER (Zenodo), the multi-scanner lumbar set, and RSNA LumbarDISC (accept Kaggle terms).
+4. Install TotalSpineSeg, SPINEPS and TotalSegmentator. Reproduce the official Dice function in our evaluation code.
+5. Draft the radiologist protocol (Section 5.5) and run the 10-exam pilot.
+6. Follow-up repo edits:
+   - Update `docs/literature_review.md` with the missed tools and preprints.
+   - Replace "provenance unknown" in the demo with the MIDRC field.
+
+## 7. Items still to verify
+
+- **Citation counts for every work listed.** Blocked here; IDs are in the appendix.
+- **Whether SPIDER vertebra masks include posterior elements.** Check visually.
+- **Unconfirmed tool claims:**
+  - TotalSpineSeg's reported metrics and its lack of a cervical evaluation
+  - VERIDAH's labeling accuracy
+- **Descriptor's supplement:** its explanation for the 13 excluded per-level cases.
+- **RSNA 2022 cervical CT:** the number of studies with segmentation masks.
+- **Dataset licenses:** the multi-scanner lumbar set, TotalSegmentator MRI data (reported CC BY-NC-SA), HaN-Seg.
+- **Grading-scale citations:** Pfirrmann, Kang, Miyazaki.
+
+---
+
+## Appendix A: venue reference (for later)
+
+| Venue | Deadline | Status |
+|---|---|---|
+| ISBI 2027 | 26 Oct 2026, 4 pages | Verified |
+| MIDL 2027 full paper | Early–mid Dec 2026 | Estimate from the 2026 cycle |
+| IPMI 2027 | 7 Dec 2026 | Verified |
+| MICCAI 2027 | Late Feb – early Mar 2027 | Estimate |
+| SPIE Medical Imaging 2027 | Closed | — |
+
+Journal options include Radiology: AI (≤3,000 words), Medical Image Analysis, European Radiology and Scientific Reports.
+
+## Appendix B: identifiers for citation lookup
+
+Run from a network that allows `api.semanticscholar.org`:
+
+```bash
+curl "https://api.semanticscholar.org/graph/v1/paper/<ID>?fields=title,year,venue,citationCount"
+```
+
+**CSpineSeg papers:**
+
+- `DOI:10.1038/s41597-025-05975-w`
+- `arXiv:2607.07852`
+- `arXiv:2605.06891`
+- `arXiv:2511.00477`
+- `arXiv:2602.09407`
+
+**Spine MRI tools:**
+
+- `DOI:10.1007/s00330-024-11155-y` (SPINEPS)
+- `arXiv:2601.14066` (VERIDAH)
+- `DOI:10.1148/radiol.241613` (TotalSegmentator MRI)
+- `arXiv:2404.09556` (nnU-Net Revisited)
+
+**MRI datasets:**
+
+- `DOI:10.1038/s41597-021-00941-8` (spine-generic)
+- `DOI:10.1038/s41598-023-40731-3` (neck positions)
+- `DOI:10.1038/s41597-024-03090-w` (SPIDER)
+- `DOI:10.1038/s41597-022-01222-8` (multi-scanner lumbar)
+- `DOI:10.1148/ryai.250480` (RSNA LumbarDISC)
+
+**CT and MR–CT datasets:**
+
+- `DOI:10.1148/ryai.230034` (RSNA cervical fracture)
+- `arXiv:2001.09193` (VerSe)
+- `DOI:10.1002/mp.17981` (SynthRAD2025)
+
+**Prior art for the ideas:**
+
+- `arXiv:2303.14444` (MultiTalent)
+- `arXiv:2608.04810` (Monzon et al.)
+- `arXiv:2308.09345` (Graf et al.)
+
+## Appendix C: primary sources checked
+
+- CSpineSeg official code: https://github.com/JikaiZ/CSpineSeg (commit `daf7ddd`, 2026-02-14)
+- False Confidence code and splits: https://github.com/linusjuni/false-confidence (commit `24c2a73`, 2026-09-27)
+- MIDRC data dictionary: https://github.com/uc-cdis/midrc_dictionary
+- spine-generic multi-subject: https://github.com/spine-generic/data-multi-subject (commit `718cbe8f3`, 2026-08-12)
+- whole-spine: https://github.com/OpenNeuroDatasets/ds005616; neck positions: https://github.com/OpenNeuroDatasets/ds004507
+- TotalSpineSeg: https://github.com/neuropoly/totalspineseg
+- SPINEPS: https://github.com/Hendrik-code/spineps
+- TotalSegmentator: https://github.com/wasserth/TotalSegmentator
+- SPIDER: https://spider.grand-challenge.org/ and https://doi.org/10.1038/s41597-024-03090-w
+- RSNA LumbarDISC: https://doi.org/10.1148/ryai.250480
+- RSNA cervical fracture: https://doi.org/10.1148/ryai.230034
+- VerSe: https://github.com/anjany/verse
+- SynthRAD2025: https://synthrad2025.grand-challenge.org/
