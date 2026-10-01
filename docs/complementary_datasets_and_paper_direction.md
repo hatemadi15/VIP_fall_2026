@@ -158,6 +158,10 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
 | spine-generic | Whole vertebra (TotalSpineSeg-style) | Yes | Anatomical | TotalSpineSeg-generated (**silver**) |
 | Multi-scanner lumbar | **Body only** | Yes | Unknown | Manual |
 
+**Label quirks found in the real data (2026-10-01):**
+- **whole-spine** numbers levels its own way (C1 = 41 and the C2-C3 disc = 224, counting down), not TotalSpineSeg's. This held on all 20 subjects checked. One subject (`sub-unfErssm020`) also has value 92 below the L5-S disc, which is the sacrum.
+- **SPIDER** grades for patients 107 and 152 count discs from 0 instead of 1. Their grades must be shifted by one level to line up with the masks, or every grade lands on the wrong disc. The demo does this and flags it.
+
 **Leakage and circularity rules:**
 - TotalSpineSeg was trained on spine-generic, whole-spine and SPIDER. SPINEPS was trained on SPIDER's training split. Never score a tool on data it was trained on.
 - spine-generic masks were **produced by TotalSpineSeg**, so scoring TotalSpineSeg against them is circular. For spine-generic, use its manual disc points for level accuracy.
