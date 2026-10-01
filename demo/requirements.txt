@@ -4,3 +4,4 @@ numpy>=2.0,<3
 pandas>=2.2,<3
 pydicom>=3.0,<4
 
+SimpleITK>=2.3,<3

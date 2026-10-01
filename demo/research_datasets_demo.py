@@ -1,0 +1,1194 @@
+#!/usr/bin/env python3
+"""Demo of the datasets behind the proposed research directions A, B and D.
+
+See docs/complementary_datasets_and_paper_direction.md for the plan. Commands:
+
+  catalog  list each dataset with its role, licence, how to get it and label scheme
+  fetch    download one sample subject (OpenNeuro datasets) or print how to get the others
+  show     draw one dataset's sagittal slice with its labels mapped to level names
+  compare  draw several datasets side by side to show how their labelling rules differ
+
+CSpineSeg, SPIDER, RSNA lumbar and spine-generic must already be downloaded; pass
+their folder with --root. Raw medical data and outputs stay out of Git.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+import textwrap
+import urllib.error
+import urllib.request
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cspineseg_demo import (  # noqa: E402
+    choose_pair,
+    download,
+    extract_case_id,
+    find_pairs,
+    nifti_paths,
+)
+
+try:
+    import nibabel as nib
+    import numpy as np
+except ImportError:  # catalog and fetch only need the standard library
+    nib = np = None
+
+
+OPENNEURO_S3 = "https://s3.amazonaws.com/openneuro.org"
+MIDRC_GUPPY_URL = "https://data.midrc.org/guppy/graphql"
+MIDRC_PROJECT = "Open-Duke-CSpineSeg"
+
+VERTEBRAE = (
+    *(f"C{i}" for i in range(1, 8)),
+    *(f"T{i}" for i in range(1, 13)),
+    *(f"L{i}" for i in range(1, 6)),
+)
+CERVICAL_REGION = {*(f"C{i}" for i in range(1, 8)), "T1", "T2", "C1 top", "C1-C2", "C7-T1", "T1-T2"}
+
+
+# --------------------------------------------------------------------------
+# Dataset catalog
+# --------------------------------------------------------------------------
+
+CATALOG: dict[str, dict[str, str]] = {
+    "cspineseg": {
+        "name": "CSpineSeg (Duke, MIDRC)",
+        "roles": "A, B, D (target)",
+        "data": "1,255 sagittal T2 cervical MRI; 491 expert + 764 model-generated masks",
+        "labels": "1 = vertebral body only (C2-T1), 2 = disc; no level IDs",
+        "license": "MIDRC data use agreement; login required",
+        "get": "Download from https://data.midrc.org/discovery/H6K0-A61V, unzip, pass --root",
+        "scheme_source": "data descriptor and official code",
+    },
+    "whole-spine": {
+        "name": "whole-spine (OpenNeuro ds005616)",
+        "roles": "A, B",
+        "data": "62 healthy volunteers, 2 sites; 3D T2w covering the whole spine",
+        "labels": "manual whole vertebrae (with posterior elements) and discs with level IDs",
+        "license": "CC0",
+        "get": "python demo/research_datasets_demo.py fetch whole-spine",
+        "scheme_source": (
+            "inferred from the data (no published key found): vertebra 41 = C1 counting "
+            "down, disc 224 = C2-C3 counting down; consistent on 7 subjects from both sites"
+        ),
+    },
+    "spine-generic": {
+        "name": "spine-generic multi-subject",
+        "roles": "A (level accuracy), B",
+        "data": "267 participants, 43 sites, 3 vendors; 3D T2w cervical",
+        "labels": (
+            "TotalSpineSeg-generated (silver) whole vertebrae and discs with level IDs; "
+            "manual disc points"
+        ),
+        "license": "CC-BY 4.0",
+        "get": "git clone + git annex get (run: fetch spine-generic for the commands)",
+        "scheme_source": (
+            "TotalSpineSeg tss_map.json (C1 = 11, C2-C3 = 63, ...); not checked against the "
+            "files themselves"
+        ),
+    },
+    "neck-positions": {
+        "name": "neck positions (OpenNeuro ds004507)",
+        "roles": "B (posture robustness)",
+        "data": "10 healthy subjects x flexion / neutral / extension; sagittal T2w 0.6 mm",
+        "labels": "manual cord masks; manual disc points",
+        "license": "CC0",
+        "get": "python demo/research_datasets_demo.py fetch neck-positions",
+        "scheme_source": "SCT disc-point convention (3 = C2-C3), checked visually on one subject",
+    },
+    "spider": {
+        "name": "SPIDER (lumbar)",
+        "roles": "B, D (grading source)",
+        "data": "218 patients, 447 sagittal T1/T2/T2-SPACE series, 4 hospitals",
+        "labels": (
+            "vertebrae 1-25 and discs 201-225 numbered from the bottom (L5 = 1, L5/S1 = 201), "
+            "canal 100, partial vertebrae 101-125; per-disc Pfirrmann, Modic, herniation"
+        ),
+        "license": "CC BY 4.0",
+        "get": (
+            "Download images.zip, masks.zip, overview.csv and radiological_gradings.csv from "
+            "https://zenodo.org/records/10159290 into one folder and unzip both archives there"
+        ),
+        "scheme_source": "SPIDER dataset README and loader (github.com/cdoswald/SPIDER)",
+    },
+    "rsna-lumbar": {
+        "name": "RSNA 2024 lumbar degenerative (LumbarDISC)",
+        "roles": "D (grading source)",
+        "data": "about 2,700 lumbar MRI studies: sagittal T1, sagittal T2/STIR, axial T2",
+        "labels": (
+            "severity (normal/mild, moderate, severe) per condition and level L1/L2-L5/S1 with "
+            "point coordinates; no masks"
+        ),
+        "license": "non-commercial research and education only; no redistribution",
+        "get": (
+            "Kaggle: accept the competition rules, then "
+            "kaggle competitions download -c rsna-2024-lumbar-spine-degenerative-classification "
+            "(or request it at https://mira.rsna.org/dataset/6); unzip, pass --root"
+        ),
+        "scheme_source": "RSNA AI-Challenge-Data wiki; Kaggle and MIRA spellings both accepted",
+    },
+}
+
+
+def run_catalog(as_json: bool) -> int:
+    if as_json:
+        print(json.dumps(CATALOG, indent=2))
+        return 0
+    for key, item in CATALOG.items():
+        print(f"{key}  -  {item['name']}  [{item['roles']}]")
+        for field_name in ("data", "labels", "license", "get", "scheme_source"):
+            wrapped = textwrap.fill(
+                item[field_name], width=96, initial_indent="    ", subsequent_indent="      "
+            )
+            print(wrapped.replace("    ", f"    {field_name}: ", 1))
+        print()
+    return 0
+
+
+# --------------------------------------------------------------------------
+# Fetching the open OpenNeuro datasets
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RemoteFile:
+    path: str
+    required: bool = True
+
+
+def whole_spine_files(subject: str) -> list[RemoteFile]:
+    labels = f"derivatives/labels/{subject}/anat/{subject}_T2w_label-spine_dseg"
+    return [
+        RemoteFile("dataset_description.json"),
+        RemoteFile("participants.tsv"),
+        RemoteFile(f"{subject}/anat/{subject}_T2w.nii.gz"),
+        RemoteFile(f"{subject}/anat/{subject}_T2w.json", required=False),
+        RemoteFile(f"{labels}.nii.gz"),
+        RemoteFile(f"{labels}.json", required=False),
+    ]
+
+
+def neck_positions_files(subject: str) -> list[RemoteFile]:
+    files = [RemoteFile("dataset_description.json"), RemoteFile("participants.tsv")]
+    for session in ("ses-headNormal", "ses-headUp", "ses-headDown"):
+        stem = f"{subject}_{session}_T2w"
+        labels = f"derivatives/labels/{subject}/{session}/anat/{stem}"
+        files += [
+            RemoteFile(f"{subject}/{session}/anat/{stem}.nii.gz", required=False),
+            RemoteFile(f"{labels}_seg-manual.nii.gz", required=False),
+            RemoteFile(f"{labels}_labels-disc-manual.nii.gz", required=False),
+        ]
+    return files
+
+
+OPENNEURO_DATASETS: dict[str, tuple[str, str, Callable[[str], list[RemoteFile]]]] = {
+    "whole-spine": ("ds005616", "sub-amuMD", whole_spine_files),
+    "neck-positions": ("ds004507", "sub-002", neck_positions_files),
+}
+
+SPINE_GENERIC_COMMANDS = """\
+git clone https://github.com/spine-generic/data-multi-subject {dest}
+cd {dest}
+git annex init
+git annex get {subject}/anat/{subject}_T2w.nii.gz \\
+    derivatives/labels/{subject}/anat/{subject}_T2w_label-spine_dseg.nii.gz \\
+    derivatives/labels/{subject}/anat/{subject}_T2w_label-discs_dlabel.nii.gz"""
+
+
+def run_fetch(key: str, subject: str | None, dest: Path | None) -> int:
+    if key == "spine-generic":
+        target = dest or Path("data/spine-generic")
+        print("spine-generic is stored with git-annex (install git-annex 8 or newer). Run:\n")
+        print(SPINE_GENERIC_COMMANDS.format(dest=target, subject=subject or "sub-amu01"))
+        print(f"\nThen: python demo/research_datasets_demo.py show spine-generic --root {target}")
+        return 0
+    if key not in OPENNEURO_DATASETS:
+        print(f"{CATALOG[key]['name']} cannot be fetched by this demo.")
+        print(f"How to get it: {CATALOG[key]['get']}")
+        print(f"Licence: {CATALOG[key]['license']}")
+        return 0
+
+    dataset_id, default_subject, plan = OPENNEURO_DATASETS[key]
+    subject = subject or default_subject
+    target = dest or Path("data") / key
+    present: list[str] = []
+    for remote in plan(subject):
+        local = target / remote.path
+        if not (local.exists() and local.stat().st_size > 0):
+            url = f"{OPENNEURO_S3}/{dataset_id}/{remote.path}"
+            try:
+                download(url, local)
+            except urllib.error.HTTPError as exc:
+                if exc.code in (403, 404) and not remote.required:
+                    continue  # not every scan has every label file
+                raise SystemExit(f"Download failed ({exc.code}) for {url}") from exc
+            print(f"  {remote.path}")
+        present.append(remote.path)
+    if not any(path.endswith("_T2w.nii.gz") for path in present):
+        raise SystemExit(f"No T2w image was found for {subject} in {dataset_id}.")
+    print(f"{key}: {len(present)} files for {subject} in {target}")
+    print(f"Next: python demo/research_datasets_demo.py show {key} --root {target}")
+    return 0
+
+
+# --------------------------------------------------------------------------
+# Label schemes: what each label value means
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Structure:
+    kind: str  # vertebral_body, vertebra, partial_vertebra, disc, canal, cord, sacrum
+    name: str | None = None  # level written on the figure, e.g. "C3" or "C3-C4"
+    anatomical: bool = False  # False when the dataset only numbers structures relatively
+
+
+def disc_between(upper: str) -> str:
+    index = VERTEBRAE.index(upper)
+    lower = VERTEBRAE[index + 1] if index + 1 < len(VERTEBRAE) else "S"
+    return f"{upper}-{lower}"
+
+
+def cspineseg_structure(value: int) -> Structure | None:
+    return {1: Structure("vertebral_body"), 2: Structure("disc")}.get(value)
+
+
+# TotalSpineSeg's published map (totalspineseg/resources/labels_maps/tss_map.json).
+TSS_MAP = {
+    "SC": 1, "CSF": 2,
+    "C1": 11, "C2": 12, "C3": 13, "C4": 14, "C5": 15, "C6": 16, "C7": 17,
+    "T1": 21, "T2": 22, "T3": 23, "T4": 24, "T5": 25, "T6": 26, "T7": 27, "T8": 28,
+    "T9": 29, "T10": 30, "T11": 31, "T12": 32,
+    "L1": 41, "L2": 42, "L3": 43, "L4": 44, "L5": 45, "L6": 46, "L7": 47, "sacrum": 50,
+    "C2-C3": 63, "C3-C4": 64, "C4-C5": 65, "C5-C6": 66, "C6-C7": 67, "C7-T1": 71,
+    "T1-T2": 72, "T2-T3": 73, "T3-T4": 74, "T4-T5": 75, "T5-T6": 76, "T6-T7": 77,
+    "T7-T8": 78, "T8-T9": 79, "T9-T10": 80, "T10-T11": 81, "T11-T12": 82, "T12-L1": 91,
+    "L1-L2": 92, "L2-L3": 93, "L3-L4": 94, "L4-L5": 95, "L5-S": 100,
+}
+
+
+def _tss_structure(name: str) -> Structure:
+    if name == "SC":
+        return Structure("cord")
+    if name == "CSF":
+        return Structure("canal")
+    if name == "sacrum":
+        return Structure("sacrum", "S", True)
+    return Structure("disc" if "-" in name else "vertebra", name, True)
+
+
+TSS_STRUCTURES = {value: _tss_structure(name) for name, value in TSS_MAP.items()}
+
+
+def tss_structure(value: int) -> Structure | None:
+    return TSS_STRUCTURES.get(value)
+
+
+def whole_spine_structure(value: int) -> Structure | None:
+    """whole-spine T2w labels count down from the top: vertebra 41 = C1, disc 224 = C2-C3."""
+
+    if 41 - len(VERTEBRAE) < value <= 41:
+        return Structure("vertebra", VERTEBRAE[41 - value], True)
+    if 225 - len(VERTEBRAE) < value <= 224:
+        return Structure("disc", disc_between(VERTEBRAE[225 - value]), True)
+    return None
+
+
+def spider_structure(value: int) -> Structure | None:
+    """SPIDER numbers from the bottom: V1 is usually L5 and D1 usually L5/S1."""
+
+    if 1 <= value <= 25:
+        return Structure("vertebra", f"V{value}")
+    if value == 100:
+        return Structure("canal")
+    if 101 <= value <= 125:
+        return Structure("partial_vertebra", f"V{value - 100}")
+    if 201 <= value <= 225:
+        return Structure("disc", f"D{value - 200}")
+    return None
+
+
+def cord_structure(value: int) -> Structure | None:
+    return Structure("cord") if value == 1 else None
+
+
+def sct_point_name(value: int) -> str | None:
+    """Spinal Cord Toolbox disc points: 1 = top of C1, 2 = C1-C2, 3 = C2-C3, ..."""
+
+    if value == 1:
+        return "C1 top"
+    if 2 <= value <= len(VERTEBRAE) + 1:
+        return disc_between(VERTEBRAE[value - 2])
+    return None
+
+
+# --------------------------------------------------------------------------
+# Volumes and panels
+# --------------------------------------------------------------------------
+
+@dataclass
+class Volume:
+    image: Any  # 3D array in RAS+ voxel order
+    zooms: tuple[float, float, float]
+    labels: Any = None  # 3D integer array, same grid
+    points: list[tuple[int, int, int, int]] = field(default_factory=list)  # x, y, z, value
+
+
+@dataclass
+class Mark:
+    row: float
+    col: float
+    text: str
+    color: str = "#facc15"
+    marker: str | None = None
+    anchor: str = "left"  # "right" puts the text to the left of the point, ending at it
+
+
+@dataclass
+class Panel:
+    key: str
+    title: str
+    image: Any  # 2D display array
+    aspect: float
+    footer: str
+    labels: Any = None
+    structures: dict[int, Structure] = field(default_factory=dict)
+    marks: list[Mark] = field(default_factory=list)
+    oriented: bool = True  # superior up, anterior left
+    record: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+
+def require_dependencies() -> None:
+    if np is None or nib is None:
+        raise SystemExit("This command needs the demo dependencies: pip install -r demo/requirements.txt")
+
+
+def check_local_file(path: Path) -> Path:
+    """Fail clearly on missing files and on git-annex files that were never downloaded."""
+
+    if path.is_symlink() and not path.exists():
+        raise SystemExit(f"{path} is a git-annex placeholder. Run: git annex get {path}")
+    if not path.exists():
+        raise SystemExit(f"Missing file: {path}")
+    if path.stat().st_size < 1024 and path.read_bytes()[:15] == b"/annex/objects/":
+        raise SystemExit(f"{path} is a git-annex pointer. Run: git annex get {path}")
+    return path
+
+
+def load_nifti_ras(path: Path) -> tuple[Any, tuple[float, float, float]]:
+    image = nib.as_closest_canonical(nib.load(str(check_local_file(path))))
+    zooms = tuple(float(v) for v in np.sqrt((image.affine[:3, :3] ** 2).sum(axis=0)))
+    return image, zooms
+
+
+def label_array(image: Any) -> Any:
+    return np.rint(np.asarray(image.dataobj)).astype(np.int32)
+
+
+def points_from_labels(labels: Any) -> list[tuple[int, int, int, int]]:
+    return [(int(x), int(y), int(z), int(labels[x, y, z])) for x, y, z in np.argwhere(labels > 0)]
+
+
+def sagittal_view(plane: Any) -> Any:
+    """plane is volume[x] with axes (A, S); return rows S (top = superior), cols A (left = anterior)."""
+
+    return plane.T[::-1, ::-1]
+
+
+def display_range(image: Any) -> tuple[float, float]:
+    finite = image[np.isfinite(image)]
+    if not finite.size:
+        return 0.0, 1.0
+    low, high = np.percentile(finite, [1, 99.5])
+    return (float(low), float(high)) if high > low else (float(finite.min()), float(finite.min()) + 1.0)
+
+
+def map_values(
+    values: Any, structure_of: Callable[[int], Structure | None]
+) -> tuple[dict[int, Structure], list[int]]:
+    structures: dict[int, Structure] = {}
+    unexpected: list[int] = []
+    for value in (int(v) for v in values if int(v) != 0):
+        structure = structure_of(value)
+        if structure is None:
+            unexpected.append(value)
+        else:
+            structures[value] = structure
+    return structures, unexpected
+
+
+def sagittal_panel(
+    key: str,
+    title: str,
+    volume: Volume,
+    structure_of: Callable[[int], Structure | None],
+    footer: str,
+    point_name: Callable[[int], str | None] | None = None,
+    suffixes: dict[int, str] | None = None,
+) -> Panel:
+    """Pick the sagittal slice with the most labelled voxels and map labels to level names."""
+
+    n_x, n_y, n_z = volume.image.shape
+    structures: dict[int, Structure] = {}
+    warnings: list[str] = []
+    x: int | None = None
+    if volume.labels is not None:
+        structures, unexpected = map_values(np.unique(volume.labels), structure_of)
+        if unexpected:
+            warnings.append(f"label values not in this dataset's scheme: {unexpected}")
+        spinal = np.isin(volume.labels, [v for v, s in structures.items() if s.kind not in ("canal", "cord")])
+        if spinal.any():
+            x = int(np.argmax(spinal.reshape(n_x, -1).sum(axis=1)))
+    if x is None and volume.points:
+        x = int(np.median([p[0] for p in volume.points]))
+    if x is None and volume.labels is not None and (volume.labels > 0).any():
+        x = int(np.argmax((volume.labels > 0).reshape(n_x, -1).sum(axis=1)))
+    if x is None:
+        x = n_x // 2
+
+    image2d = sagittal_view(volume.image[x].astype(np.float32))
+    labels2d = sagittal_view(volume.labels[x]) if volume.labels is not None else None
+    marks: list[Mark] = []
+    if labels2d is not None:
+        for value, structure in structures.items():
+            rows, cols = np.nonzero(labels2d == value)
+            if structure.name and rows.size >= 10:
+                text = structure.name + ((suffixes or {}).get(value, ""))
+                # Write the name just in front of the structure's anterior edge.
+                marks.append(Mark(float(rows.mean()), float(cols.min()), text, anchor="right"))
+    point_names: dict[int, str] = {}
+    for px, py, pz, value in volume.points:
+        name = point_name(value) if point_name else str(value)
+        if name is None:
+            warnings.append(f"point value {value} not in the disc-point convention")
+            name = f"?{value}"
+        point_names[value] = name
+        marks.append(Mark(float(n_z - 1 - pz), float(n_y - 1 - py), name, "#f472b6", "+"))
+
+    record = {
+        "slice_index_left_right": x,
+        "volume_shape_ras": [int(v) for v in volume.image.shape],
+        "voxel_size_mm_ras": [round(v, 3) for v in volume.zooms],
+        "label_values": {
+            str(v): {"kind": s.kind, "level": s.name, "anatomical_level": s.anatomical}
+            for v, s in sorted(structures.items())
+        },
+        "disc_points": {str(v): n for v, n in sorted(point_names.items())},
+    }
+    return Panel(
+        key=key,
+        title=title,
+        image=image2d,
+        aspect=volume.zooms[2] / volume.zooms[1],
+        footer=footer,
+        labels=labels2d,
+        structures=structures,
+        marks=marks,
+        record=record,
+        warnings=warnings,
+    )
+
+
+def connected_components_2d(mask: Any) -> list[Any]:
+    """Return a list of (N, 2) row/col arrays, one per 4-connected component."""
+
+    remaining = mask.copy()
+    components = []
+    for start in zip(*np.nonzero(mask)):
+        if not remaining[start]:
+            continue
+        stack, pixels = [start], []
+        remaining[start] = False
+        while stack:
+            r, c = stack.pop()
+            pixels.append((r, c))
+            for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                if 0 <= nr < mask.shape[0] and 0 <= nc < mask.shape[1] and remaining[nr, nc]:
+                    remaining[nr, nc] = False
+                    stack.append((nr, nc))
+        components.append(np.array(pixels))
+    return components
+
+
+def number_discs_top_down(panel: Panel, disc_value: int = 2, min_pixels: int = 15) -> None:
+    """Number disc components 1, 2, ... from the top. These are not level IDs."""
+
+    if panel.labels is None:
+        return
+    components = [c for c in connected_components_2d(panel.labels == disc_value) if len(c) >= min_pixels]
+    components.sort(key=lambda c: c[:, 0].mean())
+    for index, pixels in enumerate(components, start=1):
+        row, col = float(pixels[:, 0].mean()), float(pixels[:, 1].min())
+        panel.marks.append(Mark(row, col, f"#{index}", anchor="right"))
+    panel.record["discs_numbered_top_down"] = len(components)
+
+
+# --------------------------------------------------------------------------
+# Dataset loaders
+# --------------------------------------------------------------------------
+
+def read_participant(root: Path, subject: str) -> dict[str, str]:
+    path = root / "participants.tsv"
+    if not path.exists():
+        return {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle, delimiter="\t"):
+            row = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if row.get("participant_id") == subject:
+                return {k: v for k, v in row.items() if v and v != "n/a"}
+    return {}
+
+
+def pick_subject(root: Path, subject: str | None, image_for: Callable[[str], Path]) -> str:
+    if subject:
+        return subject
+    for candidate in sorted(p.name for p in root.glob("sub-*") if p.is_dir()):
+        path = image_for(candidate)
+        if path.exists() or path.is_symlink():
+            return candidate
+    raise SystemExit(f"No subject folders with a T2w image were found under {root}")
+
+
+def load_bids_spine(key: str, root: Path, subject: str | None) -> Panel:
+    """whole-spine and spine-generic share BIDS names; only the label scheme differs."""
+
+    def image_for(sub: str) -> Path:
+        return root / sub / "anat" / f"{sub}_T2w.nii.gz"
+
+    subject = pick_subject(root, subject, image_for)
+    label_dir = root / "derivatives" / "labels" / subject / "anat"
+    image, zooms = load_nifti_ras(image_for(subject))
+    labels_image, _ = load_nifti_ras(label_dir / f"{subject}_T2w_label-spine_dseg.nii.gz")
+    labels = label_array(labels_image)
+    if labels.shape != image.shape:
+        raise SystemExit(f"Image/label shape mismatch for {subject}: {image.shape} vs {labels.shape}")
+    points: list[tuple[int, int, int, int]] = []
+    disc_points = label_dir / f"{subject}_T2w_label-discs_dlabel.nii.gz"
+    if key == "spine-generic" and (disc_points.exists() or disc_points.is_symlink()):
+        points = points_from_labels(label_array(load_nifti_ras(disc_points)[0]))
+
+    volume = Volume(np.asarray(image.dataobj, dtype=np.float32), zooms, labels, points)
+    if key == "whole-spine":
+        structure_of, footer = whole_spine_structure, (
+            "whole vertebra incl. posterior elements; anatomical level IDs (manual). CC0."
+        )
+    else:
+        structure_of, footer = tss_structure, (
+            "whole vertebra; anatomical level IDs generated by TotalSpineSeg (silver); "
+            "pink + = manual disc points. CC-BY 4.0."
+        )
+    panel = sagittal_panel(
+        key, f"{CATALOG[key]['name']}\n{subject}", volume, structure_of, footer,
+        point_name=sct_point_name,
+    )
+    panel.record.update({"subject": subject, "participant": read_participant(root, subject)})
+    return panel
+
+
+NECK_SESSIONS = ("ses-headUp", "ses-headNormal", "ses-headDown")
+
+
+def load_neck_positions(
+    root: Path, subject: str | None, sessions: tuple[str, ...] = NECK_SESSIONS
+) -> list[Panel]:
+    def image_for(sub: str, ses: str) -> Path:
+        return root / sub / ses / "anat" / f"{sub}_{ses}_T2w.nii.gz"
+
+    def any_session(sub: str) -> Path:
+        found = [image_for(sub, ses) for ses in NECK_SESSIONS if image_for(sub, ses).exists()]
+        return found[0] if found else image_for(sub, NECK_SESSIONS[0])
+
+    subject = pick_subject(root, subject, any_session)
+    panels = []
+    for session in sessions:
+        path = image_for(subject, session)
+        if not path.exists():
+            continue
+        image, zooms = load_nifti_ras(path)
+        label_dir = root / "derivatives" / "labels" / subject / session / "anat"
+        stem = f"{subject}_{session}_T2w"
+        cord_path = label_dir / f"{stem}_seg-manual.nii.gz"
+        disc_path = label_dir / f"{stem}_labels-disc-manual.nii.gz"
+        cord = label_array(load_nifti_ras(cord_path)[0]) if cord_path.exists() else None
+        points = points_from_labels(label_array(load_nifti_ras(disc_path)[0])) if disc_path.exists() else []
+        volume = Volume(np.asarray(image.dataobj, dtype=np.float32), zooms, cord, points)
+        position = session.replace("ses-head", "head ").lower()
+        panel = sagittal_panel(
+            "neck-positions", f"{CATALOG['neck-positions']['name']}\n{subject}, {position}",
+            volume, cord_structure,
+            "manual cord mask (yellow) and disc points (pink +). Same person, different neck "
+            "posture. CC0." if points else "manual cord mask; no disc points for this scan. CC0.",
+            point_name=sct_point_name,
+        )
+        panel.record.update({"subject": subject, "session": session})
+        panels.append(panel)
+    if not panels:
+        raise SystemExit(f"No T2w scans found for {subject} under {root}")
+    return panels
+
+
+def read_expert_list(path: Path) -> set[str]:
+    """One expert mask file name per line, or a CSV/TSV with a file_name column."""
+
+    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if lines and "file_name" in lines[0]:
+        delimiter = "\t" if "\t" in lines[0] else ","
+        return {row["file_name"].strip() for row in csv.DictReader(lines, delimiter=delimiter)}
+    return {Path(line).name for line in lines}
+
+
+def query_midrc_expert_files() -> set[str]:
+    """Expert (gold) mask file names from MIDRC's public metadata API; no login needed."""
+
+    body = {
+        "query": "query ($filter: JSON) { data_file(first: 10000, filter: $filter) { file_name } }",
+        "variables": {"filter": {"AND": [
+            {"eq": {"project_id": MIDRC_PROJECT}},
+            {"eq": {"annotation_method": "Retrospective_expert"}},
+        ]}},
+    }
+    request = urllib.request.Request(
+        MIDRC_GUPPY_URL, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        payload = json.load(response)
+    if "errors" in payload:
+        raise SystemExit(f"MIDRC query failed: {payload['errors']}")
+    return {row["file_name"] for row in payload["data"]["data_file"]}
+
+
+def load_cspineseg(root: Path, case_id: str | None, experts: set[str] | None) -> Panel:
+    pair_key, image_path, mask_path = choose_pair(find_pairs(nifti_paths(root)), case_id)
+    image, zooms = load_nifti_ras(image_path)
+    labels = label_array(load_nifti_ras(mask_path)[0])
+    if experts is None:
+        provenance = "unknown (pass --expert-list or --query-midrc)"
+    elif {image_path.name, mask_path.name} & experts:
+        provenance = "expert (gold)"
+    else:
+        provenance = "model-generated (silver)"
+    volume = Volume(np.asarray(image.dataobj, dtype=np.float32), zooms, labels)
+    panel = sagittal_panel(
+        "cspineseg", f"{CATALOG['cspineseg']['name']}\n{extract_case_id(pair_key)}",
+        volume, cspineseg_structure,
+        f"vertebral body only (red) and disc (green); no level IDs. Mask: {provenance}.",
+    )
+    number_discs_top_down(panel)
+    panel.record.update({"pair_key": pair_key, "image": str(image_path), "mask": str(mask_path),
+                         "provenance": provenance})
+    return panel
+
+
+def sitk_to_ras(image: Any) -> tuple[Any, tuple[float, float, float]]:
+    """Convert a SimpleITK image (LPS physical space) to a RAS-canonical nibabel image."""
+
+    import SimpleITK as sitk
+
+    array = np.transpose(sitk.GetArrayFromImage(image), (2, 1, 0))
+    spacing = np.array(image.GetSpacing())
+    direction = np.array(image.GetDirection()).reshape(3, 3)
+    affine = np.eye(4)
+    affine[:3, :3] = direction * spacing
+    affine[:3, 3] = image.GetOrigin()
+    affine = np.diag([-1.0, -1.0, 1.0, 1.0]) @ affine
+    canonical = nib.as_closest_canonical(nib.Nifti1Image(array, affine))
+    zooms = tuple(float(v) for v in np.sqrt((canonical.affine[:3, :3] ** 2).sum(axis=0)))
+    return canonical, zooms
+
+
+def read_csv_rows(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        return [{k.strip(): (v or "").strip() for k, v in row.items() if k} for row in csv.DictReader(handle)]
+
+
+def load_spider(root: Path, scan_id: str | None) -> Panel:
+    try:
+        import SimpleITK as sitk
+    except ImportError as exc:
+        raise SystemExit("SPIDER needs SimpleITK: pip install -r demo/requirements.txt") from exc
+
+    images, masks = root / "images", root / "masks"
+    if not images.is_dir() or not masks.is_dir():
+        raise SystemExit(f"Expected {images} and {masks}; unzip images.zip and masks.zip into {root}")
+    if scan_id is None:
+        scans = sorted(p.stem for p in masks.glob("*.mha"))
+        t2 = [s for s in scans if s.endswith("_t2")]
+        if not scans:
+            raise SystemExit(f"No .mha masks found in {masks}")
+        scan_id = (t2 or scans)[0]
+    image, zooms = sitk_to_ras(sitk.ReadImage(str(check_local_file(images / f"{scan_id}.mha"))))
+    mask, _ = sitk_to_ras(sitk.ReadImage(str(check_local_file(masks / f"{scan_id}.mha"))))
+    labels = label_array(mask)
+
+    patient = scan_id.split("_")[0]
+    grades: dict[str, dict[str, str]] = {}
+    gradings_path = root / "radiological_gradings.csv"
+    if gradings_path.exists():
+        for row in read_csv_rows(gradings_path):
+            if row.get("Patient") == patient and row.get("IVD label"):
+                grades[row["IVD label"]] = {k: v for k, v in row.items() if k not in ("Patient", "IVD label")}
+    overview = {}
+    overview_path = root / "overview.csv"
+    if overview_path.exists():
+        overview = next((r for r in read_csv_rows(overview_path) if r.get("new_file_name") == scan_id), {})
+
+    # Assumed: grading "IVD label" k refers to disc mask value 200 + k (both count from the bottom).
+    suffixes = {
+        200 + int(k): f" Pf{g.get('Pfirrman grade') or '?'}" for k, g in grades.items() if k.isdigit()
+    }
+    volume = Volume(np.asarray(image.dataobj, dtype=np.float32), zooms, labels)
+    panel = sagittal_panel(
+        "spider", f"{CATALOG['spider']['name']}\n{scan_id}", volume, spider_structure,
+        "whole vertebra; numbered from the bottom (V1 usually L5, D1 usually L5/S1); "
+        "Pf = Pfirrmann grade per disc. CC BY 4.0.",
+        suffixes=suffixes,
+    )
+    present_discs = {int(v) - 200 for v in panel.structures if 201 <= v <= 225}
+    unmatched = sorted(int(k) for k in grades if k.isdigit() and int(k) not in present_discs and grades[k])
+    if grades and unmatched:
+        panel.warnings.append(f"gradings for IVD labels {unmatched} have no matching disc mask value")
+    panel.record.update({
+        "scan_id": scan_id,
+        "gradings_by_ivd_label": grades,
+        "overview": {k: overview[k] for k in ("subset", "Manufacturer", "MagneticFieldStrength",
+                                              "SeriesDescription", "sex") if overview.get(k)},
+    })
+    return panel
+
+
+SEVERITY_COLORS = {"normal_mild": "#22c55e", "moderate": "#f59e0b", "severe": "#ef4444"}
+
+
+# Each condition is marked on one kind of series in the RSNA data.
+RSNA_SERIES = {
+    "spinal_canal_stenosis": ("sagittal", "t2"),
+    "neural_foraminal_narrowing": ("sagittal", "t1"),
+    "subarticular_stenosis": ("axial", "t2"),
+}
+
+
+def normalize_token(text: str) -> str:
+    return "_".join(text.strip().lower().replace("/", " ").split())
+
+
+def rsna_series_words(condition: str) -> tuple[str, ...]:
+    for suffix, words in RSNA_SERIES.items():
+        if condition.endswith(suffix):
+            return words
+    raise SystemExit(f"Unknown RSNA condition {condition!r}; expected one ending in {list(RSNA_SERIES)}")
+
+
+def load_rsna_lumbar(root: Path, study_id: str | None, condition: str = "spinal_canal_stenosis") -> Panel:
+    try:
+        import pydicom
+    except ImportError as exc:
+        raise SystemExit("RSNA lumbar needs pydicom: pip install -r demo/requirements.txt") from exc
+
+    for name in ("train.csv", "train_label_coordinates.csv", "train_series_descriptions.csv"):
+        if not (root / name).exists():
+            raise SystemExit(f"Missing {root / name}; pass the unzipped competition folder as --root")
+    words = rsna_series_words(condition)
+    descriptions = {
+        (r["study_id"], r["series_id"]): normalize_token(r["series_description"])
+        for r in read_csv_rows(root / "train_series_descriptions.csv")
+    }
+    coordinates = [
+        r for r in read_csv_rows(root / "train_label_coordinates.csv")
+        if normalize_token(r["condition"]) == condition
+        and all(word in descriptions.get((r["study_id"], r["series_id"]), "") for word in words)
+        and (study_id is None or r["study_id"] == str(study_id))
+    ]
+    if not coordinates:
+        raise SystemExit(
+            f"No {condition} coordinates on a {' '.join(words)} series for study {study_id or '(any)'}"
+        )
+    study_id = coordinates[0]["study_id"]
+    coordinates = [r for r in coordinates if r["study_id"] == study_id]
+    # Use the slice with the most points (usually the mid-sagittal one).
+    per_slice = Counter((r["series_id"], r["instance_number"]) for r in coordinates)
+    series_id, instance = per_slice.most_common(1)[0][0]
+
+    severities = next((r for r in read_csv_rows(root / "train.csv") if r["study_id"] == study_id), {})
+    dicom_path = root / "train_images" / study_id / series_id / f"{int(float(instance))}.dcm"
+    dataset = pydicom.dcmread(str(check_local_file(dicom_path)))
+    try:
+        pixels = dataset.pixel_array.astype(np.float32)
+    except Exception as exc:  # compressed pixel data needs an extra decoder
+        raise SystemExit(
+            f"Cannot decode {dicom_path}: {exc}. Try: pip install pylibjpeg pylibjpeg-libjpeg"
+        ) from exc
+    spacing = [float(v) for v in getattr(dataset, "PixelSpacing", [1.0, 1.0])]
+
+    marks, levels = [], {}
+    for row in coordinates:
+        if (row["series_id"], row["instance_number"]) != (series_id, instance):
+            continue
+        level = normalize_token(row["level"])
+        severity = normalize_token(severities.get(f"{condition}_{level}", "") or "unknown")
+        levels[level.upper().replace("_", "/")] = severity
+        marks.append(Mark(float(row["y"]), float(row["x"]),
+                          f"{level.upper().replace('_', '/')} {severity.replace('_', '/')}",
+                          SEVERITY_COLORS.get(severity, "#e5e7eb"), "o"))
+    return Panel(
+        key="rsna-lumbar",
+        title=f"{CATALOG['rsna-lumbar']['name']}\nstudy {study_id}, {condition.replace('_', ' ')}",
+        image=pixels,
+        aspect=spacing[0] / spacing[1],
+        footer="points with severity per level (green normal/mild, amber moderate, red severe); "
+               "no masks. Non-commercial; no redistribution.",
+        marks=marks,
+        oriented=False,
+        record={"study_id": study_id, "series_id": series_id, "instance_number": instance,
+                "condition": condition, "severity_by_level": levels},
+    )
+
+
+# --------------------------------------------------------------------------
+# Drawing
+# --------------------------------------------------------------------------
+
+KIND_COLORS = {
+    "vertebral_body": ("#ef4444", "#ef4444"),
+    "vertebra": ("#ef4444", "#fca5a5"),
+    "partial_vertebra": ("#fb923c", "#fdba74"),
+    "disc": ("#22c55e", "#86efac"),
+    "sacrum": ("#a855f7", "#a855f7"),
+    "canal": ("#38bdf8", "#38bdf8"),
+    "cord": ("#fde047", "#fde047"),
+}
+KIND_ALPHA = {"canal": 0.25, "cord": 0.35}
+
+
+def overlay_rgba(panel: Panel) -> Any:
+    from matplotlib.colors import to_rgba
+
+    rgba = np.zeros((*panel.labels.shape, 4), dtype=np.float32)
+    ordered = sorted(panel.structures.items(), key=lambda item: item[0])
+    shade_index: Counter[str] = Counter()
+    for value, structure in ordered:
+        pixels = panel.labels == value
+        if not pixels.any():
+            continue
+        first, second = KIND_COLORS.get(structure.kind, ("#e5e7eb", "#e5e7eb"))
+        color = first if shade_index[structure.kind] % 2 == 0 else second
+        shade_index[structure.kind] += 1
+        rgba[pixels] = to_rgba(color, KIND_ALPHA.get(structure.kind, 0.5))
+    return rgba
+
+
+def crop_panel(panel: Panel, margin: float = 0.12) -> Panel:
+    """Crop to the cervical region when levels are known, otherwise to all labels and marks."""
+
+    rows: list[float] = []
+    cols: list[float] = []
+    if panel.labels is not None:
+        anatomical = any(s.anatomical for s in panel.structures.values())
+        keep = [
+            v for v, s in panel.structures.items()
+            if (s.name in CERVICAL_REGION if anatomical else s.kind not in ("canal", "cord"))
+        ]
+        if keep:
+            r, c = np.nonzero(np.isin(panel.labels, keep))
+            rows += r.tolist()
+            cols += c.tolist()
+    cervical_marks = [m for m in panel.marks if m.text in CERVICAL_REGION]
+    for mark in cervical_marks or ([] if rows else panel.marks):
+        rows.append(mark.row)
+        cols.append(mark.col)
+    if not rows:
+        return panel
+    height, width = panel.image.shape
+    pad_r = max(10, int((max(rows) - min(rows)) * margin))
+    pad_c = max(10, int((max(cols) - min(cols)) * margin * 2))
+    r0, r1 = max(0, int(min(rows)) - pad_r), min(height, int(max(rows)) + pad_r + 1)
+    c0, c1 = max(0, int(min(cols)) - pad_c), min(width, int(max(cols)) + pad_c + 1)
+    min_width = int(0.6 * (r1 - r0) * panel.aspect)  # avoid very thin strips
+    if c1 - c0 < min_width:
+        extra = (min_width - (c1 - c0)) // 2
+        c0, c1 = max(0, c0 - extra), min(width, c1 + extra)
+    panel.image = panel.image[r0:r1, c0:c1]
+    if panel.labels is not None:
+        panel.labels = panel.labels[r0:r1, c0:c1]
+    panel.marks = [
+        Mark(m.row - r0, m.col - c0, m.text, m.color, m.marker, m.anchor)
+        for m in panel.marks if r0 <= m.row < r1 and c0 <= m.col < c1
+    ]
+    return panel
+
+
+def draw_panel(ax: Any, panel: Panel, overlay: bool = True, footer: bool = True) -> None:
+    import matplotlib.patheffects as effects
+
+    low, high = display_range(panel.image)
+    ax.imshow(panel.image, cmap="gray", vmin=low, vmax=high, aspect=panel.aspect, interpolation="nearest")
+    if overlay and panel.labels is not None and panel.structures:
+        ax.imshow(overlay_rgba(panel), aspect=panel.aspect, interpolation="nearest")
+    if overlay:
+        outline = [effects.withStroke(linewidth=2, foreground="black")]
+        for mark in panel.marks:
+            if mark.marker:
+                ax.plot(mark.col, mark.row, mark.marker, color=mark.color, ms=6, mew=1.5,
+                        mfc="none" if mark.marker == "o" else mark.color)
+            offset = -3 if mark.anchor == "right" else 4
+            ax.text(mark.col + offset, mark.row, mark.text, color=mark.color, fontsize=6.5,
+                    ha=mark.anchor, va="center", path_effects=outline)
+    if panel.oriented:
+        for x, y, letter in ((0.02, 0.5, "A"), (0.98, 0.5, "P"), (0.5, 0.98, "S"), (0.5, 0.02, "I")):
+            ax.text(x, y, letter, transform=ax.transAxes, color="#94a3b8", fontsize=8,
+                    ha="center", va="center")
+    ax.set_title(panel.title, fontsize=8.5)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    if footer:
+        ax.set_xlabel(textwrap.fill(panel.footer, 42), fontsize=7)
+
+
+def legend_handles(panels: list[Panel]) -> list[Any]:
+    from matplotlib.patches import Patch
+
+    names = {"vertebral_body": "vertebral body", "partial_vertebra": "partial vertebra"}
+    kinds = sorted({s.kind for p in panels for s in p.structures.values()} & KIND_COLORS.keys())
+    by_color: dict[str, list[str]] = {}
+    for kind in kinds:
+        by_color.setdefault(KIND_COLORS[kind][0], []).append(names.get(kind, kind))
+    return [Patch(color=color, label=" / ".join(labels)) for color, labels in by_color.items()]
+
+
+def level_sort_key(name: str) -> tuple[float, str]:
+    """Order level names top to bottom: C1, C1-C2, C2, ...; relative names (V1, D1) by number."""
+
+    head = name.split("-")[0].split(" ")[0]
+    if head in VERTEBRAE:
+        return VERTEBRAE.index(head) + (0.5 if "-" in name else 0.0), name
+    digits = "".join(ch for ch in name if ch.isdigit())
+    return (100 + int(digits) if digits else 1000), name
+
+
+def summary_lines(panel: Panel) -> list[str]:
+    record = panel.record
+    lines = [f"Dataset: {CATALOG[panel.key]['name']}", f"Roles: {CATALOG[panel.key]['roles']}"]
+    for key in ("subject", "session", "pair_key", "scan_id", "study_id", "provenance"):
+        if record.get(key):
+            lines.append(f"{key}: {record[key]}")
+    if "volume_shape_ras" in record:
+        lines.append(f"shape (RAS): {tuple(record['volume_shape_ras'])}")
+        lines.append(f"voxel size mm: {tuple(record['voxel_size_mm_ras'])}")
+        lines.append(f"slice shown (L-R index): {record['slice_index_left_right']}")
+    levels = sorted((v["level"] for v in record.get("label_values", {}).values() if v["level"]),
+                    key=level_sort_key)
+    if levels:
+        lines.append("levels: " + ", ".join(levels[:12]) + (" ..." if len(levels) > 12 else ""))
+    elif record.get("label_values"):
+        lines.append("labels: " + ", ".join(sorted({v["kind"] for v in record["label_values"].values()})))
+    for key, value in list(record.get("participant", {}).items())[:6]:
+        if key != "participant_id":
+            lines.append(f"{key}: {value}")
+    if record.get("severity_by_level"):
+        lines += [f"{lvl}: {sev}" for lvl, sev in record["severity_by_level"].items()]
+    for warning in panel.warnings:
+        lines.append(f"WARNING: {warning}")
+    lines.append("")
+    lines.append(textwrap.fill("Label scheme source: " + CATALOG[panel.key]["scheme_source"], 44))
+    return lines
+
+
+def panel_height_ratio(panels: list[Panel]) -> float:
+    """Displayed height / width of the tallest panel."""
+
+    return max(p.image.shape[0] * p.aspect / p.image.shape[1] for p in panels)
+
+
+def save_show_figure(panels: list[Panel], path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    single = len(panels) == 1
+    n_axes = (2 if single else len(panels)) + 1
+    height = min(11.0, max(4.0, 3.6 * panel_height_ratio(panels))) + 1.4
+    figure, axes = plt.subplots(1, n_axes, figsize=(3.6 * n_axes + 1.0, height), layout="constrained")
+    if single:
+        draw_panel(axes[0], panels[0], overlay=False, footer=False)
+        draw_panel(axes[1], panels[0])
+    else:
+        for ax, panel in zip(axes, panels):
+            draw_panel(ax, panel)
+    axes[-1].axis("off")
+    axes[-1].text(0, 1, "\n".join(summary_lines(panels[0])), va="top", family="monospace", fontsize=7.5)
+    handles = legend_handles(panels)
+    if handles:
+        figure.legend(handles=handles, loc="outside lower center", ncol=len(handles), fontsize=8,
+                      frameon=False)
+    figure.savefig(path, dpi=160, bbox_inches="tight")
+    plt.close(figure)
+
+
+def save_compare_figure(panels: list[Panel], path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    height = min(11.0, max(4.0, 3.2 * panel_height_ratio(panels))) + 1.6
+    figure, axes = plt.subplots(1, len(panels), figsize=(3.4 * len(panels), height), squeeze=False,
+                                layout="constrained")
+    for ax, panel in zip(axes[0], panels):
+        draw_panel(ax, panel)
+    handles = legend_handles(panels)
+    if handles:
+        figure.legend(handles=handles, loc="outside lower center", ncol=len(handles), fontsize=8,
+                      frameon=False)
+    figure.suptitle("Datasets for directions A, B and D: same anatomy, different labelling rules",
+                    fontsize=11)
+    figure.savefig(path, dpi=160, bbox_inches="tight")
+    plt.close(figure)
+
+
+# --------------------------------------------------------------------------
+# Commands
+# --------------------------------------------------------------------------
+
+def load_panels(key: str, root: Path, item_id: str | None, args: argparse.Namespace,
+                compare: bool = False) -> list[Panel]:
+    if not root.exists():
+        raise SystemExit(f"--root does not exist: {root}")
+    if key == "cspineseg":
+        experts = None
+        if args.expert_list:
+            experts = read_expert_list(args.expert_list)
+        elif args.query_midrc:
+            experts = query_midrc_expert_files()
+        return [load_cspineseg(root, item_id, experts)]
+    if key in ("whole-spine", "spine-generic"):
+        return [load_bids_spine(key, root, item_id)]
+    if key == "neck-positions":
+        if compare:  # one scan per dataset: the neutral position when it exists
+            preferred = ("ses-headNormal", "ses-headUp", "ses-headDown")
+            return load_neck_positions(root, item_id, preferred)[:1]
+        return load_neck_positions(root, item_id, NECK_SESSIONS)
+    if key == "spider":
+        return [load_spider(root, item_id)]
+    if key == "rsna-lumbar":
+        return [load_rsna_lumbar(root, item_id, args.condition)]
+    raise SystemExit(f"Unknown dataset {key}")
+
+
+def panel_record(panel: Panel) -> dict[str, Any]:
+    return {"dataset": panel.key, "name": CATALOG[panel.key]["name"], "roles": CATALOG[panel.key]["roles"],
+            "label_scheme_source": CATALOG[panel.key]["scheme_source"], "warnings": panel.warnings,
+            **panel.record}
+
+
+def report_warnings(panels: list[Panel]) -> None:
+    for panel in panels:
+        for warning in panel.warnings:
+            print(f"WARNING ({panel.key}): {warning}", file=sys.stderr)
+
+
+def run_show(args: argparse.Namespace) -> int:
+    require_dependencies()
+    panels = load_panels(args.dataset, args.root, args.id, args)
+    if not args.full_fov:
+        panels = [crop_panel(p) if p.key != "rsna-lumbar" else p for p in panels]
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    figure_path = args.output_dir / f"{args.dataset}_demo.png"
+    record_path = args.output_dir / f"{args.dataset}_record.json"
+    save_show_figure(panels, figure_path)
+    record_path.write_text(json.dumps([panel_record(p) for p in panels], indent=2), encoding="utf-8")
+    report_warnings(panels)
+    print(f"Figure: {figure_path}")
+    print(f"Record: {record_path}")
+    return 0
+
+
+def run_compare(args: argparse.Namespace) -> int:
+    require_dependencies()
+    roots = {key: getattr(args, key.replace("-", "_")) for key in CATALOG}
+    roots = {key: root for key, root in roots.items() if root is not None}
+    if len(roots) < 2:
+        raise SystemExit("compare needs at least two datasets, e.g. --cspineseg PATH --whole-spine PATH")
+    ids = {}
+    for item in args.id or []:
+        key, _, value = item.partition("=")
+        if key not in CATALOG or not value:
+            raise SystemExit(f"--id expects DATASET=ID with DATASET in {list(CATALOG)}; got {item!r}")
+        ids[key] = value
+    panels = []
+    for key, root in roots.items():
+        for panel in load_panels(key, root, ids.get(key), args, compare=True):
+            panels.append(crop_panel(panel) if key != "rsna-lumbar" else panel)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    figure_path = args.output_dir / "research_datasets_comparison.png"
+    record_path = args.output_dir / "research_datasets_comparison.json"
+    save_compare_figure(panels, figure_path)
+    record_path.write_text(json.dumps([panel_record(p) for p in panels], indent=2), encoding="utf-8")
+    report_warnings(panels)
+    print(f"Figure: {figure_path}")
+    print(f"Record: {record_path}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    catalog = commands.add_parser("catalog", help="List the datasets and how to get them.")
+    catalog.add_argument("--json", action="store_true", help="Print the catalog as JSON.")
+
+    fetch = commands.add_parser("fetch", help="Download one sample subject, or print how to get a dataset.")
+    fetch.add_argument("dataset", choices=list(CATALOG))
+    fetch.add_argument(
+        "--subject", help="BIDS subject, e.g. sub-amuMD (whole-spine) or sub-002 (neck-positions)."
+    )
+    fetch.add_argument("--dest", type=Path, help="Download folder (default: data/<dataset>).")
+
+    def add_common(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--output-dir", type=Path, default=Path("outputs"))
+        sub.add_argument("--expert-list", type=Path,
+                         help="CSpineSeg: file of expert mask names (one per line, or a file_name column).")
+        sub.add_argument("--query-midrc", action="store_true",
+                         help="CSpineSeg: look up expert masks in MIDRC's public metadata API.")
+        sub.add_argument("--condition", default="spinal_canal_stenosis",
+                         help="RSNA lumbar condition to plot (default: spinal_canal_stenosis).")
+
+    show = commands.add_parser("show", help="Draw one dataset's sample with labels mapped to level names.")
+    show.add_argument("dataset", choices=list(CATALOG))
+    show.add_argument("--root", type=Path, required=True, help="Dataset folder.")
+    show.add_argument("--id", help="Subject, case, scan or study ID (default: the first one found).")
+    show.add_argument("--full-fov", action="store_true",
+                      help="Show the whole field of view instead of cropping to the cervical spine.")
+    add_common(show)
+
+    compare = commands.add_parser("compare", help="Draw several datasets side by side.")
+    for key in CATALOG:
+        compare.add_argument(f"--{key}", type=Path, metavar="ROOT", help=f"{CATALOG[key]['name']} folder.")
+    compare.add_argument("--id", action="append", metavar="DATASET=ID", help="Pick a subject per dataset.")
+    add_common(compare)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "catalog":
+        return run_catalog(args.json)
+    if args.command == "fetch":
+        return run_fetch(args.dataset, args.subject, args.dest)
+    if args.command == "show":
+        return run_show(args)
+    return run_compare(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
