@@ -42,6 +42,52 @@ The script recursively finds a matching NIfTI image and `*_SEG.nii.gz` mask, cho
 
 Use `--case-id 593973-...` to select a specific case. Run `python demo/cspineseg_demo.py --help` for all options.
 
+## Research datasets demo (directions A, B, D)
+
+`demo/research_datasets_demo.py` shows the datasets chosen in the [Step 3 document](docs/complementary_datasets_and_paper_direction.md). Each figure draws a sagittal slice with that dataset's labels translated into level names (C2, C2-C3, ...). That makes the labelling differences direction B has to reconcile visible, along with the grading labels direction D will use.
+
+The two open OpenNeuro datasets download directly (about 9 MB and 27 MB):
+
+```bash
+python demo/research_datasets_demo.py catalog                 # every dataset: role, licence, how to get it
+python demo/research_datasets_demo.py fetch whole-spine       # standard library only
+python demo/research_datasets_demo.py fetch neck-positions
+
+pip install -r demo/requirements.txt
+python demo/research_datasets_demo.py show whole-spine --root data/whole-spine
+python demo/research_datasets_demo.py show neck-positions --root data/neck-positions
+```
+
+The other datasets need an account or licence acceptance. Download them yourself (`fetch <dataset>` prints how), then point the demo at the folder:
+
+```bash
+python demo/research_datasets_demo.py show cspineseg --root /path/to/CSpineSeg --query-midrc
+python demo/research_datasets_demo.py show spine-generic --root /path/to/data-multi-subject
+python demo/research_datasets_demo.py show spider --root /path/to/SPIDER
+python demo/research_datasets_demo.py show rsna-lumbar --root /path/to/rsna-2024-lumbar-spine-degenerative-classification
+
+python demo/research_datasets_demo.py compare \
+  --cspineseg /path/to/CSpineSeg --whole-spine data/whole-spine \
+  --spine-generic /path/to/data-multi-subject --neck-positions data/neck-positions \
+  --spider /path/to/SPIDER --rsna-lumbar /path/to/rsna-2024-lumbar-spine-degenerative-classification
+```
+
+Outputs go to `outputs/`: a PNG and a JSON record of label values, level names, metadata and any warnings. Use `--id` to pick a subject, case, scan or study (`--id DATASET=ID` with `compare`). With `show`, `--full-fov` turns off the default crop to the neck.
+
+For CSpineSeg, `--query-midrc` labels the mask expert (gold) or model-generated (silver) using MIDRC's public metadata. `--expert-list FILE` does the same from a saved list of expert mask names.
+
+How far each dataset was checked:
+
+| Dataset | Checked on | Label scheme source |
+|---|---|---|
+| whole-spine, neck-positions | Real downloads | whole-spine: inferred from the data (C1 = 41, C2-C3 disc = 224, counting down), consistent on 7 subjects. Neck positions: SCT disc points (3 = C2-C3), checked visually |
+| spine-generic | Synthetic files | TotalSpineSeg's published label map |
+| SPIDER | Synthetic files | The dataset's README and loader. Assumes grading "IVD label" k is disc mask value 200 + k |
+| RSNA lumbar | Synthetic files in both the Kaggle and the MIRA spellings | RSNA's dataset wiki |
+| CSpineSeg | Synthetic files | Data descriptor. `--query-midrc` could not be tested from the cloud session |
+
+When a mask contains a value the expected scheme does not explain, the demo prints a warning instead of guessing. The first run on each real download is the check to watch.
+
 ## Data policy
 
 Raw CSpineSeg medical data is deliberately excluded from Git. Download it from [MIDRC](https://data.midrc.org/discovery/H6K0-A61V) after logging in and follow the MIDRC Data Use Agreement. Do not commit downloaded DICOM, NIfTI, TSV, credentials, API keys, or generated patient-level outputs.
