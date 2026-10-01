@@ -61,16 +61,22 @@ python demo/research_datasets_demo.py show spine-generic --root data/spine-gener
 python demo/research_datasets_demo.py show spider --root data/spider
 ```
 
-CSpineSeg (MIDRC login) and RSNA lumbar (Kaggle competition rules) need an account. Download them yourself (`fetch <dataset>` prints how), then point the demo at the folder:
+RSNA lumbar needs a Kaggle account that has accepted the [competition rules](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification/rules), plus `pip install kaggle` and an API token (`KAGGLE_API_TOKEN` or `~/.kaggle/access_token`). `fetch` then downloads the label tables and only the slices the demo draws for one study, about 6 MB. The licence is non-commercial with no redistribution, so keep the files out of Git. `data/` is already ignored.
+
+```bash
+python demo/research_datasets_demo.py fetch rsna-lumbar --id 4003253
+python demo/research_datasets_demo.py show rsna-lumbar --root data/rsna-lumbar --condition left_neural_foraminal_narrowing
+```
+
+CSpineSeg needs a MIDRC login, so download it yourself (`fetch cspineseg` prints how) and point the demo at the folder:
 
 ```bash
 python demo/research_datasets_demo.py show cspineseg --root /path/to/CSpineSeg --query-midrc
-python demo/research_datasets_demo.py show rsna-lumbar --root /path/to/rsna-2024-lumbar-spine-degenerative-classification
 
 python demo/research_datasets_demo.py compare \
   --cspineseg /path/to/CSpineSeg --whole-spine data/whole-spine \
   --spine-generic data/spine-generic --neck-positions data/neck-positions \
-  --spider data/spider --rsna-lumbar /path/to/rsna-2024-lumbar-spine-degenerative-classification
+  --spider data/spider --rsna-lumbar data/rsna-lumbar
 ```
 
 Outputs go to `outputs/`: a PNG and a JSON record of label values, level names, metadata and any warnings. Use `--id` to pick a subject, case, scan or study (`--id DATASET=ID` with `compare`). With `show`, `--full-fov` turns off the default crop to the neck.
@@ -84,10 +90,10 @@ How far each dataset was checked:
 | whole-spine, neck-positions | Real downloads | whole-spine: inferred from the data (C1 = 41, C2-C3 disc = 224, counting down), consistent on 7 subjects. Neck positions: SCT disc points (3 = C2-C3), checked visually |
 | spine-generic | Real downloads (2 subjects) | TotalSpineSeg's published label map; no other values in the files, and the masks agree with the manual disc points |
 | SPIDER | Real downloads (3 patients, T1 and T2) | The dataset's README and loader. Graded discs match disc mask values 201 and up exactly; vertebra masks include the posterior elements |
-| RSNA lumbar | Synthetic files in both the Kaggle and the MIRA spellings | RSNA's dataset wiki |
+| RSNA lumbar | Real Kaggle files (one study, all three condition types), plus synthetic files in the MIRA spelling | RSNA's dataset wiki; plotted grades match `train.csv` |
 | CSpineSeg | Synthetic files | Data descriptor. `--query-midrc` was checked against MIDRC's live API (491 expert masks) |
 
-When a mask contains a value the expected scheme does not explain, the demo prints a warning instead of guessing. For RSNA lumbar and CSpineSeg, the first run on a real download is still the check to watch.
+When a mask contains a value the expected scheme does not explain, the demo prints a warning instead of guessing. CSpineSeg images are the one dataset not yet run for real; watch the first run on a MIDRC download.
 
 ## Data policy
 

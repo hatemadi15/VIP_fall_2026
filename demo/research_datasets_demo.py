@@ -140,11 +140,15 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "license": "non-commercial research and education only; no redistribution",
         "get": (
-            "Kaggle: accept the competition rules, then "
-            "kaggle competitions download -c rsna-2024-lumbar-spine-degenerative-classification "
-            "(or request it at https://mira.rsna.org/dataset/6); unzip, pass --root"
+            "Accept the Kaggle competition rules and set KAGGLE_API_TOKEN, then: python "
+            "demo/research_datasets_demo.py fetch rsna-lumbar (labels plus one study's slices). "
+            "Full data: kaggle competitions download rsna-2024-lumbar-spine-degenerative-classification, "
+            "or https://mira.rsna.org/dataset/6"
         ),
-        "scheme_source": "RSNA AI-Challenge-Data wiki; Kaggle and MIRA spellings both accepted",
+        "scheme_source": (
+            "RSNA AI-Challenge-Data wiki; Kaggle and MIRA spellings both accepted. Real Kaggle "
+            "files checked on one study for all three condition types; grades match train.csv"
+        ),
     },
 }
 
@@ -369,11 +373,61 @@ def fetch_spider(scan_id: str | None, target: Path) -> int:
     return 0
 
 
+def kaggle_download(file_name: str, target: Path) -> None:
+    """Download one competition file with the Kaggle client, unzipping if Kaggle zipped it."""
+
+    import shutil
+    import subprocess
+
+    if shutil.which("kaggle") is None:
+        raise SystemExit(
+            "fetch rsna-lumbar needs the Kaggle client and your API token: pip install kaggle, then "
+            "set KAGGLE_API_TOKEN (or ~/.kaggle/access_token) and accept the competition rules at "
+            f"https://www.kaggle.com/competitions/{RSNA_COMPETITION}/rules"
+        )
+    folder = (target / file_name).parent
+    folder.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        ["kaggle", "competitions", "download", RSNA_COMPETITION, "-f", file_name, "-p", str(folder)],
+        capture_output=True, text=True, check=False,
+    )
+    zipped = folder / (Path(file_name).name + ".zip")
+    if zipped.exists():
+        with zipfile.ZipFile(zipped) as archive:
+            archive.extractall(folder)
+        zipped.unlink()
+    if result.returncode != 0 or not (target / file_name).exists():
+        detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or ["no output"]
+        hint = " Have you accepted the competition rules?" if "403" in detail[0] else ""
+        raise SystemExit(f"Kaggle download of {file_name} failed: {detail[0]}.{hint}")
+
+
+def fetch_rsna_lumbar(study_id: str | None, target: Path) -> int:
+    """Download the three label tables and the slices `show` draws for one study."""
+
+    for name in RSNA_TABLES:
+        if not (target / name).exists():
+            kaggle_download(name, target)
+            print(f"  {name}")
+    study_id = study_id or read_csv_rows(target / "train.csv")[0]["study_id"]
+    for condition in RSNA_CONDITIONS:
+        _, series_id, instance, _ = rsna_slice(target, study_id, condition)
+        dicom = rsna_dicom_path(study_id, series_id, instance)
+        if not (target / dicom).exists():
+            kaggle_download(dicom, target)
+            print(f"  {dicom}")
+    print(f"rsna-lumbar: study {study_id} in {target} (non-commercial use; do not redistribute)")
+    print(f"Next: python demo/research_datasets_demo.py show rsna-lumbar --root {target} --id {study_id}")
+    return 0
+
+
 def run_fetch(key: str, subject: str | None, dest: Path | None) -> int:
     if key == "spine-generic":
         return fetch_spine_generic(subject, dest or Path("data/spine-generic"))
     if key == "spider":
         return fetch_spider(subject, dest or Path("data/spider"))
+    if key == "rsna-lumbar":
+        return fetch_rsna_lumbar(subject, dest or Path("data/rsna-lumbar"))
     if key not in OPENNEURO_DATASETS:
         print(f"{CATALOG[key]['name']} cannot be fetched by this demo.")
         print(f"How to get it: {CATALOG[key]['get']}")
@@ -950,13 +1004,17 @@ def rsna_series_words(condition: str) -> tuple[str, ...]:
     raise SystemExit(f"Unknown RSNA condition {condition!r}; expected one ending in {list(RSNA_SERIES)}")
 
 
-def load_rsna_lumbar(root: Path, study_id: str | None, condition: str = "spinal_canal_stenosis") -> Panel:
-    try:
-        import pydicom
-    except ImportError as exc:
-        raise SystemExit("RSNA lumbar needs pydicom: pip install -r demo/requirements.txt") from exc
+RSNA_COMPETITION = "rsna-2024-lumbar-spine-degenerative-classification"
+RSNA_TABLES = ("train.csv", "train_label_coordinates.csv", "train_series_descriptions.csv")
+RSNA_CONDITIONS = ("spinal_canal_stenosis", "left_neural_foraminal_narrowing", "left_subarticular_stenosis")
 
-    for name in ("train.csv", "train_label_coordinates.csv", "train_series_descriptions.csv"):
+
+def rsna_slice(
+    root: Path, study_id: str | None, condition: str
+) -> tuple[str, str, str, list[dict[str, str]]]:
+    """Pick the study and the slice with the most points for this condition."""
+
+    for name in RSNA_TABLES:
         if not (root / name).exists():
             raise SystemExit(f"Missing {root / name}; pass the unzipped competition folder as --root")
     words = rsna_series_words(condition)
@@ -976,12 +1034,24 @@ def load_rsna_lumbar(root: Path, study_id: str | None, condition: str = "spinal_
         )
     study_id = coordinates[0]["study_id"]
     coordinates = [r for r in coordinates if r["study_id"] == study_id]
-    # Use the slice with the most points (usually the mid-sagittal one).
     per_slice = Counter((r["series_id"], r["instance_number"]) for r in coordinates)
     series_id, instance = per_slice.most_common(1)[0][0]
+    return study_id, series_id, instance, coordinates
 
+
+def rsna_dicom_path(study_id: str, series_id: str, instance: str) -> str:
+    return f"train_images/{study_id}/{series_id}/{int(float(instance))}.dcm"
+
+
+def load_rsna_lumbar(root: Path, study_id: str | None, condition: str = "spinal_canal_stenosis") -> Panel:
+    try:
+        import pydicom
+    except ImportError as exc:
+        raise SystemExit("RSNA lumbar needs pydicom: pip install -r demo/requirements.txt") from exc
+
+    study_id, series_id, instance, coordinates = rsna_slice(root, study_id, condition)
     severities = next((r for r in read_csv_rows(root / "train.csv") if r["study_id"] == study_id), {})
-    dicom_path = root / "train_images" / study_id / series_id / f"{int(float(instance))}.dcm"
+    dicom_path = root / rsna_dicom_path(study_id, series_id, instance)
     dataset = pydicom.dcmread(str(check_local_file(dicom_path)))
     try:
         pixels = dataset.pixel_array.astype(np.float32)
@@ -991,15 +1061,22 @@ def load_rsna_lumbar(root: Path, study_id: str | None, condition: str = "spinal_
         ) from exc
     spacing = [float(v) for v in getattr(dataset, "PixelSpacing", [1.0, 1.0])]
 
-    marks, levels = [], {}
+    def level_name(token: str) -> str:
+        return token.upper().replace("_", "/")
+
+    # Grades for every level of this condition; only some are marked on the slice shown.
+    levels = {
+        level_name(column.removeprefix(f"{condition}_")): normalize_token(value) if value else "missing"
+        for column, value in severities.items() if column.startswith(f"{condition}_")
+    }
+    marks, shown = [], []
     for row in coordinates:
         if (row["series_id"], row["instance_number"]) != (series_id, instance):
             continue
-        level = normalize_token(row["level"])
-        severity = normalize_token(severities.get(f"{condition}_{level}", "") or "unknown")
-        levels[level.upper().replace("_", "/")] = severity
-        marks.append(Mark(float(row["y"]), float(row["x"]),
-                          f"{level.upper().replace('_', '/')} {severity.replace('_', '/')}",
+        level = level_name(normalize_token(row["level"]))
+        severity = levels.get(level, "missing")
+        shown.append(level)
+        marks.append(Mark(float(row["y"]), float(row["x"]), f"{level} {severity.replace('_', '/')}",
                           SEVERITY_COLORS.get(severity, "#e5e7eb"), "o"))
     return Panel(
         key="rsna-lumbar",
@@ -1011,7 +1088,7 @@ def load_rsna_lumbar(root: Path, study_id: str | None, condition: str = "spinal_
         marks=marks,
         oriented=False,
         record={"study_id": study_id, "series_id": series_id, "instance_number": instance,
-                "condition": condition, "severity_by_level": levels},
+                "condition": condition, "severity_by_level": levels, "levels_on_slice": shown},
     )
 
 
@@ -1159,7 +1236,9 @@ def summary_lines(panel: Panel) -> list[str]:
     for key in [k for k in preferred if k in participant][:6]:
         lines.append(textwrap.fill(f"{key}: {participant[key]}", 60, subsequent_indent="  "))
     if record.get("severity_by_level"):
-        lines += [f"{lvl}: {sev}" for lvl, sev in record["severity_by_level"].items()]
+        on_slice = set(record.get("levels_on_slice", []))
+        lines += [f"{lvl}: {sev}" + ("" if lvl in on_slice else "  (marked on another slice)")
+                  for lvl, sev in record["severity_by_level"].items()]
     for warning in panel.warnings:
         lines.append(f"WARNING: {warning}")
     lines.append("")
@@ -1317,8 +1396,8 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("dataset", choices=list(CATALOG))
     fetch.add_argument(
         "--id", "--subject", dest="subject",
-        help="Subject or scan: sub-amuMD (whole-spine), sub-002 (neck-positions), "
-             "sub-amu01 (spine-generic), 1_t2 (SPIDER).",
+        help="Subject, scan or study: sub-amuMD (whole-spine), sub-002 (neck-positions), "
+             "sub-amu01 (spine-generic), 1_t2 (SPIDER), 4003253 (RSNA lumbar).",
     )
     fetch.add_argument("--dest", type=Path, help="Download folder (default: data/<dataset>).")
 
