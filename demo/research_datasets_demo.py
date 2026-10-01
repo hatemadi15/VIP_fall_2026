@@ -16,11 +16,15 @@ from __future__ import annotations
 
 import argparse
 import csv
+import http.client
+import io
 import json
 import sys
 import textwrap
+import time
 import urllib.error
 import urllib.request
+import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,7 +33,6 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cspineseg_demo import (  # noqa: E402
     choose_pair,
-    download,
     extract_case_id,
     find_pairs,
     nifti_paths,
@@ -66,7 +69,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "labels": "1 = vertebral body only (C2-T1), 2 = disc; no level IDs",
         "license": "MIDRC data use agreement; login required",
         "get": "Download from https://data.midrc.org/discovery/H6K0-A61V, unzip, pass --root",
-        "scheme_source": "data descriptor and official code",
+        "scheme_source": (
+            "data descriptor and official code; --query-midrc checked against MIDRC's live API "
+            "(491 expert masks)"
+        ),
     },
     "whole-spine": {
         "name": "whole-spine (OpenNeuro ds005616)",
@@ -89,10 +95,10 @@ CATALOG: dict[str, dict[str, str]] = {
             "manual disc points"
         ),
         "license": "CC-BY 4.0",
-        "get": "git clone + git annex get (run: fetch spine-generic for the commands)",
+        "get": "python demo/research_datasets_demo.py fetch spine-generic (or git clone + git annex get)",
         "scheme_source": (
-            "TotalSpineSeg tss_map.json (C1 = 11, C2-C3 = 63, ...); not checked against the "
-            "files themselves"
+            "TotalSpineSeg tss_map.json (C1 = 11, C2-C3 = 63, ...); real files for 2 subjects "
+            "contained no other values"
         ),
     },
     "neck-positions": {
@@ -114,10 +120,15 @@ CATALOG: dict[str, dict[str, str]] = {
         ),
         "license": "CC BY 4.0",
         "get": (
-            "Download images.zip, masks.zip, overview.csv and radiological_gradings.csv from "
-            "https://zenodo.org/records/10159290 into one folder and unzip both archives there"
+            "python demo/research_datasets_demo.py fetch spider (one scan). Full dataset: "
+            "images.zip, masks.zip, overview.csv and radiological_gradings.csv from "
+            "https://zenodo.org/records/10159290, both archives unzipped into one folder"
         ),
-        "scheme_source": "SPIDER dataset README and loader (github.com/cdoswald/SPIDER)",
+        "scheme_source": (
+            "SPIDER dataset README and loader (github.com/cdoswald/SPIDER). On 3 real patients "
+            "the graded discs matched disc mask values 201 and up exactly, and vertebra masks "
+            "include the posterior elements"
+        ),
     },
     "rsna-lumbar": {
         "name": "RSNA 2024 lumbar degenerative (LumbarDISC)",
@@ -193,6 +204,13 @@ OPENNEURO_DATASETS: dict[str, tuple[str, str, Callable[[str], list[RemoteFile]]]
     "neck-positions": ("ds004507", "sub-002", neck_positions_files),
 }
 
+SPINE_GENERIC_RAW = "https://raw.githubusercontent.com/spine-generic/data-multi-subject/master"
+# Public copy of the dataset's git-annex objects (the "computecanada-public" remote).
+SPINE_GENERIC_OBJECTS = (
+    "https://object-arbutus.alliancecan.ca/4f21233170e74c7d8653d790029d4ce2:def-jcohen-data-multi-subject"
+)
+SPIDER_FILES = "https://zenodo.org/api/records/10159290/files"
+
 SPINE_GENERIC_COMMANDS = """\
 git clone https://github.com/spine-generic/data-multi-subject {dest}
 cd {dest}
@@ -202,13 +220,160 @@ git annex get {subject}/anat/{subject}_T2w.nii.gz \\
     derivatives/labels/{subject}/anat/{subject}_T2w_label-discs_dlabel.nii.gz"""
 
 
+TRANSIENT_HTTP_CODES = {429, 500, 502, 503, 504}
+
+
+def with_retries(action: Callable[[], Any], attempts: int = 4) -> Any:
+    """Retry dropped connections and rate-limit or server errors with backoff (1, 2, 4 s)."""
+
+    for attempt in range(attempts):
+        try:
+            return action()
+        except urllib.error.HTTPError as exc:
+            if exc.code not in TRANSIENT_HTTP_CODES or attempt == attempts - 1:
+                raise
+        except (OSError, http.client.HTTPException):
+            if attempt == attempts - 1:
+                raise
+        time.sleep(2**attempt)
+    raise AssertionError("unreachable")
+
+
+def read_url(url: str, headers: dict[str, str] | None = None, timeout: int = 300) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "VIP-Fall-2026-demo/1.0", **(headers or {})})
+
+    def read() -> bytes:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+
+    return with_retries(read)
+
+
+def save_url(url: str, path: Path) -> None:
+    data = read_url(url)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def annex_key(pointer: bytes) -> str | None:
+    """Return the git-annex key from a pointer file or symlink target, else None."""
+
+    text = pointer[:1024].decode("utf-8", "replace").strip()
+    name = text.rsplit("/", 1)[-1]
+    if "/annex/objects/" in text and name.startswith(("SHA256E-", "SHA256-", "MD5E-")):
+        return name
+    return None
+
+
+def fetch_spine_generic(subject: str | None, target: Path) -> int:
+    """Download one subject without git-annex: read each pointer from GitHub, then its object."""
+
+    subject = subject or "sub-amu01"
+    labels = f"derivatives/labels/{subject}/anat/{subject}_T2w"
+    plan = [
+        RemoteFile("participants.tsv"),
+        RemoteFile("dataset_description.json"),
+        RemoteFile(f"{subject}/anat/{subject}_T2w.nii.gz"),
+        RemoteFile(f"{labels}_label-spine_dseg.nii.gz"),
+        RemoteFile(f"{labels}_label-discs_dlabel.nii.gz", required=False),
+    ]
+    try:
+        for remote in plan:
+            local = target / remote.path
+            if local.exists() and local.stat().st_size > 1024:
+                continue
+            try:
+                content = read_url(f"{SPINE_GENERIC_RAW}/{remote.path}")
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404 and not remote.required:
+                    continue
+                raise
+            key = annex_key(content)
+            if key:
+                content = read_url(f"{SPINE_GENERIC_OBJECTS}/{key}")
+            local.parent.mkdir(parents=True, exist_ok=True)
+            local.write_bytes(content)
+            print(f"  {remote.path}")
+    except urllib.error.HTTPError as exc:
+        print(f"Direct download failed ({exc.code}: {exc.url}). Use git-annex instead:\n")
+        print(SPINE_GENERIC_COMMANDS.format(dest=target, subject=subject))
+        return 1
+    print(f"spine-generic: {subject} in {target}")
+    print(f"Next: python demo/research_datasets_demo.py show spine-generic --root {target}")
+    return 0
+
+
+class HttpRangeReader(io.RawIOBase):
+    """Seekable read-only file over HTTP range requests, so zipfile can pull out one member."""
+
+    def __init__(self, url: str) -> None:
+        request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "VIP-Fall-2026-demo/1.0"})
+
+        def head() -> tuple[str, int]:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.geturl(), int(response.headers["Content-Length"])
+
+        self.url, self.size = with_retries(head)  # the final URL after redirects
+        self.position = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self.position
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        base = {io.SEEK_SET: 0, io.SEEK_CUR: self.position, io.SEEK_END: self.size}[whence]
+        self.position = base + offset
+        return self.position
+
+    def readinto(self, buffer: Any) -> int:
+        if self.position >= self.size or len(buffer) == 0:
+            return 0
+        end = min(self.size, self.position + len(buffer)) - 1
+        data = read_url(self.url, {"Range": f"bytes={self.position}-{end}"})
+        if len(data) != end - self.position + 1:
+            raise OSError(f"server ignored the range request for {self.url}")
+        buffer[: len(data)] = data
+        self.position += len(data)
+        return len(data)
+
+
+def extract_remote_member(url: str, member: str, target: Path) -> Path:
+    with zipfile.ZipFile(io.BufferedReader(HttpRangeReader(url), buffer_size=1 << 20)) as archive:
+        names = archive.namelist()
+        if member not in names:
+            examples = ", ".join(sorted(n for n in names if n.endswith(".mha"))[:6])
+            raise SystemExit(f"{member} is not in {url}. Examples: {examples}")
+        return Path(archive.extract(member, target))
+
+
+def fetch_spider(scan_id: str | None, target: Path) -> int:
+    """Download the two CSVs and one scan's image and mask from the Zenodo record."""
+
+    scan_id = scan_id or "1_t2"
+    for name in ("overview.csv", "radiological_gradings.csv"):
+        if not (target / name).exists():
+            save_url(f"{SPIDER_FILES}/{name}/content", target / name)
+            print(f"  {name}")
+    for archive in ("images", "masks"):
+        member = f"{archive}/{scan_id}.mha"
+        if not (target / member).exists():
+            extract_remote_member(f"{SPIDER_FILES}/{archive}.zip/content", member, target)
+            print(f"  {member}")
+    print(f"spider: {scan_id} in {target} (no full archive downloaded)")
+    print(f"Next: python demo/research_datasets_demo.py show spider --root {target} --id {scan_id}")
+    return 0
+
+
 def run_fetch(key: str, subject: str | None, dest: Path | None) -> int:
     if key == "spine-generic":
-        target = dest or Path("data/spine-generic")
-        print("spine-generic is stored with git-annex (install git-annex 8 or newer). Run:\n")
-        print(SPINE_GENERIC_COMMANDS.format(dest=target, subject=subject or "sub-amu01"))
-        print(f"\nThen: python demo/research_datasets_demo.py show spine-generic --root {target}")
-        return 0
+        return fetch_spine_generic(subject, dest or Path("data/spine-generic"))
+    if key == "spider":
+        return fetch_spider(subject, dest or Path("data/spider"))
     if key not in OPENNEURO_DATASETS:
         print(f"{CATALOG[key]['name']} cannot be fetched by this demo.")
         print(f"How to get it: {CATALOG[key]['get']}")
@@ -224,7 +389,7 @@ def run_fetch(key: str, subject: str | None, dest: Path | None) -> int:
         if not (local.exists() and local.stat().st_size > 0):
             url = f"{OPENNEURO_S3}/{dataset_id}/{remote.path}"
             try:
-                download(url, local)
+                save_url(url, local)
             except urllib.error.HTTPError as exc:
                 if exc.code in (403, 404) and not remote.required:
                     continue  # not every scan has every label file
@@ -989,9 +1154,10 @@ def summary_lines(panel: Panel) -> list[str]:
         lines.append("levels: " + ", ".join(levels[:12]) + (" ..." if len(levels) > 12 else ""))
     elif record.get("label_values"):
         lines.append("labels: " + ", ".join(sorted({v["kind"] for v in record["label_values"].values()})))
-    for key, value in list(record.get("participant", {}).items())[:6]:
-        if key != "participant_id":
-            lines.append(f"{key}: {value}")
+    participant = record.get("participant", {})
+    preferred = ("pathology", "notes", "stenosis", "age", "sex", "manufacturer", "institution")
+    for key in [k for k in preferred if k in participant][:6]:
+        lines.append(textwrap.fill(f"{key}: {participant[key]}", 60, subsequent_indent="  "))
     if record.get("severity_by_level"):
         lines += [f"{lvl}: {sev}" for lvl, sev in record["severity_by_level"].items()]
     for warning in panel.warnings:
@@ -1150,7 +1316,9 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = commands.add_parser("fetch", help="Download one sample subject, or print how to get a dataset.")
     fetch.add_argument("dataset", choices=list(CATALOG))
     fetch.add_argument(
-        "--subject", help="BIDS subject, e.g. sub-amuMD (whole-spine) or sub-002 (neck-positions)."
+        "--id", "--subject", dest="subject",
+        help="Subject or scan: sub-amuMD (whole-spine), sub-002 (neck-positions), "
+             "sub-amu01 (spine-generic), 1_t2 (SPIDER).",
     )
     fetch.add_argument("--dest", type=Path, help="Download folder (default: data/<dataset>).")
 

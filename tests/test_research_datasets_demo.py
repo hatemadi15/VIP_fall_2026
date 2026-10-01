@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import csv
+import http.server
+import io
 import json
 import os
 import subprocess
 import sys
+import threading
+import zipfile
 from pathlib import Path
 
 import nibabel as nib
@@ -107,11 +111,84 @@ def test_catalog_lists_every_dataset() -> None:
     }
 
 
-@pytest.mark.parametrize("dataset", ["spider", "rsna-lumbar", "cspineseg", "spine-generic"])
+@pytest.mark.parametrize("dataset", ["rsna-lumbar", "cspineseg"])
 def test_fetch_explains_datasets_it_cannot_download(dataset: str) -> None:
     result = run("fetch", dataset)
     assert result.returncode == 0, result.stderr
-    assert "git annex get" in result.stdout or "cannot be fetched" in result.stdout
+    assert "cannot be fetched" in result.stdout
+
+
+def test_annex_key_from_pointer_and_symlink_target() -> None:
+    key = "SHA256E-s86696--5e67f0043973f461397c9ae9d6ab6d7dfd0e8b430c0686cc62815ed6181c6ec9.nii.gz"
+    assert demo.annex_key(f"/annex/objects/{key}\n".encode()) == key
+    assert demo.annex_key(f"../../.git/annex/objects/Vk/M6/{key}/{key}".encode()) == key
+    assert demo.annex_key(b"participant_id\tsex\n") is None
+
+
+def test_retries_dropped_connections_but_not_missing_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.error
+
+    monkeypatch.setattr(demo.time, "sleep", lambda seconds: None)
+    calls = []
+
+    def flaky() -> str:
+        calls.append(1)
+        if len(calls) < 3:
+            raise ConnectionResetError("dropped")
+        return "ok"
+
+    assert demo.with_retries(flaky) == "ok" and len(calls) == 3
+
+    def missing() -> None:
+        calls.append(1)
+        raise urllib.error.HTTPError("https://example.org", 404, "Not Found", None, None)
+
+    calls.clear()
+    with pytest.raises(urllib.error.HTTPError):
+        demo.with_retries(missing)
+    assert len(calls) == 1
+
+
+class RangeHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves files with HTTP range support, like Zenodo."""
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+    def send_head(self):  # type: ignore[no-untyped-def]
+        path = Path(self.translate_path(self.path))
+        data = path.read_bytes()
+        start, end = 0, len(data) - 1
+        if "Range" in self.headers:
+            first, last = self.headers["Range"].removeprefix("bytes=").split("-")
+            start, end = int(first), int(last)
+            self.send_response(206)
+        else:
+            self.send_response(200)
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        return io.BytesIO(data[start : end + 1])
+
+
+def test_extract_one_member_from_a_remote_zip(tmp_path: Path) -> None:
+    served = tmp_path / "served"
+    served.mkdir()
+    with zipfile.ZipFile(served / "images.zip", "w") as archive:
+        archive.writestr("images/1_t2.mha", b"a" * 50_000)
+        archive.writestr("images/2_t2.mha", b"b" * 50_000)
+    handler = lambda *a, **k: RangeHandler(*a, directory=str(served), **k)  # noqa: E731
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/images.zip"
+    proxies = {k: os.environ.pop(k) for k in list(os.environ) if k.lower() in ("http_proxy", "https_proxy")}
+    try:
+        path = demo.extract_remote_member(url, "images/2_t2.mha", tmp_path / "out")
+        assert path.read_bytes() == b"b" * 50_000
+        with pytest.raises(SystemExit, match="not in"):
+            demo.extract_remote_member(url, "images/9_t2.mha", tmp_path / "out")
+    finally:
+        os.environ.update(proxies)
+        server.shutdown()
 
 
 def make_whole_spine(root: Path, extra_value: int | None = None) -> None:
@@ -337,3 +414,20 @@ def test_compare_uses_another_neck_position_when_neutral_is_missing(tmp_path: Pa
     assert result.returncode == 0, result.stderr
     records = json.loads((tmp_path / "out" / "research_datasets_comparison.json").read_text())
     assert records[1]["session"] == "ses-headUp"
+
+
+@pytest.mark.skipif(os.environ.get("RUN_NETWORK_TESTS") != "1", reason="set RUN_NETWORK_TESTS=1 to download")
+@pytest.mark.parametrize(("dataset", "item"), [("spider", "2_t2"), ("spine-generic", "sub-amu01")])
+def test_fetch_and_show_real_spider_and_spine_generic(tmp_path: Path, dataset: str, item: str) -> None:
+    result = run("fetch", dataset, "--id", item, "--dest", str(tmp_path / dataset))
+    assert result.returncode == 0, result.stderr
+    result = run("show", dataset, "--root", str(tmp_path / dataset), "--id", item,
+                 "--output-dir", str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    record = load_record(tmp_path / "out", dataset)[0]
+    assert record["warnings"] == []
+    if dataset == "spider":
+        discs = {int(v) - 200 for v in record["label_values"] if 201 <= int(v) <= 225}
+        assert discs == {int(k) for k in record["gradings_by_ivd_label"]}
+    else:
+        assert record["label_values"]["63"]["level"] == "C2-C3"
