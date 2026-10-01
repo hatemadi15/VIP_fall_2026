@@ -153,8 +153,8 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
 | Dataset | Vertebra definition | Discs | Level IDs | Label source |
 |---|---|---|---|---|
 | CSpineSeg | **Body only**; no posterior elements; C1 excluded; fusions as one block | Includes bulge/herniation and adjacent endplates | None | 491 expert + 764 model-generated |
-| SPIDER | Whole vertebra (believed; confirm visually) | Yes | Relative, counted from the bottom | Semi-automatic, expert-supervised |
-| whole-spine | Whole vertebra (TotalSpineSeg-style) | Yes | Anatomical | Manual |
+| SPIDER | Whole vertebra, including posterior elements (confirmed on real scans) | Yes | Relative, counted from the bottom | Semi-automatic, expert-supervised |
+| whole-spine | Whole vertebra, including posterior elements | Yes | Anatomical, but its own numbering (C1 = 41 and C2-C3 disc = 224, counting down), not TotalSpineSeg's | Manual |
 | spine-generic | Whole vertebra (TotalSpineSeg-style) | Yes | Anatomical | TotalSpineSeg-generated (**silver**) |
 | Multi-scanner lumbar | **Body only** | Yes | Unknown | Manual |
 
@@ -365,7 +365,6 @@ A + B is the core paper. D can be folded into the same paper, or it can become t
 ## 7. Items still to verify
 
 - **Citation counts for every work listed.** Blocked here; IDs are in the appendix.
-- **Whether SPIDER vertebra masks include posterior elements.** Check visually.
 - **Unconfirmed tool claims:**
   - TotalSpineSeg's reported metrics and its lack of a cervical evaluation
   - VERIDAH's labeling accuracy
