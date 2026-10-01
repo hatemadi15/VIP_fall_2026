@@ -79,6 +79,15 @@ python demo/research_datasets_demo.py compare \
   --spider data/spider --rsna-lumbar data/rsna-lumbar
 ```
 
+To build a folder of hand-picked real cases (17 across the five open and Kaggle datasets, chosen to cover sites, vendors, field strengths, contrasts and findings), with a README and CSV giving each case's scanner, age and sex, findings or grades, labelled levels, licence, citation and source file paths:
+
+```bash
+python demo/research_datasets_demo.py samples                       # about 220 MB downloaded into data/
+python demo/research_datasets_demo.py samples --cspineseg /path/to/CSpineSeg --query-midrc
+```
+
+The folder (`samples/`) is not committed. It splits into `open/` (CC0 / CC BY, shareable with citation) and `restricted/` (RSNA and CSpineSeg, licensees only).
+
 Outputs go to `outputs/`: a PNG and a JSON record of label values, level names, metadata and any warnings. Use `--id` to pick a subject, case, scan or study (`--id DATASET=ID` with `compare`). With `show`, `--full-fov` turns off the default crop to the neck.
 
 For CSpineSeg, `--query-midrc` labels the mask expert (gold) or model-generated (silver) using MIDRC's public metadata. `--expert-list FILE` does the same from a saved list of expert mask names.
@@ -87,9 +96,9 @@ How far each dataset was checked:
 
 | Dataset | Checked on | Label scheme source |
 |---|---|---|
-| whole-spine, neck-positions | Real downloads | whole-spine: inferred from the data (C1 = 41, C2-C3 disc = 224, counting down), consistent on 7 subjects. Neck positions: SCT disc points (3 = C2-C3), checked visually |
+| whole-spine, neck-positions | Real downloads | whole-spine: inferred from the data (C1 = 41, C2-C3 disc = 224, counting down), consistent on 20 subjects; value 92 (one subject) is the sacrum. Neck positions: SCT disc points (3 = C2-C3), checked visually |
 | spine-generic | Real downloads (2 subjects) | TotalSpineSeg's published label map; no other values in the files, and the masks agree with the manual disc points |
-| SPIDER | Real downloads (3 patients, T1 and T2) | The dataset's README and loader. Graded discs match disc mask values 201 and up exactly; vertebra masks include the posterior elements |
+| SPIDER | Real downloads (5 patients; T1, T2 and T2-SPACE) | The dataset's README and loader. Graded discs match disc mask values 201 and up; patients 107 and 152 number grades from 0 and are shifted by one (the record says so); vertebra masks include the posterior elements |
 | RSNA lumbar | Real Kaggle files (one study, all three condition types), plus synthetic files in the MIRA spelling | RSNA's dataset wiki; plotted grades match `train.csv` |
 | CSpineSeg | Synthetic files | Data descriptor. `--query-midrc` was checked against MIDRC's live API (491 expert masks) |
 

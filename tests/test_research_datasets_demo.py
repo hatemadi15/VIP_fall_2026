@@ -60,6 +60,7 @@ def test_whole_spine_scheme_counts_down_from_c1() -> None:
     assert demo.whole_spine_structure(224).kind == "disc"
     assert demo.whole_spine_structure(17) is None
     assert demo.whole_spine_structure(225) is None
+    assert demo.whole_spine_structure(92) == demo.Structure("sacrum", "S", True)
 
 
 def test_totalspineseg_scheme() -> None:
@@ -76,6 +77,11 @@ def test_spider_scheme_is_relative() -> None:
     assert demo.spider_structure(100).kind == "canal"
     assert demo.spider_structure(105).kind == "partial_vertebra"
     assert demo.spider_structure(150) is None
+
+
+def test_level_span_summarises_ranges() -> None:
+    assert demo.level_span(["C2-C3", "C1", "C2", "C3", "C1-C2"]) == "vertebrae C1 to C3; discs C1-C2 to C2-C3"
+    assert demo.level_span(["V1", "D1", "V2"]) == "vertebrae V1 to V2; discs D1"
 
 
 def test_sct_disc_points() -> None:
@@ -202,12 +208,15 @@ def test_extract_one_member_from_a_remote_zip(tmp_path: Path) -> None:
         server.shutdown()
 
 
-def make_whole_spine(root: Path, extra_value: int | None = None) -> None:
-    subject = "sub-01"
+def make_whole_spine(root: Path, extra_value: int | None = None, subject: str = "sub-01") -> None:
     labels = spine_labels([41, 40, 224, 39, *([extra_value] if extra_value else [])])
     save(image(), root / subject / "anat" / f"{subject}_T2w.nii.gz")
+    (root / subject / "anat" / f"{subject}_T2w.json").write_text(
+        json.dumps({"Manufacturer": "Siemens", "ManufacturersModelName": "Prisma_fit",
+                    "MagneticFieldStrength": 3})
+    )
     save(labels, root / "derivatives/labels" / subject / "anat" / f"{subject}_T2w_label-spine_dseg.nii.gz")
-    (root / "participants.tsv").write_text("participant_id\tage\tstenosis\nsub-01\t30\tC4-C5\n")
+    (root / "participants.tsv").write_text(f"participant_id\tage\tstenosis\n{subject}\t30\tC4-C5\n")
 
 
 def test_show_whole_spine_maps_levels_and_flags_unknown_values(tmp_path: Path) -> None:
@@ -218,6 +227,7 @@ def test_show_whole_spine_maps_levels_and_flags_unknown_values(tmp_path: Path) -
     levels = {v["level"] for v in record["label_values"].values()}
     assert {"C1", "C2", "C2-C3", "C3"} <= levels
     assert record["participant"]["stenosis"] == "C4-C5"
+    assert record["scanner"] == "Siemens Prisma fit 3T"
     assert "[7]" in record["warnings"][0]
     assert "WARNING" in result.stderr
     assert (tmp_path / "out" / "whole-spine_demo.png").stat().st_size > 0
@@ -305,6 +315,21 @@ def test_show_spider_attaches_gradings_to_discs(tmp_path: Path) -> None:
     assert record["gradings_by_ivd_label"]["1"]["Pfirrman grade"] == "4"
     assert record["overview"] == {"subset": "training", "Manufacturer": "SIEMENS"}
     assert record["warnings"] == []
+
+
+def test_spider_gradings_numbered_from_zero_are_aligned(tmp_path: Path) -> None:
+    make_spider(tmp_path / "spider")
+    with (tmp_path / "spider" / "radiological_gradings.csv").open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Patient", "IVD label", "Modic", "Disc herniation", "Pfirrman grade"])
+        writer.writerows([[7, 0, 0, 0, 1], [7, 1, 0, 1, 5]])  # two grades for the two masked discs
+    result = run("show", "spider", "--root", str(tmp_path / "spider"), "--output-dir", str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    record = load_record(tmp_path / "out", "spider")[0]
+    assert record["gradings_offset"] == 1
+    assert record["gradings_by_disc"]["D1"]["Pfirrman grade"] == "1"
+    assert record["gradings_by_disc"]["D2"]["Pfirrman grade"] == "5"
+    assert "count discs from 0" in record["warnings"][0]
 
 
 def make_rsna(root: Path, kaggle_spelling: bool) -> None:
@@ -458,3 +483,18 @@ def test_fetch_and_show_real_rsna_lumbar(tmp_path: Path) -> None:
     record = load_record(tmp_path / "out", "rsna-lumbar")[0]
     assert record["severity_by_level"]["L4/L5"] == "moderate"
     assert set(record["levels_on_slice"]) <= set(record["severity_by_level"])
+
+
+def test_samples_builds_folder_from_local_cache(tmp_path: Path) -> None:
+    make_whole_spine(tmp_path / "cache" / "whole-spine", subject="sub-amuMD")
+    result = run("samples", "--no-fetch", "--dataset", "whole-spine", "--dataset", "cspineseg",
+                 "--cache-dir", str(tmp_path / "cache"), "--output-dir", str(tmp_path / "samples"))
+    assert result.returncode == 0, result.stderr
+    out = tmp_path / "samples"
+    assert (out / "open" / "whole-spine" / "sub-amuMD.png").stat().st_size > 0
+    rows = list(csv.DictReader((out / "samples.csv").open()))
+    assert [r["id"] for r in rows] == ["sub-amuMD"]
+    assert rows[0]["scanner"] == "Siemens Prisma fit 3T"
+    readme = (out / "README.md").read_text()
+    assert "## Sharing rules" in readme and "sub-amuAM" in readme  # missing cases are listed
+    assert "CSpineSeg" in readme.split("## Not included")[1]

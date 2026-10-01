@@ -32,3 +32,6 @@ demo/outputs/
 *.zip
 *.tar
 *.tar.gz
+
+# Generated research sample folders (may contain licensed images)
+samples/
