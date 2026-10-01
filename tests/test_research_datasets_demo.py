@@ -5,6 +5,7 @@ import http.server
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -111,11 +112,21 @@ def test_catalog_lists_every_dataset() -> None:
     }
 
 
-@pytest.mark.parametrize("dataset", ["rsna-lumbar", "cspineseg"])
-def test_fetch_explains_datasets_it_cannot_download(dataset: str) -> None:
-    result = run("fetch", dataset)
+def test_fetch_explains_cspineseg_needs_midrc() -> None:
+    result = run("fetch", "cspineseg")
     assert result.returncode == 0, result.stderr
-    assert "cannot be fetched" in result.stdout
+    assert "cannot be fetched" in result.stdout and "midrc" in result.stdout.lower()
+
+
+def test_fetch_rsna_without_kaggle_client_explains_setup(tmp_path: Path) -> None:
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "fetch", "rsna-lumbar", "--dest", str(tmp_path / "rsna")],
+        capture_output=True, text=True, check=False, env={**os.environ, "PATH": str(empty_bin)},
+    )
+    assert result.returncode != 0
+    assert "pip install kaggle" in result.stderr and "rules" in result.stderr
 
 
 def test_annex_key_from_pointer_and_symlink_target() -> None:
@@ -339,6 +350,7 @@ def test_show_rsna_lumbar_reads_both_spellings(tmp_path: Path, kaggle_spelling: 
     record = load_record(tmp_path / "out", "rsna-lumbar")[0]
     assert (record["study_id"], record["series_id"], record["instance_number"]) == ("11", "22", "5")
     assert record["severity_by_level"] == {"L4/L5": "severe"}
+    assert record["levels_on_slice"] == ["L4/L5"]
 
 
 def test_compare_draws_every_dataset_given(tmp_path: Path) -> None:
@@ -431,3 +443,18 @@ def test_fetch_and_show_real_spider_and_spine_generic(tmp_path: Path, dataset: s
         assert discs == {int(k) for k in record["gradings_by_ivd_label"]}
     else:
         assert record["label_values"]["63"]["level"] == "C2-C3"
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_NETWORK_TESTS") != "1" or shutil.which("kaggle") is None,
+    reason="set RUN_NETWORK_TESTS=1 with the Kaggle client and a token whose account accepted the rules",
+)
+def test_fetch_and_show_real_rsna_lumbar(tmp_path: Path) -> None:
+    result = run("fetch", "rsna-lumbar", "--id", "4003253", "--dest", str(tmp_path / "rsna"))
+    assert result.returncode == 0, result.stderr
+    result = run("show", "rsna-lumbar", "--root", str(tmp_path / "rsna"), "--id", "4003253",
+                 "--condition", "left_neural_foraminal_narrowing", "--output-dir", str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    record = load_record(tmp_path / "out", "rsna-lumbar")[0]
+    assert record["severity_by_level"]["L4/L5"] == "moderate"
+    assert set(record["levels_on_slice"]) <= set(record["severity_by_level"])
