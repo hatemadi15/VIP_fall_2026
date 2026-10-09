@@ -40,6 +40,7 @@ from cspineseg_demo import (  # noqa: E402
     extract_case_id,
     find_pairs,
     nifti_paths,
+    normalized_pair_key,
 )
 
 try:
@@ -1210,7 +1211,8 @@ def load_cspineseg(root: Path, case_id: str | None, experts: set[str] | None) ->
     labels = label_array(load_nifti_ras(mask_path)[0])
     if experts is None:
         provenance = "unknown (pass --expert-list or --query-midrc)"
-    elif {image_path.name, mask_path.name} & experts:
+    # Match on the case key, not the file name: Kaggle's copy stores the masks as .nii, not .nii.gz.
+    elif pair_key in {normalized_pair_key(name)[0] for name in experts}:
         provenance = "expert (gold)"
     else:
         provenance = "model-generated (silver)"
