@@ -288,6 +288,23 @@ def test_show_cspineseg_reports_provenance_and_numbers_discs(tmp_path: Path) -> 
     assert load_record(tmp_path / "out", "cspineseg")[0]["provenance"].startswith("unknown")
 
 
+def test_show_cspineseg_matches_expert_masks_in_kaggles_uncompressed_copy(tmp_path: Path) -> None:
+    # Kaggle unzips each MIDRC bundle into a folder and stores .nii.gz files as .nii.
+    root = tmp_path / "kaggle"
+    labels = spine_labels([1, 2, 1, 2, 1])
+    expert, model = "593973-000001_Study-MR-1_Series-22", "593973-000002_Study-MR-2_Series-3"
+    for key in (expert, model):
+        save(image(), root / "DukeCSpineSeg_annotation" / f"{key}.nii")
+        save(labels, root / "DukeCSpineSeg_segmentation" / f"{key}_SEG.nii")
+    experts = tmp_path / "experts.txt"
+    experts.write_text(f"{expert}_SEG.nii.gz\n")  # MIDRC's metadata names the compressed file
+    for key, provenance in ((expert, "expert (gold)"), (model, "model-generated (silver)")):
+        result = run("show", "cspineseg", "--root", str(root), "--id", key, "--expert-list", str(experts),
+                     "--output-dir", str(tmp_path / key))
+        assert result.returncode == 0, result.stderr
+        assert load_record(tmp_path / key, "cspineseg")[0]["provenance"] == provenance
+
+
 def make_spider(root: Path) -> None:
     sitk = pytest.importorskip("SimpleITK")
     (root / "images").mkdir(parents=True)
