@@ -113,9 +113,9 @@ How far each dataset was checked:
 | spine-generic | Real downloads (2 subjects) | TotalSpineSeg's published label map; no other values in the files, and the masks agree with the manual disc points |
 | SPIDER | Real downloads (5 patients; T1, T2 and T2-SPACE) | The dataset's README and loader. Graded discs match disc mask values 201 and up; patients 107 and 152 number grades from 0 and are shifted by one (the record says so); vertebra masks include the posterior elements |
 | RSNA lumbar | Real Kaggle files (one study, all three condition types), plus synthetic files in the MIRA spelling | RSNA's dataset wiki; plotted grades match `train.csv` |
-| CSpineSeg | Synthetic files; `fetch` against a local mock of MIDRC's API | Data descriptor. `--query-midrc` was checked against MIDRC's live API (491 expert masks) |
+| CSpineSeg | Real MIDRC download of all four bundles (sizes and MD5s match MIDRC's index), 5 cases shown (3 expert, 2 model-generated), plus synthetic files and a local mock of MIDRC's API | Data descriptor. Masks hold only values 1 and 2; they start at C2 and often run into the upper thoracic spine (7 to 9 discs in the 5 cases). `--query-midrc` finds all 491 expert masks among the 1,255. The bundled `annotation_file` table marks every mask `Retrospective_auto`, so use MIDRC's live metadata for provenance |
 
-When a mask contains a value the expected scheme does not explain, the demo prints a warning instead of guessing. CSpineSeg images are the one dataset not yet run for real; watch the first run on a MIDRC download.
+When a mask contains a value the expected scheme does not explain, the demo prints a warning instead of guessing.
 
 ## Data policy
 
