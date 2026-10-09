@@ -289,13 +289,15 @@ def test_show_cspineseg_reports_provenance_and_numbers_discs(tmp_path: Path) -> 
 
 
 def test_show_cspineseg_matches_expert_masks_in_kaggles_uncompressed_copy(tmp_path: Path) -> None:
-    # Kaggle unzips each MIDRC bundle into a folder and stores .nii.gz files as .nii.
+    # Kaggle unzips each MIDRC bundle into a folder and stores .nii.gz files as .nii. An expert mask's
+    # gzip header stores an older file name, so Kaggle puts it in a folder named after the mask.
     root = tmp_path / "kaggle"
     labels = spine_labels([1, 2, 1, 2, 1])
     expert, model = "593973-000001_Study-MR-1_Series-22", "593973-000002_Study-MR-2_Series-3"
     for key in (expert, model):
         save(image(), root / "DukeCSpineSeg_annotation" / f"{key}.nii")
-        save(labels, root / "DukeCSpineSeg_segmentation" / f"{key}_SEG.nii")
+    save(labels, root / "DukeCSpineSeg_segmentation" / f"{expert}_SEG.nii" / "older-name_SEG.nii")
+    save(labels, root / "DukeCSpineSeg_segmentation" / f"{model}_SEG.nii")
     experts = tmp_path / "experts.txt"
     experts.write_text(f"{expert}_SEG.nii.gz\n")  # MIDRC's metadata names the compressed file
     for key, provenance in ((expert, "expert (gold)"), (model, "model-generated (silver)")):

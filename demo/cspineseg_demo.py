@@ -62,14 +62,16 @@ def find_pairs(paths: Iterable[Path]) -> list[tuple[str, Path, Path]]:
     images: dict[str, Path] = {}
     masks: dict[str, Path] = {}
     for path in paths:
-        key, is_mask = normalized_pair_key(path)
+        # Kaggle unpacks a .nii.gz that stores another file name into a folder named after the
+        # original file (CSpineSeg's 491 expert masks), so pair on that folder's name.
+        key, is_mask = normalized_pair_key(path.parent.name if path.parent.name.endswith(".nii") else path)
         (masks if is_mask else images).setdefault(key, path)
 
     return [(key, images[key], masks[key]) for key in sorted(images.keys() & masks.keys())]
 
 
 def nifti_paths(root: Path) -> list[Path]:
-    return sorted({*root.rglob("*.nii"), *root.rglob("*.nii.gz")})
+    return sorted(path for path in {*root.rglob("*.nii"), *root.rglob("*.nii.gz")} if path.is_file())
 
 
 def extract_case_id(pair_key: str) -> str:
