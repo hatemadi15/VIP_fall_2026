@@ -225,7 +225,8 @@ def metadata_matches(root: Path, case_id: str, pd: Any) -> list[dict[str, Any]]:
 
 
 def find_dicom_zip(root: Path, case_id: str) -> Path | None:
-    candidates = sorted(root.rglob("*.zip"))
+    # The MIDRC bundle archives that fetch cspineseg keeps (DukeCSpineSeg_*.zip) are not DICOM series.
+    candidates = sorted(path for path in root.rglob("*.zip") if not path.name.startswith("DukeCSpineSeg_"))
     case_matches = [path for path in candidates if case_id in str(path)]
     return (case_matches or candidates or [None])[0]
 

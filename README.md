@@ -23,7 +23,7 @@ The preview command needs only Python's standard library. It downloads the offic
 python demo/cspineseg_demo.py --published-example
 ```
 
-After downloading and unzipping CSpineSeg from MIDRC, install the small demo environment and inspect a real image/mask pair:
+After downloading and unzipping CSpineSeg from MIDRC (`fetch cspineseg`, below, does both), install the small demo environment and inspect a real image/mask pair:
 
 ```bash
 python -m venv .venv
@@ -68,22 +68,35 @@ python demo/research_datasets_demo.py fetch rsna-lumbar --id 4003253
 python demo/research_datasets_demo.py show rsna-lumbar --root data/rsna-lumbar --condition left_neural_foraminal_narrowing
 ```
 
-CSpineSeg needs a MIDRC login, so download it yourself (`fetch cspineseg` prints how) and point the demo at the folder:
+CSpineSeg needs your own MIDRC account. Everyone who downloads it registers at [data.midrc.org](https://data.midrc.org) and accepts the [MIDRC Data Use Agreement](https://www.midrc.org/midrc-data-use-agreement) themselves, so do not share accounts, keys or data. To create an API key, open your profile page (https://data.midrc.org/identity) and click "Create API key", which downloads `credentials.json`. Pass that file with `--credentials`, or set `MIDRC_API_KEY` to its `api_key`. `fetch` then downloads the bundles you choose into `data/cspineseg`, checks each one's size and MD5 against MIDRC's index, resumes interrupted downloads and unzips them:
+
+| `--bundles` name | MIDRC download | Size | Contents |
+|---|---|---|---|
+| `structured` | Structured Data TSVs | 1 MB | Six metadata tables |
+| `segmentation` | Segmentation Files | 18 MB | All 1,255 `_SEG.nii.gz` masks, expert and model-generated |
+| `annotation` | Annotation Files | 5.2 GB | The 1,255 MRI volumes as NIfTI (images, despite the name) |
+| `imaging` | MRI Image Files | 8.4 GB | The original DICOM series, one zip per series |
 
 ```bash
-python demo/research_datasets_demo.py show cspineseg --root /path/to/CSpineSeg --query-midrc
+python demo/research_datasets_demo.py fetch cspineseg --credentials ~/Downloads/credentials.json \
+  --bundles structured,segmentation    # 19 MB, to check your access first
+python demo/research_datasets_demo.py fetch cspineseg --credentials ~/Downloads/credentials.json  # all four, 13.6 GB
+
+python demo/research_datasets_demo.py show cspineseg --root data/cspineseg --query-midrc
 
 python demo/research_datasets_demo.py compare \
-  --cspineseg /path/to/CSpineSeg --whole-spine data/whole-spine \
+  --cspineseg data/cspineseg --whole-spine data/whole-spine \
   --spine-generic data/spine-generic --neck-positions data/neck-positions \
   --spider data/spider --rsna-lumbar data/rsna-lumbar
 ```
+
+`show`, `compare` and `samples` need `segmentation` and `annotation`; `imaging` is only needed for DICOM headers. Rerun the same command to resume; finished bundles are skipped. Keep `credentials.json` and the data out of Git (`data/`, `*.zip` and `credentials.json` are already ignored).
 
 To build a folder of hand-picked real cases (17 across the five open and Kaggle datasets, chosen to cover sites, vendors, field strengths, contrasts and findings), with a README and CSV giving each case's scanner, age and sex, findings or grades, labelled levels, licence, citation and source file paths:
 
 ```bash
 python demo/research_datasets_demo.py samples                       # about 220 MB downloaded into data/
-python demo/research_datasets_demo.py samples --cspineseg /path/to/CSpineSeg --query-midrc
+python demo/research_datasets_demo.py samples --cspineseg data/cspineseg --query-midrc
 ```
 
 The folder (`samples/`) is not committed. It splits into `open/` (CC0 / CC BY, shareable with citation) and `restricted/` (RSNA and CSpineSeg, licensees only).
@@ -100,13 +113,13 @@ How far each dataset was checked:
 | spine-generic | Real downloads (2 subjects) | TotalSpineSeg's published label map; no other values in the files, and the masks agree with the manual disc points |
 | SPIDER | Real downloads (5 patients; T1, T2 and T2-SPACE) | The dataset's README and loader. Graded discs match disc mask values 201 and up; patients 107 and 152 number grades from 0 and are shifted by one (the record says so); vertebra masks include the posterior elements |
 | RSNA lumbar | Real Kaggle files (one study, all three condition types), plus synthetic files in the MIRA spelling | RSNA's dataset wiki; plotted grades match `train.csv` |
-| CSpineSeg | Synthetic files | Data descriptor. `--query-midrc` was checked against MIDRC's live API (491 expert masks) |
+| CSpineSeg | Synthetic files; `fetch` against a local mock of MIDRC's API | Data descriptor. `--query-midrc` was checked against MIDRC's live API (491 expert masks) |
 
 When a mask contains a value the expected scheme does not explain, the demo prints a warning instead of guessing. CSpineSeg images are the one dataset not yet run for real; watch the first run on a MIDRC download.
 
 ## Data policy
 
-Raw CSpineSeg medical data is deliberately excluded from Git. Download it from [MIDRC](https://data.midrc.org/discovery/H6K0-A61V) after logging in and follow the MIDRC Data Use Agreement. Do not commit downloaded DICOM, NIfTI, TSV, credentials, API keys, or generated patient-level outputs.
+Raw CSpineSeg medical data is deliberately excluded from Git. Download it from [MIDRC](https://data.midrc.org/discovery/H6K0-A61V) with your own account (`fetch cspineseg`) and follow the MIDRC Data Use Agreement. Do not commit downloaded DICOM, NIfTI, TSV, credentials, API keys, or generated patient-level outputs.
 
 ## Bottom line
 

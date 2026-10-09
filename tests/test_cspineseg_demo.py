@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import nibabel as nib
@@ -12,6 +13,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "demo" / "cspineseg_demo.py"
+sys.path.insert(0, str(ROOT / "demo"))
+import cspineseg_demo  # noqa: E402
 
 
 def test_real_data_demo_pairs_files_and_writes_outputs(tmp_path: Path) -> None:
@@ -80,4 +83,15 @@ def test_preview_mode_rejects_real_data_filters() -> None:
     )
     assert result.returncode != 0
     assert "apply only" in result.stderr
+
+
+def test_bundle_archives_are_not_taken_for_dicom_series(tmp_path: Path) -> None:
+    # fetch cspineseg keeps the bundle zips next to what it unzipped; they hold NIfTI, not DICOM.
+    with zipfile.ZipFile(tmp_path / "DukeCSpineSeg_annotation.zip", "w") as archive:
+        archive.writestr("DukeCSpineSeg_annotation/593973-000003_Study-MR-3_Series-2.nii.gz", b"not DICOM")
+    assert cspineseg_demo.find_dicom_zip(tmp_path, "593973-000003") is None
+    series = tmp_path / "DukeCSpineSeg_imaging_files/case_image/593973-000003/1.2/1.2.3.zip"
+    series.parent.mkdir(parents=True)
+    zipfile.ZipFile(series, "w").close()
+    assert cspineseg_demo.find_dicom_zip(tmp_path, "593973-000003") == series
 

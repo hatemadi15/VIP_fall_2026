@@ -4,31 +4,34 @@
 See docs/complementary_datasets_and_paper_direction.md for the plan. Commands:
 
   catalog  list each dataset with its role, licence, how to get it and label scheme
-  fetch    download one sample subject (OpenNeuro datasets) or print how to get the others
+  fetch    download one sample subject, or the CSpineSeg bundles with your own MIDRC API key
   show     draw one dataset's sagittal slice with its labels mapped to level names
   compare  draw several datasets side by side to show how their labelling rules differ
   samples  build a folder of chosen samples with a README and CSV describing each one
 
-CSpineSeg, SPIDER, RSNA lumbar and spine-generic must already be downloaded; pass
-their folder with --root. Raw medical data and outputs stay out of Git.
+show and compare read local downloads; pass each dataset's folder with --root.
+Raw medical data and outputs stay out of Git.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import http.client
 import io
 import json
+import os
 import sys
 import textwrap
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -73,7 +76,12 @@ CATALOG: dict[str, dict[str, str]] = {
             "Zhou et al., Scientific Data 2025, doi:10.1038/s41597-025-05975-w; "
             "data doi:10.60701/H6K0-A61V"
         ),
-        "get": "Download from https://data.midrc.org/discovery/H6K0-A61V, unzip, pass --root",
+        "get": (
+            "Your own MIDRC account with the Data Use Agreement accepted, and an API key from "
+            "https://data.midrc.org/identity. Then: python demo/research_datasets_demo.py fetch cspineseg "
+            "--credentials credentials.json (or set MIDRC_API_KEY). All four bundles are 13.6 GB; show "
+            "needs --bundles segmentation,annotation (5.2 GB)"
+        ),
         "scheme_source": (
             "data descriptor and official code; --query-midrc checked against MIDRC's live API "
             "(491 expert masks)"
@@ -440,7 +448,266 @@ def fetch_rsna_lumbar(study_id: str | None, target: Path) -> int:
     return 0
 
 
-def run_fetch(key: str, subject: str | None, dest: Path | None) -> int:
+# CSpineSeg comes from MIDRC, a Gen3 data commons. The user's own API key buys an access token, the
+# token buys a short-lived signed URL per bundle, and each zip is checked against MIDRC's index.
+MIDRC_URL = "https://data.midrc.org"  # --midrc-url or the MIDRC_URL environment variable override it
+# The dataset's four download links (mds/metadata/H6K0-A61V, gen3_discovery.data_download_links),
+# smallest first. What each holds is from the data descriptor.
+CSPINESEG_BUNDLES = {
+    "structured": "dg.MD1R/ee75bf02-33e9-4d89-ba0a-868dd4aec81c",  # Structured Data TSVs: 6 tables, 1 MB
+    "segmentation": "dg.MD1R/cb8f608a-f67a-437b-a2e2-85679d13f79e",  # Segmentation Files: masks, 18 MB
+    "annotation": "dg.MD1R/b6d85fe2-5b5c-4ccd-b172-75b37d32ded5",  # Annotation Files: NIfTI images, 5.2 GB
+    "imaging": "dg.MD1R/c2364376-ff71-409c-ab74-76b3a0c7ec04",  # MRI Image Files: DICOM zips, 8.4 GB
+}
+MIDRC_KEY_HELP = f"""\
+fetch cspineseg needs your own MIDRC API key. Every user needs their own MIDRC account and must
+accept the MIDRC Data Use Agreement; do not share accounts, keys or downloaded data.
+  1. Register and log in at {MIDRC_URL}, accepting the Data Use Agreement
+     (https://www.midrc.org/midrc-data-use-agreement).
+  2. On your profile page, {MIDRC_URL}/identity, click "Create API key". This downloads
+     credentials.json, which holds your api_key and key_id.
+  3. Run fetch cspineseg --credentials /path/to/credentials.json, or set MIDRC_API_KEY to the api_key.
+Keep credentials.json and the data out of Git."""
+
+
+def bundle_names(text: str) -> list[str]:
+    """Parse --bundles (comma-separated names) into download order."""
+
+    names = {name.strip() for name in text.split(",") if name.strip()}
+    if not names or names - set(CSPINESEG_BUNDLES):
+        raise argparse.ArgumentTypeError(f"expected names from {', '.join(CSPINESEG_BUNDLES)}; got {text!r}")
+    return [name for name in CSPINESEG_BUNDLES if name in names]
+
+
+def midrc_base(option: str | None) -> str:
+    """--midrc-url, else $MIDRC_URL, else data.midrc.org. Plain http is accepted only for localhost tests."""
+
+    base = (option or os.environ.get("MIDRC_URL") or MIDRC_URL).rstrip("/")
+    parts = urllib.parse.urlsplit(base)
+    local = parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost")
+    if parts.scheme != "https" and not local:
+        raise SystemExit("--midrc-url and MIDRC_URL must start with https:// (http only for localhost)")
+    return base
+
+
+def midrc_api_key(credentials: Path | None) -> str:
+    """The api_key from --credentials (credentials.json), else $MIDRC_API_KEY, else exit with setup steps."""
+
+    if credentials is None:
+        key: Any = os.environ.get("MIDRC_API_KEY", "")
+    else:
+        try:
+            key = json.loads(credentials.read_text(encoding="utf-8")).get("api_key", "")
+        except (OSError, ValueError, AttributeError) as exc:
+            raise SystemExit(
+                f"Cannot read an api_key from {credentials} ({type(exc).__name__}).\n\n{MIDRC_KEY_HELP}"
+            ) from None
+    if not isinstance(key, str) or not key.strip():
+        raise SystemExit(MIDRC_KEY_HELP)
+    return key.strip()
+
+
+def midrc_json(url: str, token: str = "", body: dict[str, str] | None = None) -> Any:
+    """GET a MIDRC endpoint, or POST it a JSON body, and parse the JSON reply (with retries)."""
+
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url, data=data, headers={"User-Agent": "VIP-Fall-2026-demo/1.0"})
+    if body is not None:
+        request.add_header("Content-Type", "application/json")
+    if token:
+        request.add_unredirected_header("Authorization", f"Bearer {token}")  # never sent on to a redirect
+
+    def call() -> Any:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.load(response)
+
+    return with_retries(call)
+
+
+def midrc_file_record(base: str, guid: str) -> tuple[str, int, str]:
+    """A file's name, size and MD5 from MIDRC's public index (no login needed)."""
+
+    record = midrc_json(f"{base}/index/index/{guid}")
+    try:
+        name, size, md5 = Path(record["file_name"]).name, int(record["size"]), str(record["hashes"]["md5"])
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit(f"MIDRC's index has no file name, size and MD5 for {guid}.") from None
+    if not name.endswith(".zip"):
+        raise SystemExit(f"MIDRC's index names {guid} {name!r}; expected a zip.")
+    return name, size, md5
+
+
+class MidrcSession:
+    """Swaps the user's API key for access tokens and asks MIDRC for signed download URLs."""
+
+    def __init__(self, base: str, api_key: str) -> None:
+        self.base, self.api_key, self.token = base, api_key, ""
+
+    def renew_token(self) -> None:
+        url = f"{self.base}/user/credentials/cdis/access_token"
+        try:
+            reply = midrc_json(url, body={"api_key": self.api_key})
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400, 401, 403):
+                raise
+            raise SystemExit(
+                f"MIDRC rejected the API key (HTTP {exc.code}). Keys expire and can be revoked; "
+                f"create a new one at {MIDRC_URL}/identity."
+            ) from None
+        self.token = reply.get("access_token", "") if isinstance(reply, dict) else ""
+        if not self.token:
+            raise SystemExit("MIDRC did not return an access token for the API key.")
+
+    def signed_url(self, guid: str) -> str:
+        """A new signed URL for one file. On HTTP 401/403 (the token lasts about an hour) renew it once."""
+
+        url = f"{self.base}/user/data/download/{guid}?protocol=s3"
+        for renewed in (False, True):
+            if renewed or not self.token:
+                self.renew_token()
+            try:
+                reply = midrc_json(url, token=self.token)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (401, 403):
+                    raise
+                if renewed:
+                    raise SystemExit(
+                        f"MIDRC refused the download (HTTP {exc.code}). Log in at {MIDRC_URL} with the "
+                        "account that made the key and accept the Data Use Agreement."
+                    ) from None
+                continue
+            signed = reply.get("url", "") if isinstance(reply, dict) else ""
+            if not isinstance(signed, str) or not signed.startswith(("https://", "http://")):
+                raise SystemExit(f"MIDRC returned no download URL for {guid}.")
+            return signed
+        raise AssertionError("unreachable")
+
+
+def file_md5(path: Path) -> str:
+    digest = hashlib.md5(usedforsecurity=False)
+    with path.open("rb") as handle:
+        while chunk := handle.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def download_bundle(session: MidrcSession, guid: str, size: int, md5: str, path: Path) -> None:
+    """Stream one file into <path>.part, resuming a partial one, then check its size and MD5 and rename it.
+
+    Each attempt asks for a new signed URL, because signed URLs expire.
+    """
+
+    part = path.with_name(path.name + ".part")
+
+    def attempt() -> None:
+        have = part.stat().st_size if part.exists() else 0
+        if have == size:
+            return
+        request = urllib.request.Request(
+            session.signed_url(guid), headers={"User-Agent": "VIP-Fall-2026-demo/1.0"}
+        )
+        if 0 < have < size:
+            request.add_header("Range", f"bytes={have}-")
+        with urllib.request.urlopen(request, timeout=300) as response:
+            resume = 0 < have < size and response.status == 206  # 200: the server sent the whole file
+            with part.open("ab" if resume else "wb") as handle:
+                while chunk := response.read(1 << 20):
+                    handle.write(chunk)
+        if part.stat().st_size < size:
+            raise ConnectionError("the download stopped early")  # retried from where it stopped
+
+    with_retries(attempt)
+    got = part.stat().st_size
+    if got != size or file_md5(part) != md5:
+        part.unlink()
+        problem = "MD5" if got == size else f"size ({got:,} bytes, expected {size:,})"
+        raise SystemExit(
+            f"{path.name}: the {problem} does not match MIDRC's index, so the download was deleted. "
+            "Run the same command to download it again."
+        )
+    part.replace(path)
+
+
+def extract_bundle(archive_path: Path, target: Path) -> int:
+    """Unzip a bundle into target, keeping its folders, and return the number of files.
+
+    Refuses, before writing anything, members with absolute paths or '..' that would land outside target.
+    """
+
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            names = archive.namelist()
+            for name in names:
+                member = PurePosixPath(name.replace("\\", "/"))
+                if member.is_absolute() or ".." in member.parts or PureWindowsPath(name).drive:
+                    raise SystemExit(
+                        f"{archive_path.name} has an unsafe path ({name!r}); nothing was unzipped."
+                    )
+            archive.extractall(target)
+    except zipfile.BadZipFile:
+        raise SystemExit(f"{archive_path.name} is not a readable zip; delete it and fetch again.") from None
+    return sum(not name.endswith("/") for name in names)
+
+
+def request_error(exc: Exception) -> str:
+    """Why a request failed, without its URL: a signed URL grants access to the data."""
+
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"HTTP {exc.code}"
+    if isinstance(exc, urllib.error.URLError):
+        return str(exc.reason)
+    return (str(exc) if isinstance(exc, OSError) else "") or type(exc).__name__
+
+
+def fetch_cspineseg(target: Path, bundles: list[str] | None = None, credentials: Path | None = None,
+                    midrc_url: str | None = None, extract: bool = True) -> int:
+    """Download CSpineSeg's MIDRC bundles with the user's own API key, check them and unzip them."""
+
+    api_key = midrc_api_key(credentials)
+    session = MidrcSession(midrc_base(midrc_url), api_key)
+    bundles = bundles or list(CSPINESEG_BUNDLES)
+    step = "reading MIDRC's file index"
+    try:
+        records = {name: midrc_file_record(session.base, CSPINESEG_BUNDLES[name]) for name in bundles}
+        total = sum(size for _, size, _ in records.values())
+        print(f"cspineseg: {', '.join(bundles)} ({total / 1e9:.2f} GB) into {target}")
+        target.mkdir(parents=True, exist_ok=True)
+        for name, (file_name, size, md5) in records.items():
+            step = f"fetching {name}"
+            path, marker = target / file_name, target / f".extracted_{Path(file_name).stem}"
+            head = f"  {name:<14}{size / 1e9:.2f} GB"
+            if extract and marker.exists():
+                print(f"{head}  skipped (already downloaded and unzipped)")
+                continue
+            if path.exists() and path.stat().st_size == size:
+                print(f"{head}  skipped (already downloaded)")
+            else:
+                print(f"{head}  downloading", flush=True)
+                download_bundle(session, CSPINESEG_BUNDLES[name], size, md5, path)
+                print(f"{head}  done (size and MD5 match MIDRC's index)")
+            if extract:
+                print(f"  {name:<14}unzipping", flush=True)
+                count = extract_bundle(path, target)
+                marker.write_text(f"{file_name}\n", encoding="utf-8")
+                print(f"  {name:<14}unzipped {count} files")
+    except (OSError, http.client.HTTPException) as exc:
+        raise SystemExit(
+            f"fetch cspineseg stopped ({step}): {request_error(exc)}. Run the same command again; "
+            "a partial download resumes where it stopped."
+        ) from None
+    print(f"cspineseg: {target} (MIDRC Data Use Agreement: keep the data out of Git and do not share it)")
+    if extract:
+        print(f"Next: python demo/research_datasets_demo.py show cspineseg --root {target} --query-midrc")
+    return 0
+
+
+def run_fetch(key: str, subject: str | None, dest: Path | None, *, bundles: list[str] | None = None,
+              credentials: Path | None = None, midrc_url: str | None = None, extract: bool = True) -> int:
+    if key == "cspineseg":
+        if subject:
+            raise SystemExit("fetch cspineseg downloads whole MIDRC bundles, so --id does not apply; "
+                             "pick bundles with --bundles.")
+        return fetch_cspineseg(dest or Path("data/cspineseg"), bundles, credentials, midrc_url, extract)
     if key == "spine-generic":
         return fetch_spine_generic(subject, dest or Path("data/spine-generic"))
     if key == "spider":
@@ -1605,7 +1872,8 @@ def run_samples(args: argparse.Namespace) -> int:
                 sample = Sample("cspineseg", pair_key, "First cases found in the local download")
                 rows.append(sample_row(sample, [record], folder / f"{pair_key}.png", out))
         else:
-            skipped.append(("CSpineSeg", "needs a MIDRC download; rerun with --cspineseg PATH --query-midrc. "
+            skipped.append(("CSpineSeg", "needs a MIDRC download (fetch cspineseg); rerun with "
+                            "--cspineseg PATH --query-midrc. "
                             "Until then see the authors' published example at "
                             "https://github.com/JikaiZ/CSpineSeg/blob/main/assets/example.png"))
 
@@ -1713,7 +1981,9 @@ def build_parser() -> argparse.ArgumentParser:
     catalog = commands.add_parser("catalog", help="List the datasets and how to get them.")
     catalog.add_argument("--json", action="store_true", help="Print the catalog as JSON.")
 
-    fetch = commands.add_parser("fetch", help="Download one sample subject, or print how to get a dataset.")
+    fetch = commands.add_parser(
+        "fetch", help="Download one sample subject, or CSpineSeg's MIDRC bundles with your own API key."
+    )
     fetch.add_argument("dataset", choices=list(CATALOG))
     fetch.add_argument(
         "--id", "--subject", dest="subject",
@@ -1721,6 +1991,18 @@ def build_parser() -> argparse.ArgumentParser:
              "sub-amu01 (spine-generic), 1_t2 (SPIDER), 4003253 (RSNA lumbar).",
     )
     fetch.add_argument("--dest", type=Path, help="Download folder (default: data/<dataset>).")
+    fetch.add_argument("--credentials", type=Path, metavar="JSON",
+                       help="CSpineSeg: credentials.json from your MIDRC profile page "
+                            "(default: $MIDRC_API_KEY).")
+    fetch.add_argument(
+        "--bundles", type=bundle_names, default=list(CSPINESEG_BUNDLES), metavar="NAMES",
+        help="CSpineSeg: comma-separated bundles, default all four (13.6 GB): structured (tables, 1 MB), "
+             "segmentation (masks, 18 MB), annotation (NIfTI images, 5.2 GB), imaging (DICOM, 8.4 GB).",
+    )
+    fetch.add_argument("--no-extract", action="store_true",
+                       help="CSpineSeg: keep the downloaded zips without unzipping them.")
+    fetch.add_argument("--midrc-url", metavar="URL",
+                       help=f"CSpineSeg: MIDRC address (default: $MIDRC_URL or {MIDRC_URL}).")
 
     def add_common(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--output-dir", type=Path, default=Path("outputs"))
@@ -1765,7 +2047,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "catalog":
         return run_catalog(args.json)
     if args.command == "fetch":
-        return run_fetch(args.dataset, args.subject, args.dest)
+        return run_fetch(args.dataset, args.subject, args.dest, bundles=args.bundles,
+                         credentials=args.credentials, midrc_url=args.midrc_url, extract=not args.no_extract)
     if args.command == "show":
         return run_show(args)
     if args.command == "samples":
