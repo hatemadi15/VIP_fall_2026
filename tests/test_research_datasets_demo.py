@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import csv
+import gzip
+import hashlib
 import http.server
 import io
 import json
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import threading
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import nibabel as nib
@@ -116,12 +119,6 @@ def test_catalog_lists_every_dataset() -> None:
     assert set(json.loads(result.stdout)) == {
         "cspineseg", "whole-spine", "spine-generic", "neck-positions", "spider", "rsna-lumbar",
     }
-
-
-def test_fetch_explains_cspineseg_needs_midrc() -> None:
-    result = run("fetch", "cspineseg")
-    assert result.returncode == 0, result.stderr
-    assert "cannot be fetched" in result.stdout and "midrc" in result.stdout.lower()
 
 
 def test_fetch_rsna_without_kaggle_client_explains_setup(tmp_path: Path) -> None:
@@ -498,3 +495,286 @@ def test_samples_builds_folder_from_local_cache(tmp_path: Path) -> None:
     readme = (out / "README.md").read_text()
     assert "## Sharing rules" in readme and "sub-amuAM" in readme  # missing cases are listed
     assert "CSpineSeg" in readme.split("## Not included")[1]
+
+
+# ----- fetch cspineseg, against a fake MIDRC on localhost --------------------
+
+CSPINESEG_CASE = "593973-000003_Study-MR-3_Series-2"
+
+
+def zip_bytes(members: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def nifti_gz(array: np.ndarray) -> bytes:
+    return gzip.compress(nib.Nifti1Image(array, np.eye(4)).to_bytes())
+
+
+def fake_bundles() -> dict[str, tuple[str, bytes]]:
+    """Tiny stand-ins for MIDRC's four zips (GUID -> file name, bytes) with the real names and folders."""
+
+    table = b"submitter_id\tsex\n593973-000003\tFemale\n"
+    mask = nifti_gz(spine_labels([1, 2, 1, 2, 1]))
+    series = zip_bytes({"1.dcm": b"DICM"})
+    bundles = {
+        "structured": ("DukeCSpineSeg_structured.zip", {
+            "DukeCSpineSeg_structured/case_RSNA_20250321.tsv": table}),
+        "segmentation": ("DukeCSpineSeg_segmentation.zip", {
+            f"DukeCSpineSeg_segmentation/{CSPINESEG_CASE}_SEG.nii.gz": mask}),
+        "annotation": ("DukeCSpineSeg_annotation.zip", {
+            f"DukeCSpineSeg_annotation/{CSPINESEG_CASE}.nii.gz": nifti_gz(image())}),
+        "imaging": ("DukeCSpineSeg_imaging_files.zip", {
+            "DukeCSpineSeg_imaging_files/case_image/593973-000003/1.2/1.2.3.zip": series}),
+    }
+    return {demo.CSPINESEG_BUNDLES[key]: (name, zip_bytes(files)) for key, (name, files) in bundles.items()}
+
+
+class FakeMidrc(http.server.ThreadingHTTPServer):
+    """MIDRC's Gen3 API on localhost: key-for-token exchange, public index, signed URLs and the files."""
+
+    api_key = "fake-api-key"
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), FakeMidrcHandler)
+        self.url = f"http://127.0.0.1:{self.server_address[1]}"
+        self.files = fake_bundles()
+        self.tokens: list[str] = []
+        self.requests: list[tuple[str, dict[str, str]]] = []  # path with query, lower-cased headers
+        self.expire_first_token = False  # answer 401 to the first token, as if it had expired
+        self.cut_after: int | None = None  # drop the next file transfer after this many bytes
+        self.ignore_range = False  # answer 200 with the whole file, like a server without range support
+        self.corrupt = False  # serve bytes that do not match the index's MD5
+
+    def paths(self, prefix: str) -> list[str]:
+        return [path for path, _ in self.requests if path.startswith(prefix)]
+
+    def headers(self, prefix: str, name: str) -> list[str | None]:
+        return [headers.get(name) for path, headers in self.requests if path.startswith(prefix)]
+
+
+class FakeMidrcHandler(http.server.BaseHTTPRequestHandler):
+    server: FakeMidrc
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+    def reply(self, code: int, payload: object) -> None:
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def record(self) -> None:
+        self.server.requests.append((self.path, {k.lower(): v for k, v in self.headers.items()}))
+
+    def do_POST(self) -> None:
+        fake = self.server
+        self.record()
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        is_json = self.headers["Content-Type"] == "application/json"
+        if self.path != "/user/credentials/cdis/access_token" or not is_json:
+            return self.reply(404, {"error": "not found"})
+        if body != {"api_key": fake.api_key}:
+            return self.reply(401, {"error": "invalid API key"})
+        fake.tokens.append(f"token-{len(fake.tokens)}")
+        self.reply(200, {"access_token": fake.tokens[-1]})
+
+    def do_GET(self) -> None:
+        fake = self.server
+        self.record()
+        path, _, query = self.path.partition("?")
+        guid = path.removeprefix("/index/index/").removeprefix("/user/data/download/")
+        served = dict(fake.files.values())
+        if path.startswith("/index/index/") and guid in fake.files:
+            name, data = fake.files[guid]
+            hashes = {"md5": hashlib.md5(data).hexdigest()}
+            return self.reply(200, {"did": guid, "file_name": name, "size": len(data), "hashes": hashes})
+        if path.startswith("/user/data/download/") and guid in fake.files and query == "protocol=s3":
+            valid = fake.tokens[1:] if fake.expire_first_token else fake.tokens
+            if self.headers.get("Authorization", "").removeprefix("Bearer ") not in valid:
+                return self.reply(401, {"error": "token expired"})
+            signed = f"{fake.url}/files/{fake.files[guid][0]}?X-Amz-Signature=secret{len(fake.requests)}"
+            return self.reply(200, {"url": signed})
+        if path.startswith("/files/") and path.removeprefix("/files/") in served:
+            data = served[path.removeprefix("/files/")]
+            if fake.corrupt:
+                data = data[:-1] + bytes([data[-1] ^ 0xFF])
+            start = 0
+            if "Range" in self.headers and not fake.ignore_range:
+                start = int(self.headers["Range"].removeprefix("bytes=").rstrip("-"))
+            body = data[start:]
+            self.send_response(206 if start else 200)
+            self.send_header("Content-Length", str(len(body)))
+            if start:
+                self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+            self.end_headers()
+            if fake.cut_after is not None:  # send part of the body, then close the connection
+                body, fake.cut_after = body[:fake.cut_after], None
+            self.wfile.write(body)
+            return
+        self.reply(404, {"error": "not found"})
+
+
+@pytest.fixture
+def midrc(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeMidrc]:
+    """A fake MIDRC on localhost. Real MIDRC settings are removed, so no test can reach the real one."""
+
+    for name in list(os.environ):
+        if name.startswith("MIDRC_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")  # talk to the fake server directly
+    monkeypatch.setattr(demo.time, "sleep", lambda seconds: None)  # no retry backoff
+    server = FakeMidrc()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def fetch_cspineseg(midrc: FakeMidrc, root: Path, *options: str) -> int:
+    return demo.main(["fetch", "cspineseg", "--dest", str(root), "--midrc-url", midrc.url, *options])
+
+
+def test_fetch_cspineseg_downloads_checks_and_unzips_every_bundle(
+    midrc: FakeMidrc, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MIDRC_API_KEY", midrc.api_key)
+    monkeypatch.setenv("MIDRC_URL", midrc.url)
+    root = tmp_path / "cs"
+    assert demo.main(["fetch", "cspineseg", "--dest", str(root)]) == 0
+    out = capsys.readouterr().out
+    for name, data in midrc.files.values():
+        assert (root / name).read_bytes() == data and not (root / f"{name}.part").exists()
+        assert (root / f".extracted_{Path(name).stem}").is_file()
+    assert (root / "DukeCSpineSeg_structured" / "case_RSNA_20250321.tsv").is_file()
+    assert (root / "DukeCSpineSeg_imaging_files/case_image/593973-000003/1.2/1.2.3.zip").is_file()
+    panel = demo.load_cspineseg(root, None, None)  # pairs the image and mask across the unzipped folders
+    assert panel.record["files"] == [f"DukeCSpineSeg_annotation/{CSPINESEG_CASE}.nii.gz",
+                                     f"DukeCSpineSeg_segmentation/{CSPINESEG_CASE}_SEG.nii.gz"]
+    done = [line.split() for line in out.splitlines() if "done" in line]
+    assert [words[0] for words in done] == ["structured", "segmentation", "annotation", "imaging"]
+    assert all(words[2] == "GB" for words in done)
+    # Only MIDRC's API sees the token, and the output shows no key, token or URL.
+    assert midrc.headers("/files/", "authorization") == [None] * 4
+    assert set(midrc.headers("/user/data/download/", "authorization")) == {"Bearer token-0"}
+    assert midrc.api_key not in out and "token-" not in out and "http" not in out
+
+    (root / "DukeCSpineSeg_imaging_files.zip").unlink()  # an unzipped bundle need not keep its zip
+    seen = len(midrc.requests)
+    assert demo.main(["fetch", "cspineseg", "--dest", str(root)]) == 0
+    assert capsys.readouterr().out.count("skipped (already downloaded and unzipped)") == 4
+    assert midrc.paths("/")[seen:] == [f"/index/index/{guid}" for guid in demo.CSPINESEG_BUNDLES.values()]
+
+
+def test_fetch_cspineseg_bundles_option_with_a_credentials_file(
+    midrc: FakeMidrc, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    credentials = tmp_path / "credentials.json"
+    credentials.write_text(json.dumps({"api_key": midrc.api_key, "key_id": "fake-key-id"}))
+    root = tmp_path / "cs"
+    assert fetch_cspineseg(midrc, root, "--credentials", str(credentials),
+                           "--bundles", "segmentation, structured", "--no-extract") == 0
+    assert sorted(p.name for p in root.iterdir()) == [
+        "DukeCSpineSeg_segmentation.zip", "DukeCSpineSeg_structured.zip"  # in order, not unzipped
+    ]
+    guids = [demo.CSPINESEG_BUNDLES[name] for name in ("structured", "segmentation")]
+    assert midrc.paths("/user/data/download/") == [f"/user/data/download/{g}?protocol=s3" for g in guids]
+
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exit_info:
+        fetch_cspineseg(midrc, root, "--bundles", "structured,masks")
+    assert exit_info.value.code == 2 and "segmentation, annotation, imaging" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="--id does not apply"):
+        fetch_cspineseg(midrc, root, "--credentials", str(credentials), "--id", "593973-000003")
+
+
+@pytest.mark.parametrize("server_ignores_range", [False, True])
+def test_fetch_cspineseg_resumes_a_partial_download(
+    midrc: FakeMidrc, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, server_ignores_range: bool
+) -> None:
+    monkeypatch.setenv("MIDRC_API_KEY", midrc.api_key)
+    midrc.ignore_range = server_ignores_range  # then the download starts again from zero
+    name, data = midrc.files[demo.CSPINESEG_BUNDLES["annotation"]]
+    root = tmp_path / "cs"
+    root.mkdir()
+    half = len(data) // 2
+    (root / f"{name}.part").write_bytes(data[:half])
+    assert fetch_cspineseg(midrc, root, "--bundles", "annotation") == 0
+    assert (root / name).read_bytes() == data and not (root / f"{name}.part").exists()
+    assert midrc.headers("/files/", "range") == [f"bytes={half}-"]
+
+
+def test_fetch_cspineseg_renews_the_token_and_signed_url_after_a_dropped_download(
+    midrc: FakeMidrc, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("MIDRC_API_KEY", midrc.api_key)
+    midrc.expire_first_token, midrc.cut_after = True, 100
+    root = tmp_path / "cs"
+    assert fetch_cspineseg(midrc, root, "--bundles", "annotation", "--no-extract") == 0
+    name, data = midrc.files[demo.CSPINESEG_BUNDLES["annotation"]]
+    assert (root / name).read_bytes() == data
+    assert midrc.tokens == ["token-0", "token-1"]
+    assert midrc.headers("/user/data/download/", "authorization") == [
+        "Bearer token-0", "Bearer token-1", "Bearer token-1"
+    ]
+    assert midrc.headers("/files/", "range") == [None, "bytes=100-"]
+    assert len(set(midrc.paths("/files/"))) == 2  # the retry used a new signed URL
+
+
+def test_fetch_cspineseg_deletes_a_download_whose_md5_is_wrong(
+    midrc: FakeMidrc, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("MIDRC_API_KEY", midrc.api_key)
+    midrc.corrupt = True
+    root = tmp_path / "cs"
+    with pytest.raises(SystemExit, match="MD5 does not match"):
+        fetch_cspineseg(midrc, root, "--bundles", "structured")
+    assert list(root.iterdir()) == []
+
+
+def test_fetch_cspineseg_without_credentials_explains_how_to_get_a_key(
+    midrc: FakeMidrc, tmp_path: Path
+) -> None:
+    env = {name: os.environ[name] for name in os.environ if not name.startswith(("MIDRC_", "KAGGLE_"))}
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "fetch", "cspineseg", "--dest", str(tmp_path / "cs")],
+        capture_output=True, text=True, check=False, env={**env, "MIDRC_URL": midrc.url},
+    )
+    assert result.returncode == 1
+    for text in ("their own MIDRC account", "Data Use Agreement", "https://data.midrc.org/identity",
+                 "Create API key", "credentials.json", "--credentials", "MIDRC_API_KEY"):
+        assert text in result.stderr
+    with pytest.raises(SystemExit, match="Cannot read an api_key"):
+        fetch_cspineseg(midrc, tmp_path / "cs", "--credentials", str(tmp_path / "missing.json"))
+    assert midrc.requests == [] and not (tmp_path / "cs").exists()
+
+
+def test_fetch_cspineseg_explains_a_rejected_key(
+    midrc: FakeMidrc, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("MIDRC_API_KEY", "an-expired-key")
+    with pytest.raises(SystemExit, match=r"rejected the API key \(HTTP 401\).*identity"):
+        fetch_cspineseg(midrc, tmp_path / "cs", "--bundles", "structured")
+    assert midrc.paths("/files/") == []
+
+
+@pytest.mark.parametrize("unsafe", [
+    "../evil.txt", "/evil.txt", "DukeCSpineSeg_structured/../../evil.txt", "..\\evil.txt", "C:/evil.txt",
+])
+def test_fetch_cspineseg_refuses_zip_members_outside_the_folder(
+    midrc: FakeMidrc, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, unsafe: str
+) -> None:
+    monkeypatch.setenv("MIDRC_API_KEY", midrc.api_key)
+    members = {"DukeCSpineSeg_structured/case.tsv": b"ok", unsafe: b"evil"}
+    midrc.files[demo.CSPINESEG_BUNDLES["structured"]] = ("DukeCSpineSeg_structured.zip", zip_bytes(members))
+    root = tmp_path / "data" / "cs"
+    with pytest.raises(SystemExit, match="unsafe path"):
+        fetch_cspineseg(midrc, root, "--bundles", "structured")
+    assert [p.name for p in root.iterdir()] == ["DukeCSpineSeg_structured.zip"]  # nothing unzipped, no marker
+    assert not list(tmp_path.rglob("*evil.txt"))
