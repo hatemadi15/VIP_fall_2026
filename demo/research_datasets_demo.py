@@ -1064,8 +1064,28 @@ def scanner_text(vendor: Any, model: Any = None, field_tesla: Any = None) -> str
     return " ".join(parts)
 
 
+def nifti_file(path: Path) -> Path:
+    """The file a `.nii.gz` path names, or Kaggle's copy of it.
+
+    Kaggle stores uploaded `.nii.gz` files as `.nii`. When a file's gzip header stores a different name,
+    Kaggle also puts the `.nii` inside a folder named after the original file. Returns the first of
+    these that exists, else `path` unchanged.
+    """
+
+    if path.exists() or path.is_symlink() or not path.name.endswith(".nii.gz"):
+        return path
+    plain = path.with_name(path.name[: -len(".gz")])
+    if plain.is_file():
+        return plain
+    inner = sorted(plain.glob("*.nii")) if plain.is_dir() else []
+    return inner[0] if len(inner) == 1 else path
+
+
 def sidecar_scanner(image_path: Path) -> str:
-    sidecar = image_path.with_name(image_path.name.replace(".nii.gz", ".json"))
+    if image_path.parent.name.endswith(".nii"):  # Kaggle's folder for a renamed file
+        image_path = image_path.parent
+    stem = image_path.name.removesuffix(".gz").removesuffix(".nii")
+    sidecar = image_path.with_name(f"{stem}.json")
     if not sidecar.exists():
         return ""
     meta = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -1087,17 +1107,18 @@ def load_bids_spine(key: str, root: Path, subject: str | None) -> Panel:
     """whole-spine and spine-generic share BIDS names; only the label scheme differs."""
 
     def image_for(sub: str) -> Path:
-        return root / sub / "anat" / f"{sub}_T2w.nii.gz"
+        return nifti_file(root / sub / "anat" / f"{sub}_T2w.nii.gz")
 
     subject = pick_subject(root, subject, image_for)
     label_dir = root / "derivatives" / "labels" / subject / "anat"
+    labels_path = nifti_file(label_dir / f"{subject}_T2w_label-spine_dseg.nii.gz")
     image, zooms = load_nifti_ras(image_for(subject))
-    labels_image, _ = load_nifti_ras(label_dir / f"{subject}_T2w_label-spine_dseg.nii.gz")
+    labels_image, _ = load_nifti_ras(labels_path)
     labels = label_array(labels_image)
     if labels.shape != image.shape:
         raise SystemExit(f"Image/label shape mismatch for {subject}: {image.shape} vs {labels.shape}")
     points: list[tuple[int, int, int, int]] = []
-    disc_points = label_dir / f"{subject}_T2w_label-discs_dlabel.nii.gz"
+    disc_points = nifti_file(label_dir / f"{subject}_T2w_label-discs_dlabel.nii.gz")
     if key == "spine-generic" and (disc_points.exists() or disc_points.is_symlink()):
         points = points_from_labels(label_array(load_nifti_ras(disc_points)[0]))
 
@@ -1125,7 +1146,7 @@ def load_bids_spine(key: str, root: Path, subject: str | None) -> Panel:
         "scanner": scanner,
         "files": [
             str(path.relative_to(root))
-            for path in (image_for(subject), label_dir / f"{subject}_T2w_label-spine_dseg.nii.gz")
+            for path in (image_for(subject), labels_path)
         ],
     })
     return panel
@@ -1138,7 +1159,7 @@ def load_neck_positions(
     root: Path, subject: str | None, sessions: tuple[str, ...] = NECK_SESSIONS
 ) -> list[Panel]:
     def image_for(sub: str, ses: str) -> Path:
-        return root / sub / ses / "anat" / f"{sub}_{ses}_T2w.nii.gz"
+        return nifti_file(root / sub / ses / "anat" / f"{sub}_{ses}_T2w.nii.gz")
 
     def any_session(sub: str) -> Path:
         found = [image_for(sub, ses) for ses in NECK_SESSIONS if image_for(sub, ses).exists()]
@@ -1153,8 +1174,8 @@ def load_neck_positions(
         image, zooms = load_nifti_ras(path)
         label_dir = root / "derivatives" / "labels" / subject / session / "anat"
         stem = f"{subject}_{session}_T2w"
-        cord_path = label_dir / f"{stem}_seg-manual.nii.gz"
-        disc_path = label_dir / f"{stem}_labels-disc-manual.nii.gz"
+        cord_path = nifti_file(label_dir / f"{stem}_seg-manual.nii.gz")
+        disc_path = nifti_file(label_dir / f"{stem}_labels-disc-manual.nii.gz")
         cord = label_array(load_nifti_ras(cord_path)[0]) if cord_path.exists() else None
         points = points_from_labels(label_array(load_nifti_ras(disc_path)[0])) if disc_path.exists() else []
         volume = Volume(np.asarray(image.dataobj, dtype=np.float32), zooms, cord, points)
