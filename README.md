@@ -119,7 +119,7 @@ When a mask contains a value the expected scheme does not explain, the demo prin
 
 ## Kaggle copies
 
-The datasets are also on Kaggle, so you can attach them to a Kaggle notebook instead of downloading them. Every copy is private, so ask the owner to add you as a collaborator. CSpineSeg collaborators also need their own MIDRC account with the Data Use Agreement accepted.
+The datasets are also on Kaggle, so you can attach them to a Kaggle notebook instead of downloading them. Every copy is private, so ask the owner to add you as a collaborator. CSpineSeg collaborators also need their own MIDRC account with the Data Use Agreement accepted, and RSNA lumbar collaborators must first accept the [competition rules](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification/rules).
 
 | Dataset | On Kaggle | `--root` in a Kaggle notebook |
 |---|---|---|
@@ -129,11 +129,11 @@ The datasets are also on Kaggle, so you can attach them to a Kaggle notebook ins
 | whole-spine | [hatemmadi/openneuro-ds005616-whole-spine](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds005616-whole-spine), packed | `/kaggle/temp/ds005616` once unpacked |
 | spine-generic | [hatemmadi/spine-generic-multi-subject](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject), packed | `/kaggle/temp/data-multi-subject` once unpacked |
 | spine-generic source data | [hatemmadi/spine-generic-multi-subject-sourcedata](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject-sourcedata), packed | Not used by the demo |
-| RSNA lumbar | The competition's own data: [rsna-2024-lumbar-spine-degenerative-classification](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification/data) | `/kaggle/input/rsna-2024-lumbar-spine-degenerative-classification` |
+| RSNA lumbar | [hatemmadi/rsna-2024-lumbar-spine-private](https://www.kaggle.com/datasets/hatemmadi/rsna-2024-lumbar-spine-private) | `/kaggle/input/rsna-2024-lumbar-spine-private` |
 
 Kaggle usually mounts a dataset at `/kaggle/input/` plus its name; check the notebook's Input panel if the path differs.
 
-RSNA lumbar is not copied, because Kaggle already hosts it. Accept the [competition rules](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification/rules) once, then add the competition's data from the notebook's Input panel.
+The RSNA lumbar copy is the competition's own download, which Kaggle unpacks into the competition's layout, so code written for the competition works with the copy's path. The rules allow non-commercial use only and forbid giving the data to anyone who has not accepted them. Once you have accepted them, you can also add the competition's data itself from the notebook's Input panel; it mounts at `/kaggle/input/rsna-2024-lumbar-spine-degenerative-classification`.
 
 Each packed dataset is one `.tar.xz` archive. Kaggle stores the `.nii.gz` files of an unpacked upload uncompressed, which would make these three 279 GB, more than the 200 GB a Kaggle account can keep private. Unpack the one you need outside `/kaggle/working`, whose contents Kaggle saves as notebook output (up to 20 GB). Unpacked, the three take 8.4, 17.9 and 10.3 GB.
 
