@@ -1278,6 +1278,10 @@ def load_spider(root: Path, scan_id: str | None) -> Panel:
         raise SystemExit("SPIDER needs SimpleITK: pip install -r demo/requirements.txt") from exc
 
     images, masks = root / "images", root / "masks"
+    # The zips hold images/ and masks/ folders, so Kaggle's unpacked copy has images/images and masks/masks.
+    images, masks = (
+        folder / folder.name if (folder / folder.name).is_dir() else folder for folder in (images, masks)
+    )
     if not images.is_dir() or not masks.is_dir():
         raise SystemExit(f"Expected {images} and {masks}; unzip images.zip and masks.zip into {root}")
     if scan_id is None:
