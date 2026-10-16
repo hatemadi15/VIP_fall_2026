@@ -7,6 +7,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - Step 1: literature review completed (cutoff: 2026-09-18).
 - Step 2: lightweight dataset inspection and visualization demo implemented.
 - Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30).
+- Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16); see [Kaggle copies](#kaggle-copies).
 
 ## Read first
 
@@ -132,6 +133,8 @@ The datasets are also on Kaggle, so you can attach them to a Kaggle notebook ins
 | RSNA lumbar | [hatemmadi/rsna-2024-lumbar-spine-private](https://www.kaggle.com/datasets/hatemmadi/rsna-2024-lumbar-spine-private) | `/kaggle/input/rsna-2024-lumbar-spine-private` |
 
 Kaggle usually mounts a dataset at `/kaggle/input/` plus its name; check the notebook's Input panel if the path differs.
+
+[Section 3.4 of the Step 3 document](docs/complementary_datasets_and_paper_direction.md#34-data-on-kaggle) says which direction (A, B or D) each copy serves, and which planned datasets are not on Kaggle yet.
 
 The RSNA lumbar copy is the competition's own download, which Kaggle unpacks into the competition's layout, so code written for the competition works with the copy's path. The rules allow non-commercial use only and forbid giving the data to anyone who has not accepted them. Once you have accepted them, you can also add the competition's data itself from the notebook's Input panel; it mounts at `/kaggle/input/rsna-2024-lumbar-spine-degenerative-classification`.
 

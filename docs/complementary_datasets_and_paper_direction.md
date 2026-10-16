@@ -190,6 +190,29 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
 - **No public cervical myelopathy/stenosis MRI dataset with clinical scores was found.** Large cervical cohorts exist (e.g., Rhee et al. 2025, 7,645 patients, Kang grades), but their data are private. That scarcity is the case for D.
 - **Other portals:** no other spine MRI collection on MIDRC; TCIA spine collections are CT only.
 
+### 3.4 Data on Kaggle
+
+CSpineSeg and five of the datasets above have private copies on Kaggle, so a notebook can attach them instead of downloading them. The README's [Kaggle copies](../README.md#kaggle-copies) section gives each copy's path in a notebook and how to unpack the packed ones.
+
+- **Access (checked 2026-10-16).** Every copy is private. The other four team members are collaborators: admins on CSpineSeg, readers on the rest. Anyone else must be added by the owner.
+- **Conditions.** CSpineSeg users need their own MIDRC account with the Data Use Agreement accepted. RSNA LumbarDISC users must first accept the competition rules: non-commercial use only, and no sharing with anyone who has not accepted them.
+- **Storage.** The copies take about 102 GB of the 200 GB a Kaggle account can keep private.
+
+| Dataset | Kaggle copy | Size | Used for | Notes |
+|---|---|---|---|---|
+| CSpineSeg | [hatemmadi/duke-cspineseg-private](https://www.kaggle.com/datasets/hatemmadi/duke-cspineseg-private) | 22.5 GB | A (491 expert masks), B (training and the 76-exam gold test), D (the exams the radiologists grade) | All four MIDRC bundles, downloaded 2026-10-09. `CSpineSeg_mask_provenance.csv` marks each mask expert or model-generated, from MIDRC's `annotation_method` |
+| spine-generic | [hatemmadi/spine-generic-multi-subject](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject) | 17.2 GB, packed | A (manual disc points), B (silver levels; 43-site test), D5 | One `.tar.xz` archive; 17.9 GB unpacked |
+| whole-spine (ds005616) | [hatemmadi/openneuro-ds005616-whole-spine](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds005616-whole-spine) | 8.2 GB, packed | A and B (manual levels), D5 (cervical stenosis levels) | Snapshot 1.1.4, limited to the 50 participants that 1.1.5 still publishes (Section 3.1); 8.4 GB unpacked |
+| SPIDER | [hatemmadi/spider-lumbar-spine-mri](https://www.kaggle.com/datasets/hatemmadi/spider-lumbar-spine-mri) | 3.8 GB | B (protocol partner; lumbar test), D (grader training) | Grades for patients 107 and 152 need the one-level shift (Section 3.2) |
+| ds004507 head positions | [hatemmadi/openneuro-ds004507-neck-positions](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds004507-neck-positions) | 4.3 GB | A and B (robustness to neck posture) | |
+| RSNA LumbarDISC | [hatemmadi/rsna-2024-lumbar-spine-private](https://www.kaggle.com/datasets/hatemmadi/rsna-2024-lumbar-spine-private) | 35.3 GB | D (canal-stenosis severity) | The competition's own download, in the competition's layout |
+| spine-generic source data | [hatemmadi/spine-generic-multi-subject-sourcedata](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject-sourcedata) | 10.3 GB, packed | Not used by the plan | The raw images each site sent, before spine-generic's preprocessing |
+
+**Not on Kaggle yet.** Copying these is left for a later step.
+- **Multi-scanner lumbar set** (Tier 1; B's protocol-consistent test). Its license is still unverified (Section 7).
+- **LSS-MRI AISSLab** (Tier 2; optional for D).
+- **Tier 3 CT sets** (optional): VerSe, SynthRAD2025 and CTSpine1K. RSNA 2022 cervical fracture is about 343 GB, more than the 200 GB limit; a notebook can attach the competition's own data instead, once its rules are accepted.
+
 ---
 
 ## 4. Candidate ideas scored
@@ -357,9 +380,9 @@ A + B is the core paper. D can be folded into the same paper, or it can become t
 
 ## 6. Immediate action items
 
-1. Download CSpineSeg and pull `annotation_method` via the MIDRC API. Record provenance in every dataframe.
+1. Download CSpineSeg and pull `annotation_method` via the MIDRC API. Record provenance in every dataframe. **Download and provenance done 2026-10-09** (Kaggle copy, Section 3.4).
 2. Email the CSpineSeg authors for the official 391/100 split and the trained weights.
-3. Download spine-generic (git-annex, about 26 GB), whole-spine (ds005616), SPIDER (Zenodo), the multi-scanner lumbar set, and RSNA LumbarDISC (accept Kaggle terms).
+3. Download spine-generic (git-annex, about 26 GB), whole-spine (ds005616), SPIDER (Zenodo), the multi-scanner lumbar set, and RSNA LumbarDISC (accept Kaggle terms). **Done by 2026-10-16 for all but the multi-scanner lumbar set**, which waits on its license (Section 7). The copies are on Kaggle (Section 3.4).
 4. Install TotalSpineSeg, SPINEPS and TotalSegmentator. Reproduce the official Dice function in our evaluation code.
 5. Draft the radiologist protocol (Section 5.5) and run the 10-exam pilot.
 6. Follow-up repo edits:
