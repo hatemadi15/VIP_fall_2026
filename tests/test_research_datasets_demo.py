@@ -230,6 +230,36 @@ def test_show_whole_spine_maps_levels_and_flags_unknown_values(tmp_path: Path) -
     assert (tmp_path / "out" / "whole-spine_demo.png").stat().st_size > 0
 
 
+def test_bids_loaders_read_kaggles_uncompressed_copies(tmp_path: Path) -> None:
+    # Kaggle stores .nii.gz as .nii, and puts a file whose gzip header stores another name in a folder
+    # named after the original file.
+    root = tmp_path / "ws"
+    make_whole_spine(root)
+    image_path = root / "sub-01" / "anat" / "sub-01_T2w.nii.gz"
+    label_path = root / "derivatives/labels/sub-01/anat/sub-01_T2w_label-spine_dseg.nii.gz"
+    save(np.asanyarray(nib.load(image_path).dataobj), image_path.with_name("sub-01_T2w.nii"))
+    nested = label_path.with_name("sub-01_T2w_label-spine_dseg.nii") / "older-name_dseg.nii"
+    save(np.asanyarray(nib.load(label_path).dataobj), nested)
+    image_path.unlink()
+    label_path.unlink()
+    result = run("show", "whole-spine", "--root", str(root), "--output-dir", str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    record = load_record(tmp_path / "out", "whole-spine")[0]
+    assert {"C1", "C2", "C2-C3", "C3"} <= {v["level"] for v in record["label_values"].values()}
+    assert record["scanner"] == "Siemens Prisma fit 3T"
+    assert record["files"][0].endswith("sub-01_T2w.nii")
+
+    neck, subject = tmp_path / "np", "sub-002"
+    stem = f"{subject}_ses-headUp_T2w"
+    save(image(), neck / subject / "ses-headUp" / "anat" / f"{stem}.nii")
+    points = np.zeros(SHAPE, dtype=np.uint8)
+    points[3, 20, 60] = 3
+    save(points, neck / "derivatives/labels" / subject / "ses-headUp" / "anat" / f"{stem}_labels-disc-manual.nii")
+    result = run("show", "neck-positions", "--root", str(neck), "--output-dir", str(tmp_path / "out_np"))
+    assert result.returncode == 0, result.stderr
+    assert load_record(tmp_path / "out_np", "neck-positions")[0]["disc_points"] == {"3": "C2-C3"}
+
+
 def test_show_spine_generic_reads_disc_points(tmp_path: Path) -> None:
     root, subject = tmp_path / "sg", "sub-amu01"
     points = np.zeros(SHAPE, dtype=np.uint8)
