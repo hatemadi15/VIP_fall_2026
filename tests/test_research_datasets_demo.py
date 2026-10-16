@@ -338,6 +338,13 @@ def test_show_cspineseg_matches_expert_masks_in_kaggles_uncompressed_copy(tmp_pa
         assert load_record(tmp_path / key, "cspineseg")[0]["provenance"] == provenance
 
 
+def test_expert_list_reads_the_kaggle_provenance_table(tmp_path: Path) -> None:
+    table = tmp_path / "CSpineSeg_mask_provenance.csv"
+    table.write_text("mask_file,image_file,patient_id,mask_source\n"
+                     "a_SEG.nii.gz,a.nii.gz,1,expert\nb_SEG.nii.gz,b.nii.gz,2,model\n")
+    assert demo.read_expert_list(table) == {"a_SEG.nii.gz"}
+
+
 def make_spider(root: Path) -> None:
     sitk = pytest.importorskip("SimpleITK")
     (root / "images").mkdir(parents=True)

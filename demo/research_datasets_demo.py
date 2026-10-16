@@ -1197,9 +1197,13 @@ def load_neck_positions(
 
 
 def read_expert_list(path: Path) -> set[str]:
-    """One expert mask file name per line, or a CSV/TSV with a file_name column."""
+    """One expert mask file name per line, a CSV/TSV with a file_name column, or the team Kaggle dataset's
+    CSpineSeg_mask_provenance.csv (mask_file and mask_source columns)."""
 
     lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if lines and "mask_source" in lines[0]:
+        rows = csv.DictReader(lines, delimiter="\t" if "\t" in lines[0] else ",")
+        return {row["mask_file"].strip() for row in rows if row["mask_source"].strip() == "expert"}
     if lines and "file_name" in lines[0]:
         delimiter = "\t" if "\t" in lines[0] else ","
         return {row["file_name"].strip() for row in csv.DictReader(lines, delimiter=delimiter)}
