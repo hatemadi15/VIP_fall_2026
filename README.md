@@ -119,20 +119,31 @@ When a mask contains a value the expected scheme does not explain, the demo prin
 
 ## Kaggle copies
 
-The datasets are also on Kaggle, so you can attach them to a Kaggle notebook instead of downloading them. Ask the owner to add you as a collaborator on the private ones.
+The datasets are also on Kaggle, so you can attach them to a Kaggle notebook instead of downloading them. Every copy is private, so ask the owner to add you as a collaborator. CSpineSeg collaborators also need their own MIDRC account with the Data Use Agreement accepted.
 
-| Dataset | Kaggle dataset | Access | `--root` in a Kaggle notebook |
-|---|---|---|---|
-| CSpineSeg | [hatemmadi/duke-cspineseg-private](https://www.kaggle.com/datasets/hatemmadi/duke-cspineseg-private) | Private. Collaborators need their own MIDRC account with the Data Use Agreement accepted | `/kaggle/input/duke-cspineseg-private` |
-| SPIDER | [hatemmadi/spider-lumbar-spine-mri](https://www.kaggle.com/datasets/hatemmadi/spider-lumbar-spine-mri) | Private | `/kaggle/input/spider-lumbar-spine-mri` |
-| neck positions | [hatemmadi/openneuro-ds004507-neck-positions](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds004507-neck-positions) | Private | `/kaggle/input/openneuro-ds004507-neck-positions/ds004507` |
-| whole-spine | [hatemmadi/openneuro-ds005616-whole-spine](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds005616-whole-spine) | Public | `/kaggle/input/openneuro-ds005616-whole-spine/ds005616` |
-| spine-generic | [hatemmadi/spine-generic-multi-subject](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject) | Public | `/kaggle/input/spine-generic-multi-subject/data-multi-subject` |
-| spine-generic source data | [hatemmadi/spine-generic-multi-subject-sourcedata](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject-sourcedata) | Public | Not used by the demo |
+| Dataset | On Kaggle | `--root` in a Kaggle notebook |
+|---|---|---|
+| CSpineSeg | [hatemmadi/duke-cspineseg-private](https://www.kaggle.com/datasets/hatemmadi/duke-cspineseg-private) | `/kaggle/input/duke-cspineseg-private` |
+| SPIDER | [hatemmadi/spider-lumbar-spine-mri](https://www.kaggle.com/datasets/hatemmadi/spider-lumbar-spine-mri) | `/kaggle/input/spider-lumbar-spine-mri` |
+| neck positions | [hatemmadi/openneuro-ds004507-neck-positions](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds004507-neck-positions) | `/kaggle/input/openneuro-ds004507-neck-positions/ds004507` |
+| whole-spine | [hatemmadi/openneuro-ds005616-whole-spine](https://www.kaggle.com/datasets/hatemmadi/openneuro-ds005616-whole-spine), packed | `/kaggle/temp/ds005616` once unpacked |
+| spine-generic | [hatemmadi/spine-generic-multi-subject](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject), packed | `/kaggle/temp/data-multi-subject` once unpacked |
+| spine-generic source data | [hatemmadi/spine-generic-multi-subject-sourcedata](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject-sourcedata), packed | Not used by the demo |
+| RSNA lumbar | The competition's own data: [rsna-2024-lumbar-spine-degenerative-classification](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification/data) | `/kaggle/input/rsna-2024-lumbar-spine-degenerative-classification` |
 
-RSNA lumbar is not copied, because its licence forbids redistribution; use `fetch rsna-lumbar`. Kaggle usually mounts a dataset at `/kaggle/input/` plus its name; check the notebook's Input panel if the path differs.
+Kaggle usually mounts a dataset at `/kaggle/input/` plus its name; check the notebook's Input panel if the path differs.
 
-Kaggle unpacks uploaded zips and stores `.nii.gz` files as uncompressed `.nii`, sometimes inside a folder named after the original file. The demo reads all of these forms. In a notebook without internet access, mark CSpineSeg's expert masks with `--expert-list /kaggle/input/duke-cspineseg-private/CSpineSeg_mask_provenance.csv` instead of `--query-midrc`.
+RSNA lumbar is not copied, because Kaggle already hosts it. Accept the [competition rules](https://www.kaggle.com/competitions/rsna-2024-lumbar-spine-degenerative-classification/rules) once, then add the competition's data from the notebook's Input panel.
+
+Each packed dataset is one `.tar.xz` archive. Kaggle stores the `.nii.gz` files of an unpacked upload uncompressed, which would make these three 279 GB, more than the 200 GB a Kaggle account can keep private. Unpack the one you need outside `/kaggle/working`, whose contents Kaggle saves as notebook output (up to 20 GB). Unpacked, the three take 8.4, 17.9 and 10.3 GB.
+
+```bash
+mkdir -p /kaggle/temp
+tar -xJf /kaggle/input/openneuro-ds005616-whole-spine/ds005616.tar.xz -C /kaggle/temp
+tar -xJf /kaggle/input/spine-generic-multi-subject/data-multi-subject.tar.xz -C /kaggle/temp
+```
+
+The other copies were uploaded as zips, which Kaggle unpacks. It stores their `.nii.gz` files as uncompressed `.nii`, sometimes inside a folder named after the original file. The demo reads all of these forms. In a notebook without internet access, mark CSpineSeg's expert masks with `--expert-list /kaggle/input/duke-cspineseg-private/CSpineSeg_mask_provenance.csv` instead of `--query-midrc`.
 
 The whole-spine copy is OpenNeuro snapshot 1.1.4, the version this project was built on, limited to the 50 subjects that snapshot 1.1.5 still publishes. Snapshot 1.1.5 dropped the label folder, so it is not usable here. Each Kaggle dataset's card lists its sources, checksums and citations.
 
