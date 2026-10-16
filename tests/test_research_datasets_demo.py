@@ -254,7 +254,8 @@ def test_bids_loaders_read_kaggles_uncompressed_copies(tmp_path: Path) -> None:
     save(image(), neck / subject / "ses-headUp" / "anat" / f"{stem}.nii")
     points = np.zeros(SHAPE, dtype=np.uint8)
     points[3, 20, 60] = 3
-    save(points, neck / "derivatives/labels" / subject / "ses-headUp" / "anat" / f"{stem}_labels-disc-manual.nii")
+    label_dir = neck / "derivatives/labels" / subject / "ses-headUp" / "anat"
+    save(points, label_dir / f"{stem}_labels-disc-manual.nii")
     result = run("show", "neck-positions", "--root", str(neck), "--output-dir", str(tmp_path / "out_np"))
     assert result.returncode == 0, result.stderr
     assert load_record(tmp_path / "out_np", "neck-positions")[0]["disc_points"] == {"3": "C2-C3"}
