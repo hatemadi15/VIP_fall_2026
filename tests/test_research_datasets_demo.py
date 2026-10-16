@@ -363,6 +363,18 @@ def test_show_spider_attaches_gradings_to_discs(tmp_path: Path) -> None:
     assert record["warnings"] == []
 
 
+def test_show_spider_reads_kaggles_nested_folders(tmp_path: Path) -> None:
+    root = tmp_path / "spider"
+    make_spider(root)
+    for name in ("images", "masks"):  # Kaggle unpacks images.zip, which holds images/, into images/images
+        (root / name).rename(tmp_path / name)
+        (root / name).mkdir()
+        (tmp_path / name).rename(root / name / name)
+    result = run("show", "spider", "--root", str(root), "--output-dir", str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    assert load_record(tmp_path / "out", "spider")[0]["scan_id"] == "7_t2"
+
+
 def test_spider_gradings_numbered_from_zero_are_aligned(tmp_path: Path) -> None:
     make_spider(tmp_path / "spider")
     with (tmp_path / "spider" / "radiological_gradings.csv").open("w", newline="") as handle:
