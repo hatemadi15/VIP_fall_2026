@@ -7,7 +7,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - Step 1: literature review completed (cutoff: 2026-09-18), then extended to every dataset with a Kaggle copy (cutoff: 2026-10-23).
 - Step 2: lightweight dataset inspection and visualization demo implemented.
 - Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30).
-- Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16); see [Kaggle copies](#kaggle-copies).
+- Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16; whole-spine updated to OpenNeuro snapshot 1.1.6 on 2026-10-23); see [Kaggle copies](#kaggle-copies).
 
 ## Read first
 
@@ -138,7 +138,7 @@ Kaggle usually mounts a dataset at `/kaggle/input/` plus its name; check the not
 
 The RSNA lumbar copy is the competition's own download, which Kaggle unpacks into the competition's layout, so code written for the competition works with the copy's path. The rules allow non-commercial use only and forbid giving the data to anyone who has not accepted them. Once you have accepted them, you can also add the competition's data itself from the notebook's Input panel; it mounts at `/kaggle/input/rsna-2024-lumbar-spine-degenerative-classification`.
 
-Each packed dataset is one `.tar.xz` archive. Kaggle stores the `.nii.gz` files of an unpacked upload uncompressed, which would make these three 279 GB, more than the 200 GB a Kaggle account can keep private. Unpack the one you need outside `/kaggle/working`, whose contents Kaggle saves as notebook output (up to 20 GB). Unpacked, the three take 8.4, 17.9 and 10.3 GB.
+Each packed dataset is one `.tar.xz` archive. Kaggle stores the `.nii.gz` files of an unpacked upload uncompressed, which would make these three far more than the 200 GB a Kaggle account can keep private. Unpack the one you need outside `/kaggle/working`, whose contents Kaggle saves as notebook output (up to 20 GB). Unpacked, the three take 10.0, 17.9 and 10.3 GB.
 
 ```bash
 mkdir -p /kaggle/temp
@@ -148,7 +148,7 @@ tar -xJf /kaggle/input/spine-generic-multi-subject/data-multi-subject.tar.xz -C 
 
 The other copies were uploaded as zips, which Kaggle unpacks. It stores their `.nii.gz` files as uncompressed `.nii`, sometimes inside a folder named after the original file. The demo reads all of these forms. In a notebook without internet access, mark CSpineSeg's expert masks with `--expert-list /kaggle/input/duke-cspineseg-private/CSpineSeg_mask_provenance.csv` instead of `--query-midrc`.
 
-The whole-spine copy is OpenNeuro snapshot 1.1.4, the version this project was built on, limited to the 50 subjects in snapshot 1.1.5. Snapshot 1.1.5 lost 9 subjects and the label folder by mistake, and snapshot 1.1.6 (2026-10-21) restored them, so OpenNeuro now has 9 more subjects than the copy. Each Kaggle dataset's card lists its sources, checksums and citations.
+The whole-spine copy is OpenNeuro snapshot 1.1.6 (2026-10-21), the complete dataset: 62 participant rows, 59 of them with images. Do not use snapshot 1.1.5, which lost 9 subjects and the label folder by mistake. Version 1 of the Kaggle dataset held only the 50 subjects that 1.1.5 kept; a notebook that attached it keeps that version until you switch it to the latest. Each Kaggle dataset's card lists its sources, checksums and citations.
 
 ## Data policy
 
