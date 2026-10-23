@@ -90,6 +90,8 @@ Scoring against the silver ruler inflates Dice by about 8 points, as that paper 
 
 ### 1.5 Other work using CSpineSeg (update to the literature review)
 
+**Superseded on 2026-10-23** by Section 1 of the [literature review](literature_review.md), which lists the ten works that use CSpineSeg. The table below is kept as it was, with the Parikh et al. row corrected.
+
 | Work | Status | Quality verdict | Relevance |
 |---|---|---|---|
 | Zhou et al., [Sci Data 12:1695 (2025)](https://doi.org/10.1038/s41597-025-05975-w) | Peer reviewed | Keep: dataset descriptor, Duke | Baseline |
@@ -386,7 +388,7 @@ A + B is the core paper. D can be folded into the same paper, or it can become t
 4. Install TotalSpineSeg, SPINEPS and TotalSegmentator. Reproduce the official Dice function in our evaluation code.
 5. Draft the radiologist protocol (Section 5.5) and run the 10-exam pilot.
 6. Follow-up repo edits:
-   - Update `docs/literature_review.md` with the missed tools and preprints.
+   - Update `docs/literature_review.md` with the missed tools and preprints. **Done 2026-10-23**: it now reviews every dataset with a Kaggle copy.
    - Replace "provenance unknown" in the demo with the MIDRC field.
 
 ## 7. Items still to verify
