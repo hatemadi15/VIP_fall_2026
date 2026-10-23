@@ -4,14 +4,14 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 
 ## Current status
 
-- Step 1: literature review completed (cutoff: 2026-09-18).
+- Step 1: literature review completed (cutoff: 2026-09-18), then extended to every dataset with a Kaggle copy (cutoff: 2026-10-23).
 - Step 2: lightweight dataset inspection and visualization demo implemented.
 - Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30).
 - Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16); see [Kaggle copies](#kaggle-copies).
 
 ## Read first
 
-- [Literature review and research gaps](docs/literature_review.md)
+- [Literature review: what has been done with each dataset on Kaggle](docs/literature_review.md)
 - [Dataset structure, labels, metadata, and linkage](docs/dataset_guide.md)
 - [How the previous AUBMC CT paper connects](docs/previous_paper_notes.md)
 - [Complementary datasets and suggested paper direction](docs/complementary_datasets_and_paper_direction.md)
