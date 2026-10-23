@@ -148,7 +148,7 @@ tar -xJf /kaggle/input/spine-generic-multi-subject/data-multi-subject.tar.xz -C 
 
 The other copies were uploaded as zips, which Kaggle unpacks. It stores their `.nii.gz` files as uncompressed `.nii`, sometimes inside a folder named after the original file. The demo reads all of these forms. In a notebook without internet access, mark CSpineSeg's expert masks with `--expert-list /kaggle/input/duke-cspineseg-private/CSpineSeg_mask_provenance.csv` instead of `--query-midrc`.
 
-The whole-spine copy is OpenNeuro snapshot 1.1.4, the version this project was built on, limited to the 50 subjects that snapshot 1.1.5 still publishes. Snapshot 1.1.5 dropped the label folder, so it is not usable here. Each Kaggle dataset's card lists its sources, checksums and citations.
+The whole-spine copy is OpenNeuro snapshot 1.1.4, the version this project was built on, limited to the 50 subjects in snapshot 1.1.5. Snapshot 1.1.5 lost 9 subjects and the label folder by mistake, and snapshot 1.1.6 (2026-10-21) restored them, so OpenNeuro now has 9 more subjects than the copy. Each Kaggle dataset's card lists its sources, checksums and citations.
 
 ## Data policy
 
