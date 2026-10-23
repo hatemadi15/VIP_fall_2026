@@ -4,7 +4,7 @@ This document is the speaking guide for the Step 2 dataset demonstration.
 
 ## One-sentence description
 
-CSpineSeg contains 1,255 de-identified, non-contrast sagittal T2 cervical-spine MRI examinations from 1,232 patients, converted into model-ready NIfTI volumes and paired with three-class segmentation masks, plus original DICOM series and six metadata tables.
+CSpineSeg contains 1,255 de-identified, non-contrast sagittal T2 cervical-spine MRI examinations from 1,232 patients, converted into model-ready NIfTI volumes and paired with three-class segmentation masks, plus original DICOM series and six metadata tables. One of the 1,255 series is a localizer with anomalous dimensions, so analyses such as False Confidence use 1,254 exams from 1,231 patients.
 
 ## What to show in the meeting
 
@@ -13,10 +13,10 @@ CSpineSeg contains 1,255 de-identified, non-contrast sagittal T2 cervical-spine 
 3. Overlay the mask on the MRI using red for vertebral bodies and green for discs.
 4. Show the image and mask filenames side by side; the mask adds `_SEG` before `.nii.gz`.
 5. Show the patient/case identifier parsed from the filename and its matching metadata rows.
-6. State whether the mask is expert (gold) or model-generated (silver). If provenance is not explicitly available for the selected record, say so - never guess.
+6. State whether the mask is expert (gold) or model-generated (silver), from MIDRC's `annotation_method` field. If the field cannot be read for the selected record, say so - never guess.
 7. Show key MR fields: manufacturer/model, field strength, echo/repetition time, pixel spacing, slice thickness, spacing between slices, and instance count.
 
-The script in `demo/cspineseg_demo.py` automates items 1-5 and records item 6 as unknown unless a verified provenance field is found.
+The script in `demo/cspineseg_demo.py` automates items 1-5 and records item 6 as unknown. For item 6, use `demo/research_datasets_demo.py show cspineseg --query-midrc`, which reads MIDRC's live field (see the README).
 
 ## Four downloadable bundles
 
@@ -99,7 +99,7 @@ Protocol details from the descriptor:
 - **Gold:** 491 examinations from 481 patients were manually drafted, then reviewed/revised and approved by board-certified radiologists.
 - **Silver:** 764 examinations were labeled automatically by the authors' best nnU-Net ensemble. These masks were not manually reviewed; only the mid-sagittal image slice was checked for image quality and consistency.
 
-Do not infer provenance from the `_SEG` suffix: both kinds are segmentation files. Before modeling, identify and validate the released provenance indicator or obtain the authoritative expert/silver split from the authors. If the download does not expose it clearly, treat that as a data-governance issue to resolve before experiments.
+Do not infer provenance from the `_SEG` suffix: both kinds are segmentation files. Do not trust the bundled `annotation_file` table either, because it marks every mask `Retrospective_auto`. The authoritative source is MIDRC's live `annotation_method` field, which marks the 491 expert masks `Retrospective_expert` and can be read from MIDRC's public API without a login, as False Confidence's code does. The Kaggle copy's `CSpineSeg_mask_provenance.csv` records that field for every mask.
 
 ## Access behavior
 

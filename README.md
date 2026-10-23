@@ -110,7 +110,7 @@ How far each dataset was checked:
 
 | Dataset | Checked on | Label scheme source |
 |---|---|---|
-| whole-spine, neck-positions | Real downloads | whole-spine: inferred from the data (C1 = 41, C2-C3 disc = 224, counting down), consistent on 20 subjects; value 92 (one subject) is the sacrum. Neck positions: SCT disc points (3 = C2-C3), checked visually |
+| whole-spine, neck-positions | Real downloads | whole-spine: the legacy TotalSegMRI r20240220 label map (C1 = 41, C2-C3 disc = 224, counting down; 92 = sacrum), which the data matched on 20 subjects. Neck positions: SCT disc points (3 = C2-C3), checked visually |
 | spine-generic | Real downloads (2 subjects) | TotalSpineSeg's published label map; no other values in the files, and the masks agree with the manual disc points |
 | SPIDER | Real downloads (5 patients; T1, T2 and T2-SPACE) | The dataset's README and loader. Graded discs match disc mask values 201 and up; patients 107 and 152 number grades from 0 and are shifted by one (the record says so); vertebra masks include the posterior elements |
 | RSNA lumbar | Real Kaggle files (one study, all three condition types), plus synthetic files in the MIRA spelling | RSNA's dataset wiki; plotted grades match `train.csv` |
