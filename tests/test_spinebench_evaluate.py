@@ -98,3 +98,33 @@ def test_points_outside_any_structure_are_missed() -> None:
     off = [Point("C3", (4.0, 2.0, 85.0)), Point("C3-C4", (4.0, 20.0, 85.0))]
     rows = evaluate.identify_levels(off, reference(), labelmaps.CSPINESEG, AFFINE)
     assert [r["outcome"] for r in rows] == ["missed", "wrong structure"]
+
+
+def test_outputs_move_onto_the_reference_grid_only_beyond_rounding() -> None:
+    labels = np.arange(1, 25, dtype=np.int32).reshape(4, 3, 2)
+    grid = np.diag([0.5, 0.5, 3.0, 1.0])
+    rounded = grid.copy()
+    rounded[:3, 3] += 0.003
+    same, moved = evaluate.on_grid(labels, rounded, labels.shape, grid)
+    assert same is labels and not moved
+    for shift, expected in ((0.2, labels), (0.3, np.concatenate([labels[1:], np.zeros_like(labels[:1])]))):
+        target = grid.copy()
+        target[0, 3] += shift  # 0.4 and 0.6 of a voxel: nearest neighbours, with the edge planes kept or emptied
+        result, moved = evaluate.on_grid(labels, grid, labels.shape, target)
+        assert moved and np.array_equal(result, expected)
+
+
+def test_scores_use_the_images_grid_when_the_mask_is_on_it(tmp_path: Path) -> None:
+    import nibabel as nib
+
+    grid = np.diag([0.5, 0.5, 3.0, 1.0])
+    image, mask = tmp_path / "x.nii.gz", tmp_path / "x_SEG.nii.gz"
+    nib.save(nib.Nifti1Image(np.zeros((4, 4, 3), np.float32), grid), str(image))
+    for origin, expected in ((0.003, grid), (3.0, None)):  # rounding, then a whole slice
+        own = grid.copy()
+        own[2, 3] = origin
+        nib.save(nib.Nifti1Image(np.ones((4, 4, 3), np.uint8), own), str(mask))
+        reference, affine = evaluate.load_reference(mask, image)
+        assert reference.sum() == 48
+        assert np.allclose(affine, own if expected is None else expected, atol=1e-6)
+        assert np.allclose(evaluate.load_reference(mask)[1], own, atol=1e-6)

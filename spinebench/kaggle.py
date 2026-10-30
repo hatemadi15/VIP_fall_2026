@@ -8,7 +8,8 @@ not save. Patient-level files stay in the saved output; the printed log holds co
 
 Stages:
   splits           rebuild the split manifest and check it is the recorded one
-  annotation       one zip per annotator of the practice or test images, for 3D Slicer
+  geometry         compare every exam's image and mask headers
+  annotation      one zip per annotator of the practice or test images, for 3D Slicer
   tool             run one public tool on the 490 usable expert exams, test exams first, resumably
   tune             fix a tool's body-only rule on the development exams
   nnunet-prepare   write an nnU-Net dataset and preprocess it (CPU)
@@ -25,6 +26,7 @@ import csv
 import json
 import os
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -153,6 +155,39 @@ def stage_splits() -> None:
     log(f"manifest OK ({MANIFEST_SHA256[:12]}...): {len(rows)} exams;", roles)
 
 
+def stage_geometry(roles: tuple[str, ...] = ("test", "development", "excluded", "silver")) -> None:
+    """Compare every exam's image and mask headers and count the exams, per role, by how far apart the two
+    headers put a voxel, in voxels. Masks under nnunet.ON_GRID are taken to be on their image's grid."""
+
+    from .nnunet import ON_GRID, geometry_difference, nifti_index
+
+    index = nifti_index(cspineseg_root())
+    rows = [r for r in manifest() if r["role"] in roles]
+    table: list[dict] = []
+    counts: dict[str, dict[str, int]] = {role: {} for role in roles}
+    for row in rows:
+        image = index.get(Path(row["image_file"]).name.split(".nii")[0])
+        mask = index.get(Path(row["mask_file"]).name.split(".nii")[0])
+        if image is None or mask is None:
+            bucket, diff = "missing file", {}
+        else:
+            diff = geometry_difference(image, mask)
+            voxels = diff["shift_mm"] / diff["voxel_mm"]
+            bucket = ("shape differs" if not diff["same_shape"] else "identical" if diff["shift_mm"] == 0 else
+                      "< 0.01 voxel" if voxels < 0.01 else "< 0.1 voxel" if voxels < 0.1 else
+                      f"< {ON_GRID} voxel" if voxels < ON_GRID else f">= {ON_GRID} voxel: refused")
+            diff["shift_voxels"] = voxels
+        counts[row["role"]][bucket] = counts[row["role"]].get(bucket, 0) + 1
+        table.append({"series_submitter_id": row["series_submitter_id"], "role": row["role"], "bucket": bucket, **diff})
+    write_csv(table, WORKING / "geometry" / "headers.csv")
+    for role, buckets in counts.items():
+        log(f"{role}: {sum(buckets.values())} exams:", buckets)
+    measured = [r for r in table if "shift_voxels" in r]
+    for row in sorted(measured, key=lambda r: (r["same_shape"], -r["shift_voxels"]))[:5]:
+        log(f"  {row['role']}: voxels up to {row['shift_mm']:.3g} mm apart ({row['shift_voxels']:.3f} voxel); "
+            f"origin {row['origin_mm']:.3g} mm, block {row['block_mm']:.3g} mm per voxel; shapes {row['shapes']}")
+
+
 def stage_annotation(annotators: tuple[str, ...] = ("A", "B"), roles: tuple[str, ...] = ("practice", "test")) -> None:
     from .annotation import package
 
@@ -186,9 +221,46 @@ def stage_tool(tool: str, device: str | None = None, roles: tuple[str, ...] = ("
     counts = tools.run_tool(tool, exams, cspineseg_root(), out, device, code, None, timeout, quick, SCRATCH,
                             stop_at=started + hours * 3600)
     log(f"{tool} on {device}:", counts)
+    record_environment(out / "provenance" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()),
+                       [Path.home(), code, *package_dirs(WEIGHT_PACKAGES.get(tool, ()))])
     report_run_log(out / "run_log.csv")
     if counts["not_started"]:
         log(f"{counts['not_started']} exams left: run this stage again with this version's output attached.")
+
+
+# Packages a tool may download its weights into, besides the home folder and its code folder.
+WEIGHT_PACKAGES = {"totalspineseg": ("totalspineseg",), "spineps": ("spineps", "TPTBox"),
+                   "totalsegmentator-vertebrae_mr": ("totalsegmentator",), "totalsegmentator-total_mr": ("totalsegmentator",),
+                   "mrsegmentator": ("mrsegmentator",), "vibesegmentator": ("TPTBox",)}
+WEIGHT_SUFFIXES = (".pth", ".pt", ".ckpt", ".safetensors")
+
+
+def package_dirs(names: tuple[str, ...]) -> list[Path]:
+    import importlib.util
+
+    importlib.invalidate_caches()
+    found = []
+    for name in names:
+        spec = importlib.util.find_spec(name)
+        if spec is not None and spec.submodule_search_locations:
+            found += [Path(p) for p in spec.submodule_search_locations]
+    return found
+
+
+def record_environment(out: Path, roots: list[Path]) -> None:
+    """For the methods section: every installed package's version (environment.txt) and the SHA-256 of every
+    model file over 1 MB under roots (weights.csv). Tools download weights at run time, and the files can
+    change while the package version stays the same."""
+
+    from .splits import sha256_file
+
+    out.mkdir(parents=True, exist_ok=True)
+    freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True)
+    (out / "environment.txt").write_text(freeze.stdout, encoding="utf-8")
+    files = sorted({p.resolve() for root in roots if root.is_dir() for p in root.rglob("*")
+                    if p.suffix in WEIGHT_SUFFIXES and p.is_file() and p.stat().st_size > 2 ** 20})
+    write_csv([{"file": str(p), "bytes": p.stat().st_size, "sha256": sha256_file(p)} for p in files], out / "weights.csv")
+    log(f"recorded {len(freeze.stdout.splitlines())} package versions and {len(files)} model files in {out.relative_to(WORKING)}")
 
 
 def report_run_log(path: Path) -> None:
@@ -203,8 +275,10 @@ def report_run_log(path: Path) -> None:
         for part in filter(None, row["values"].split("; ")):
             name, _, values = part.partition(":")
             seen.setdefault(name, set()).update(int(v) for v in values.split())
-    log(f"run log: {len(ok)} ok, {len(rows) - len(ok)} failed"
-        + (f", median {sorted(seconds)[len(seconds) // 2]:.0f} s per exam" if seconds else ""))
+    log(f"run log: {len(ok)} ok, {len(rows) - len(ok)} failed")
+    if seconds:  # a session's first exam also downloads and loads the models
+        log(f"seconds per exam: median {statistics.median(seconds):.0f}, min {min(seconds):.0f}, max {max(seconds):.0f};"
+            f" {sum(seconds) / 3600:.2f} h in all")
     log("label values written:", {name: sorted(values) for name, values in seen.items()} or "none")
     log("label values not in the label map:", unknown or "none")
     for row in rows:
@@ -260,7 +334,11 @@ def stage_nnunet_prepare(subset: str = "gold", dataset_id: int = 101, limit: int
         keep = {r["series_submitter_id"] for r in train[:limit] + test[:2]}
         rows = [r for r in rows if r["series_submitter_id"] in keep]
     raw = SCRATCH / "nnUNet_raw"
-    summary = write_dataset(rows, cspineseg_root(), raw, subset, dataset_id)
+    try:
+        summary = write_dataset(rows, cspineseg_root(), raw, subset, dataset_id)
+    except SystemExit as error:  # it names the exams; keep them out of the log
+        write_csv([{"problem": line.strip()} for line in str(error).splitlines()[1:]], WORKING / "nnunet_problems.csv")
+        raise SystemExit(f"{str(error).splitlines()[0]} They are listed in nnunet_problems.csv in this version's output.") from None
     log("dataset:", summary)
     preprocessed = WORKING / "nnUNet_preprocessed"
     env = nnunet_env(raw, preprocessed, WORKING / "nnUNet_results")
@@ -285,12 +363,16 @@ def trainer_source(base: str = "nnUNetTrainer") -> str:
     return f'''"""Written by spinebench.kaggle: {TRAINER} = {base}, checkpointing more often."""
 import os
 
+import torch
+
 from {module} import {base} as _Base
 
 
 class {TRAINER}(_Base):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    # nnU-Net records a trainer's arguments by reading this signature, so it must be nnUNetTrainer's own.
+    def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
+                 device: torch.device = torch.device("cuda")):
+        super().__init__(plans, configuration, fold, dataset_json, device)
         self.save_every = int(os.environ.get("SPINEBENCH_SAVE_EVERY", "10"))
         for variable, attribute in (("SPINEBENCH_EPOCHS", "num_epochs"),
                                     ("SPINEBENCH_ITERATIONS", "num_iterations_per_epoch"),
@@ -494,7 +576,7 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
 
 
 STAGES = {
-    "splits": stage_splits, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
+    "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "nnunet-train": stage_nnunet_train,
     "nnunet-predict": stage_nnunet_predict, "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score,

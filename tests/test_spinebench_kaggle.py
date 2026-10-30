@@ -42,25 +42,36 @@ def test_copy_missing_keeps_what_is_already_there(tmp_path: Path) -> None:
 
 
 def test_the_generated_trainer_checkpoints_often_and_takes_smoke_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    class FakeTrainer:  # stands in for nnU-Net's nnUNetTrainer, which needs a GPU stack to import
-        def __init__(self, *args, **kwargs):
+    import inspect
+
+    class FakeTrainer:  # stands in for nnU-Net 2.8.1's nnUNetTrainer, which needs a GPU stack to import
+        def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict, device: str = "cuda"):
+            # nnU-Net records the arguments by looking up each name of the subclass's signature in its own locals.
+            self.my_init_kwargs = {}
+            for k in inspect.signature(self.__init__).parameters.keys():
+                self.my_init_kwargs[k] = locals()[k]
             self.save_every, self.num_epochs, self.num_iterations_per_epoch, self.num_val_iterations_per_epoch = 50, 1000, 250, 50
 
     module = types.ModuleType("nnunetv2.training.nnUNetTrainer.nnUNetTrainer")
     module.nnUNetTrainer = FakeTrainer
+    torch = types.ModuleType("torch")
+    torch.device = str
     for name in ("nnunetv2", "nnunetv2.training", "nnunetv2.training.nnUNetTrainer"):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setitem(sys.modules, "nnunetv2.training.nnUNetTrainer.nnUNetTrainer", module)
+    monkeypatch.setitem(sys.modules, "torch", torch)
     namespace: dict = {}
     exec(compile(kaggle.trainer_source(), "spinebench_trainer.py", "exec"), namespace)
     trainer_class = namespace[kaggle.TRAINER]
     for variable in ("SPINEBENCH_EPOCHS", "SPINEBENCH_ITERATIONS", "SPINEBENCH_VAL_ITERATIONS", "SPINEBENCH_SAVE_EVERY"):
         monkeypatch.delenv(variable, raising=False)
-    trainer = trainer_class("plans", "3d_fullres", 0, {})
+    trainer = trainer_class(plans={}, configuration="3d_fullres", fold=0, dataset_json={}, device="cuda")  # as nnU-Net calls it
     assert (trainer.save_every, trainer.num_epochs) == (10, 1000)
+    assert trainer.my_init_kwargs["configuration"] == "3d_fullres"  # nnU-Net's predictor reads it from the checkpoint
     monkeypatch.setenv("SPINEBENCH_EPOCHS", "2")
     monkeypatch.setenv("SPINEBENCH_ITERATIONS", "2")
-    assert (trainer_class().num_epochs, trainer_class().num_iterations_per_epoch) == (2, 2)
+    smoke = trainer_class({}, "3d_fullres", 0, {})
+    assert (smoke.num_epochs, smoke.num_iterations_per_epoch) == (2, 2)
     assert "nnUNetTrainer_Xepochs" in kaggle.trainer_source("nnUNetTrainer_250epochs")
 
 
@@ -107,3 +118,56 @@ def test_the_notebooks_loader_cell_finds_the_code_dataset_in_a_fresh_interpreter
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert "from" in result.stdout and str(code) in result.stdout
+
+
+def test_tool_runs_record_package_versions_and_model_hashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import csv
+    import hashlib
+    import json
+
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    weights = tmp_path / "home" / ".models" / "fold_0" / "checkpoint_final.pth"
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"w" * (2 ** 20 + 1))
+    (weights.parent / "plans.pth").write_bytes(b"small")  # under 1 MB: not a model file
+    out = tmp_path / "working" / "predictions" / "tool" / "provenance" / "run1"
+    kaggle.record_environment(out, [tmp_path / "home", tmp_path / "missing"])
+    rows = list(csv.DictReader((out / "weights.csv").open()))
+    assert [(Path(r["file"]).name, r["sha256"]) for r in rows] == [
+        ("checkpoint_final.pth", hashlib.sha256(weights.read_bytes()).hexdigest())]
+    assert "pytest==" in (out / "environment.txt").read_text()
+    assert kaggle.package_dirs(("json", "no_such_package_here")) == [Path(p) for p in json.__path__]
+
+
+def test_exams_nnunet_cannot_take_are_listed_in_the_output_not_the_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                         capsys: pytest.CaptureFixture) -> None:
+    from spinebench import nnunet
+
+    def refuse(*args, **kwargs):
+        raise SystemExit("1 exams could not be written:\n  SERIES-0001: shape (6, 6, 4) vs (6, 6, 5)")
+
+    for name, value in (("WORKING", tmp_path / "working"), ("SCRATCH", tmp_path / "scratch"), ("pip", lambda *a: None),
+                        ("manifest", lambda: []), ("cspineseg_root", lambda: tmp_path)):
+        monkeypatch.setattr(kaggle, name, value)
+    monkeypatch.setattr(nnunet, "write_dataset", refuse)
+    with pytest.raises(SystemExit) as error:
+        kaggle.stage_nnunet_prepare()
+    assert "SERIES-0001" not in str(error.value) + capsys.readouterr().out
+    assert "SERIES-0001" in (tmp_path / "working" / "nnunet_problems.csv").read_text()
+
+
+def test_the_run_log_summary_gives_the_spread_of_seconds_per_exam(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    import csv
+
+    from spinebench import tools
+
+    rows = [{**dict.fromkeys(tools.LOG_COLUMNS, ""), "status": "ok", "seconds": s, "values": "main:0 1 2"} for s in ("116", "40")]
+    rows.append({**dict.fromkeys(tools.LOG_COLUMNS, ""), "status": "failed", "message": "Traceback ... ImportError"})
+    with (tmp_path / "run_log.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=tools.LOG_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    kaggle.report_run_log(tmp_path / "run_log.csv")
+    printed = capsys.readouterr().out
+    assert "2 ok, 1 failed" in printed and "median 78, min 40, max 116" in printed
+    assert "not in the label map: none" in printed and "ImportError" in printed

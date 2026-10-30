@@ -95,3 +95,38 @@ def test_write_dataset_refuses_mismatched_geometry(tmp_path: Path) -> None:
     save(np.zeros((6, 6, 5), np.float32), tmp_path / "kaggle" / "DukeCSpineSeg_annotation" / f"{stem}.nii")
     with pytest.raises(SystemExit, match="shape"):
         nnunet.write_dataset(rows, tmp_path / "kaggle", tmp_path / "raw", "gold", 102)
+
+
+def test_headers_that_differ_by_rounding_describe_one_grid() -> None:
+    affine, shape = np.diag([0.43, 0.43, 3.3, 1.0]), (512, 512, 15)
+    rounded = affine.copy()
+    rounded[:3, 3] += 0.003  # CSpineSeg's largest origin difference
+    rounded[0, 0] += 6e-5  # and its largest per-voxel one, which adds up across 512 voxels
+    assert nnunet.corner_shift_mm(affine, rounded, shape) == pytest.approx(np.hypot(0.003 + 511 * 6e-5, 0.003 * 2 ** 0.5))
+    assert nnunet.same_grid(affine, rounded, shape)
+    drift = affine.copy()
+    drift[0, 0] += 3e-4  # under 0.001 mm per voxel, yet 0.15 mm, over a third of a voxel, at the far edge
+    assert not nnunet.same_grid(affine, drift, shape)
+    assert not nnunet.same_grid(affine, affine @ np.diag([-1.0, 1.0, 1.0, 1.0]), shape)  # a flipped axis
+
+
+def test_masks_on_their_images_grid_get_its_header(tmp_path: Path) -> None:
+    rows = [MANIFEST[0], MANIFEST[2]]
+    kaggle_copy(tmp_path / "kaggle", rows)
+    mask_path = tmp_path / "kaggle" / "DukeCSpineSeg_segmentation" / f"{rows[0]['image_file'].split('.nii')[0]}_SEG.nii"
+    labels = np.asarray(nib.load(str(mask_path)).dataobj)
+    rounded = np.diag([0.5, 0.5, 3.0, 1.0])
+    rounded[:3, 3] = 0.003
+    save(labels, mask_path, rounded)
+    nnunet.write_dataset(rows, tmp_path / "kaggle", tmp_path / "raw", "gold", 102)
+    folder = tmp_path / "raw" / "Dataset102_CSpineSegGold"
+    case = next(m["case_id"] for m in json.loads((folder / "case_id_mapping.json").read_text()) if m["split"] == "test")
+    image, label = nib.load(str(folder / "imagesTs" / f"{case}_0000.nii.gz")), nib.load(str(folder / "labelsTs" / f"{case}.nii.gz"))
+    assert np.array_equal(label.affine, image.affine) and np.array_equal(np.asarray(label.dataobj), labels)
+    for field in ("qform_code", "sform_code", "quatern_b", "qoffset_z", "srow_z", "pixdim"):
+        assert np.array_equal(label.header[field], image.header[field])
+    slice_off = np.diag([0.5, 0.5, 3.0, 1.0])
+    slice_off[2, 3] = 3.0
+    save(labels, mask_path, slice_off)
+    with pytest.raises(SystemExit, match="not rounding"):
+        nnunet.write_dataset(rows, tmp_path / "kaggle", tmp_path / "raw2", "gold", 102)

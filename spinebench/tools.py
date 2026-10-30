@@ -44,8 +44,9 @@ _SPINEPS_SEMANTIC = frozenset({0, *SPINEPS_BODY, *SPINEPS_POSTERIOR, *SPINEPS_EN
 
 TOOL_RUNS: dict[str, Tool] = {
     "totalspineseg": Tool(
-        # TotalSpineSeg does not declare nnU-Net; its README pins the tested version.
-        "totalspineseg", "pip install totalspineseg==20260730 nnunetv2==2.6.2",
+        # TotalSpineSeg does not declare nnU-Net; its README pins the tested version. Its dependency auglab imports
+        # kornia.core.Tensor, which kornia removed in 0.8.3; 0.8.2 is the last release with it.
+        "totalspineseg", "pip install totalspineseg==20260730 nnunetv2==2.6.2 kornia==0.8.2",
         ("totalspineseg", "{input}", "{work}/out", "-k", "step2_output"),
         {"": "out/step2_output/*.nii.gz"},
         gpu_args=("--device", "cuda"), cpu_args=("--device", "cpu"),

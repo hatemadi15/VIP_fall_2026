@@ -88,18 +88,78 @@ def copy_as_nii_gz(source: Path, destination: Path) -> None:
         shutil.copyfileobj(raw, packed, length=1 << 20)
 
 
-def check_geometry(image: Path, label: Path) -> str | None:
-    """A problem nnU-Net would reject, read from the headers only, or None."""
+# CSpineSeg's mask headers differ from their images' by rounding. All 1,255 masks (491 expert, 764 silver) have
+# their image's shape, and the two headers put no voxel more than 0.0046 mm apart, about a hundredth of a voxel
+# (the geometry stage, 2026-10-30). Grids that close are taken as one; masks are written with their image's header.
+ON_GRID = 0.25  # of the smallest voxel; see same_grid
+
+
+def smallest_voxel_mm(affine) -> float:
+    import numpy as np
+
+    return float(np.sqrt((np.asarray(affine, dtype=float)[:3, :3] ** 2).sum(axis=0)).min())
+
+
+def corner_shift_mm(affine_a, affine_b, shape) -> float:
+    """The farthest apart (mm) two affines put the same voxel of a grid of the given shape. The difference is
+    linear in the voxel index, so the farthest voxel is a corner."""
+
+    import numpy as np
+
+    corners = np.array([[i, j, k, 1.0] for i in (0, shape[0] - 1) for j in (0, shape[1] - 1) for k in (0, shape[2] - 1)])
+    shift = (np.asarray(affine_a, dtype=float) - np.asarray(affine_b, dtype=float)) @ corners.T
+    return float(np.sqrt((shift[:3] ** 2).sum(axis=0)).max())
+
+
+def same_grid(affine_a, affine_b, shape) -> bool:
+    """Whether two affines describe one voxel grid up to rounding: no voxel moves by ON_GRID of the smallest
+    voxel or more, so nearest-neighbour resampling from one to the other would move no label."""
+
+    return corner_shift_mm(affine_a, affine_b, shape) < ON_GRID * smallest_voxel_mm(affine_a)
+
+
+def geometry_difference(image: Path, label: Path) -> dict:
+    """How an image's and its mask's headers differ: whether the shapes match, the largest difference in the
+    direction-and-spacing block (mm per voxel) and in the origin (mm), the farthest apart the two put a voxel
+    (mm) and the smallest voxel (mm)."""
 
     import nibabel as nib
     import numpy as np
 
     a, b = nib.load(str(image)), nib.load(str(label))
-    if a.shape[:3] != b.shape[:3]:
-        return f"shape {a.shape} vs {b.shape}"
-    if not np.allclose(a.affine, b.affine, atol=1e-3):
-        return "affines differ"
+    shape = a.shape[:3]
+    delta = np.abs(np.asarray(a.affine, dtype=float) - np.asarray(b.affine, dtype=float))
+    return {"same_shape": shape == b.shape[:3], "shapes": f"{shape} vs {b.shape[:3]}",
+            "block_mm": float(delta[:3, :3].max()), "origin_mm": float(delta[:3, 3].max()),
+            "shift_mm": corner_shift_mm(a.affine, b.affine, shape), "voxel_mm": smallest_voxel_mm(a.affine)}
+
+
+def check_geometry(image: Path, label: Path) -> str | None:
+    """Why a mask is not on its image's voxel grid, read from the headers only, or None if it is, up to rounding
+    (same_grid)."""
+
+    diff = geometry_difference(image, label)
+    if not diff["same_shape"]:
+        return f"shape {diff['shapes']}"
+    if diff["shift_mm"] >= ON_GRID * diff["voxel_mm"]:
+        return (f"the headers put the mask up to {diff['shift_mm']:.3g} mm from the image, which is not rounding "
+                f"(smallest voxel {diff['voxel_mm']:.3g} mm)")
     return None
+
+
+def write_on_image_grid(label: Path, image: Path, destination: Path) -> None:
+    """Write a mask with its image's header, so that nnU-Net, which compares the two, and every reader (qform or
+    sform) see one grid. Only for masks on that grid up to rounding (check_geometry)."""
+
+    import nibabel as nib
+    import numpy as np
+
+    mask, grid = nib.load(str(label)), nib.load(str(image))
+    dtype = mask.get_data_dtype() if np.issubdtype(mask.get_data_dtype(), np.integer) else np.uint8
+    out = nib.Nifti1Image(np.rint(np.asarray(mask.dataobj)).astype(dtype), None, header=grid.header)
+    out.set_data_dtype(dtype)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    nib.save(out, str(destination))
 
 
 def write_dataset(manifest: list[dict[str, str]], data_root: Path, out_root: Path, subset: str,
@@ -125,7 +185,10 @@ def write_dataset(manifest: list[dict[str, str]], data_root: Path, out_root: Pat
                 problems.append(f"{row['series_submitter_id']}: {problem}")
                 continue
             copy_as_nii_gz(image, folder / f"images{split}" / f"{case}_0000.nii.gz")
-            copy_as_nii_gz(label, folder / f"labels{split}" / f"{case}.nii.gz")
+            if check:
+                write_on_image_grid(label, image, folder / f"labels{split}" / f"{case}.nii.gz")
+            else:
+                copy_as_nii_gz(label, folder / f"labels{split}" / f"{case}.nii.gz")
             mapping.append({"case_id": case, "split": "train" if split == "Tr" else "test",
                             "series_submitter_id": row["series_submitter_id"], "patient_id": row["patient_id"],
                             "provenance": row["provenance"], "image_file": row["image_file"]})
