@@ -157,3 +157,23 @@ def test_practice_exams_are_the_marked_development_exams() -> None:
     rows[1]["practice"] = "yes"
     assert [r["series_submitter_id"] for r in annotation.exams_for(rows, "practice")] == ["S2"]
     assert len(annotation.exams_for(rows, "development")) == 3 and annotation.exams_for(rows, "test") == []
+
+
+def test_runs_on_two_gpus_download_once_then_alternate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = ("import os, shutil, sys; shutil.copy(sys.argv[1], sys.argv[2]); "
+              "open(sys.argv[3], 'a').write(os.environ.get('CUDA_VISIBLE_DEVICES', '-') + '\\n')")
+    monkeypatch.setitem(tools.TOOL_RUNS, "copy", tools.Tool(
+        "copy", "", (sys.executable, "-c", script, "{input}", "{work}/seg.nii.gz", str(tmp_path / "gpus.txt")),
+        {"": "seg.nii.gz"}, known={"": frozenset({0, 1, 2})}))
+    rows = manifest_rows(5)
+    kaggle_copy(tmp_path / "data", rows)
+    out = tmp_path / "predictions"
+    assert tools.run_tool("copy", rows[:1], tmp_path / "data", out) == {"ok": 1, "failed": 0, "done_before": 0, "not_started": 0}
+    (tmp_path / "gpus.txt").unlink()
+    counts = tools.run_tool_on_gpus("copy", rows, tmp_path / "data", out, gpus=2)
+    assert counts == {"ok": 4, "failed": 0, "done_before": 1, "not_started": 0}
+    # The first exam still to do runs alone on GPU 0; the other three alternate, GPU 0 taking the first and third.
+    assert sorted((tmp_path / "gpus.txt").read_text().split()) == ["0", "0", "0", "1"]
+    log = list(csv.DictReader((out / "run_log.csv").open()))
+    assert len(log) == 5 and {r["status"] for r in log} == {"ok"} and len({r["stem"] for r in log}) == 5
+    assert tools.run_tool_on_gpus("copy", rows, tmp_path / "data", out, gpus=2)["done_before"] == 5

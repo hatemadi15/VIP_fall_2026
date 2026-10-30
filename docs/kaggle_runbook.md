@@ -2,6 +2,7 @@
 
 **For:** whoever runs the plan's computing steps. Everything runs on Kaggle, in one private notebook, `kaggle/spinebench_on_kaggle.ipynb`, with one **stage** per run. The only step off Kaggle is annotation in 3D Slicer ([protocol](level_point_protocol.md)).
 **Written:** 2026-10-30. The stages are in `spinebench/kaggle.py`; [spinebench.md](spinebench.md) explains the metrics and the commands underneath.
+**Covers:** all of direction A, and B's first two baselines (M_gold and M_mix, plan Section 5.3). B's own model and its other datasets' loaders are not written yet; their stages will be added here.
 
 ## 1. One-time setup
 
@@ -21,7 +22,7 @@ Each person who runs stages needs:
   - about 30 GPU-hours a week per account; your settings page shows the current figure;
   - 12 hours per session;
   - 20 GB of saved output per version;
-  - at most 5 background CPU runs at once per account.
+  - at most 2 background GPU runs and 5 background CPU runs at once per account.
 
   Spread GPU stages across the team's accounts.
 
@@ -42,11 +43,21 @@ Each person who runs stages needs:
 4. **Run it in the background:** choose Save Version, then Save & Run All (Commit). It keeps running after you close the browser.
 5. **Results:** the version's Output tab has the files, and the Logs tab has the printed summary. Every stage prints counts and metrics only, never patient IDs.
 
+**From the command line, instead (optional).** The smoke tests ran this way, with the [Kaggle CLI](https://github.com/Kaggle/kaggle-cli):
+1. Make a folder holding:
+   - a copy of `kaggle/spinebench_on_kaggle.ipynb` with `STAGE` and `OPTIONS` set;
+   - `kaggle/kernel-metadata.example.json`, renamed `kernel-metadata.json`, with your username and the stage in `id` and `title`, and the earlier runs to attach in `kernel_sources` as `"<owner>/<notebook>"`. Keep `is_private` true.
+2. Push it: `kaggle kernels push -p <folder>` for a CPU stage. For a GPU stage, set `enable_gpu` to true and add `--accelerator NvidiaTeslaT4`.
+3. Watch it: `kaggle kernels status <owner>/<notebook>`. When it reads COMPLETE, print the stage's lines:
+   ```bash
+   kaggle kernels logs <owner>/<notebook> | python3 -c "import json, re, sys; [print(l) for e in json.load(sys.stdin) for l in e['data'].splitlines() if re.match(r'\d\d:\d\d:\d\d ', l)]"
+   ```
+
 ## 3. The stages, in order
 
 | # | Stage | Accelerator | Attach, besides the two datasets | `STAGE` and `OPTIONS` | Output |
 |---|---|---|---|---|---|
-| 1 | Split manifest (optional: every stage rebuilds and checks it) | None | — | `"splits"`, `{}` | `splits/cspineseg_split_manifest.tsv` |
+| 1 | Checks, optional: every stage rebuilds and checks the manifest, and stage 5 checks every mask's header | None | — | `"splits"`, `{}`; `"geometry"`, `{}` | `splits/cspineseg_split_manifest.tsv`; `geometry/headers.csv` |
 | 2 | Annotation bundles | None | — | `"annotation"`, `{"annotators": ("ha", "rk"), "roles": ("practice", "test")}`, with the two annotators' initials | `annotation/<initials>_<role>.zip` |
 | 3 | Tool runs, one notebook each, TotalSpineSeg first | GPU T4 x2 | To resume: this notebook's previous output | `"tool"`, `{"tool": "totalspineseg"}`; then `"spineps"`, `"totalsegmentator-vertebrae_mr"`, `"totalsegmentator-total_mr"`, `"mrsegmentator"`, `"vibesegmentator"` | `predictions/<tool>/` and `run_log.csv` |
 | 4 | Body-rule tuning, one per tool except VIBESegmentator | None | That tool's run (stage 3). `vertebrae_mr` and MRSegmentator also need the TotalSpineSeg run, whose canal they borrow | `"tune"`, `{"tool": "totalspineseg"}` | `tuning/<tool>.json` |
@@ -55,19 +66,25 @@ Each person who runs stages needs:
 | 7 | nnU-Net test predictions | GPU T4 x2 | Stage 5's and stage 6's runs | `"nnunet-predict"`, `{"dataset_id": 101, "folds": (0, 1, 2, 3, 4)}` | `predictions/nnunet-cspineseggold/` |
 | 8 | Points review, after both annotators upload | None | The points dataset (Section 5) | `"points-review"`, `{"annotators": ("ha", "rk")}`; for the practice round add `"role": "practice"` | `points_review/<role>/issues.csv`, `agreement.csv`, `adjudication.csv` |
 | 9 | Final points, after adjudication | None | The points dataset, including its `adj/` folder | `"points-finalize"`, `{"annotators": ("ha", "rk")}` | `points_final/`, `points_still_open_test.csv` |
-| 10 | Scores | None | Every stage-3, stage-4 and stage-7 run, and stage 9's run | `"score"`, `{}` | `results/<model>/exams.csv`, `points.csv`, `levels.csv` and `results/summary.csv` |
+| 10 | Scores | None | Every stage-3, stage-4 and stage-7 run, and stage 9's run | `"score"`, `{}`; for the secondary table, `{"role": "development"}` as well | `results/<model>/exams.csv`, `points.csv`, `levels.csv` and `results/summary.csv`; `results_development/` |
 
 **Notes on each stage:**
+- **Stage 1:** `geometry` counts the exams by how far apart the image's and the mask's headers put a voxel. On 2026-10-30 no voxel of any of the 1,255 masks was more than 0.011 of a voxel off (Section 8).
 - **Stage 2:**
   - Each zip holds the annotator's worklist, the Slicer template and their exams' images (image only, no masks).
   - Download each annotator's two zips from the Output tab and pass them on under the DUA. They go only to a computer the team lead approves.
 - **Stage 3:**
   - A run covers the 490 usable expert exams, the 76 test exams first.
-  - Check the log for two lines: `label values not in the label map: none`, and the median seconds per exam. Any other value of the first line means a tool wrote labels its map does not know: stop and report it.
+  - It uses both T4s: one exam per GPU at once, after a first exam alone so the models download once. Add `"gpus": 1` to run one exam at a time.
+  - Check the log for two lines: `label values not in the label map: none`, and `seconds per exam`. Any other value of the first line means a tool wrote labels its map does not know: stop and report it. The second gives the median, the fastest and the slowest exam; a session's first exam is slower, since it also downloads and loads the models.
   - If a run reports `N exams left`, run it again with its previous output attached.
+  - Each run also writes `provenance/<time>/`, beside the outputs: `environment.txt` lists every installed package's version, and `weights.csv` the SHA-256 of every model file. `weights.csv` also lists a few models Kaggle preinstalls, such as EasyOCR's. The paper's methods need these records; keep them with the outputs.
 - **Stage 4:**
   - It fixes the body-only rule on the 414 development exams before any test score is read (plan, Section 5.2). For whole-vertebra tools that is the canal margin, and for SPINEPS whether endplates join the disc.
   - `score` refuses to score these tools without it.
+- **Stage 5:**
+  - Each mask is written with its image's header, because nnU-Net rejects headers that differ and CSpineSeg's differ by rounding.
+  - A mask that is missing, has another shape, or is off its image's grid by a quarter of a voxel or more stops the stage. They are listed in `nnunet_problems.csv` in the version's output. None did on 2026-10-30.
 - **Stage 6:**
   - Two folds per T4 x2 session, one per GPU.
   - A session stops at 11 hours, with a checkpoint at most 10 epochs old.
@@ -76,6 +93,9 @@ Each person who runs stages needs:
 - **Stage 7:**
   - Name the folds that finished.
   - With `"checkpoint": "checkpoint_latest.pth"` it can also predict from an unfinished fold, for a first look only.
+- **Stage 10:**
+  - `{}` scores the 76 test exams: the primary results.
+  - `{"role": "development"}` scores the 414 development exams, for the secondary table (plan, Section 5.2). Only the tools have outputs there, and there are no points, so it gives Dice-type metrics only.
 
 ## 4. Resuming after the 12-hour limit
 
@@ -85,7 +105,7 @@ The tool runs (stage 3) and training (stage 6) stop starting new work after 11 h
 2. Add Input, then its own latest version's output;
 3. run it again unchanged.
 
-The stage copies what is done and carries on: tool runs skip finished exams, and training continues from `checkpoint_latest.pth`. A run that Kaggle itself stops at 12 hours may save nothing, which is why the stages stop at 11.
+The stage copies what is done and carries on: tool runs skip finished exams and retry failed ones, and training continues from `checkpoint_latest.pth`. A tool run that ends with a few failed exams can be run again the same way, to retry them. A run that Kaggle itself stops at 12 hours may save nothing, which is why the stages stop at 11.
 
 ## 5. The points dataset
 
@@ -103,6 +123,8 @@ Folder names do not matter to the stages; file names do.
 - **`Attach ...` messages:** an input the stage needs is missing.
 - **`pip` errors:** internet is off, or the phone number is not verified.
 - **`The rebuilt manifest's SHA-256 is ...`:** the CSpineSeg copy or False Confidence's files changed. Stop and tell the team; do not run on a different split.
+- **`N exams could not be written`** (stage 5): masks nnU-Net cannot take, listed in `nnunet_problems.csv` in the version's output. Stop and tell the team.
+- **A tool that ran before now fails as it starts, with an `ImportError` in its output:** one of its dependencies released an incompatible version. Pin that dependency in the tool's install line in `spinebench/tools.py` and upload a new code version. On 2026-10-30, TotalSpineSeg needed kornia pinned at 0.8.2.
 - **GPU quota exhausted:** continue on another team member's account. Attach the previous output there as usual; that member needs access to it, so share the notebook with them.
 - **Code changes:** after any change to `spinebench/`, the dataset owner uploads a new version:
   ```bash
@@ -112,7 +134,11 @@ Folder names do not matter to the stages; file names do.
 
 ## 7. What was tested before handing over
 
-On 2026-10-30, every stage that does not need annotators' points was run on Kaggle on CPU, on two exams per role, through this notebook. Section 8 lists the results.
+On 2026-10-30, every stage that does not need annotators' points ran on Kaggle through this notebook, on two exams per role:
+- every stage on CPU;
+- each tool, and training two folds side by side, also on GPU T4 x2.
+
+The two points stages need real points, so they have unit tests only. The practice round (stage 8 with `"role": "practice"`) is their first run on Kaggle. Section 8 lists the results.
 
 ## 8. Smoke-test results
 
