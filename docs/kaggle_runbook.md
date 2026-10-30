@@ -62,7 +62,7 @@ Each person who runs stages needs:
 | 3 | Tool runs, one notebook each, TotalSpineSeg first | GPU T4 x2 | To resume: this notebook's previous output | `"tool"`, `{"tool": "totalspineseg"}`; then `"spineps"`, `"totalsegmentator-vertebrae_mr"`, `"totalsegmentator-total_mr"`, `"mrsegmentator"`, `"vibesegmentator"` | `predictions/<tool>/` and `run_log.csv` |
 | 4 | Body-rule tuning, one per tool except VIBESegmentator | None | That tool's run (stage 3). `vertebrae_mr` and MRSegmentator also need the TotalSpineSeg run, whose canal they borrow | `"tune"`, `{"tool": "totalspineseg"}` | `tuning/<tool>.json` |
 | 5 | nnU-Net data, once per model | None | — | `"nnunet-prepare"`, `{"subset": "gold", "dataset_id": 101}`; for M_mix, `{"subset": "mix", "dataset_id": 102}` | `nnUNet_preprocessed/`, `nnUNet_raw/` |
-| 6 | nnU-Net training, repeated until every fold reports finished | GPU T4 x2 | Stage 5's run; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}`; next sessions `(2, 3)`, then `(4,)` | `nnUNet_results/` |
+| 6 | nnU-Net training, repeated until every fold reports finished | GPU T4 x2 | Stage 5's run; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` until both report finished, about two sessions; then `(2, 3)`, then `(4,)` | `nnUNet_results/` |
 | 7 | nnU-Net test predictions | GPU T4 x2 | Stage 5's and stage 6's runs | `"nnunet-predict"`, `{"dataset_id": 101, "folds": (0, 1, 2, 3, 4)}` | `predictions/nnunet-cspineseggold/` |
 | 8 | Points review, after both annotators upload | None | The points dataset (Section 5) | `"points-review"`, `{"annotators": ("ha", "rk")}`; for the practice round add `"role": "practice"` | `points_review/<role>/issues.csv`, `agreement.csv`, `adjudication.csv` |
 | 9 | Final points, after adjudication | None | The points dataset, including its `adj/` folder | `"points-finalize"`, `{"annotators": ("ha", "rk")}` | `points_final/`, `points_still_open_test.csv` |
@@ -87,9 +87,12 @@ Each person who runs stages needs:
   - A mask that is missing, has another shape, or is off its image's grid by a quarter of a voxel or more stops the stage. They are listed in `nnunet_problems.csv` in the version's output. None did on 2026-10-30.
 - **Stage 6:**
   - Two folds per T4 x2 session, one per GPU.
+  - Every model trains for 250 epochs, nnU-Net's `nnUNetTrainer_250epochs`, the plan's shorter schedule. On a T4 an epoch takes about 5 minutes, so nnU-Net's usual 1,000 epochs would take about 85 hours per fold (Section 8). At 250 epochs a fold takes about 21 hours: two sessions.
+  - For the full schedule, add `"base_trainer": "nnUNetTrainer"`, in every session of that model.
   - A session stops at 11 hours, with a checkpoint at most 10 epochs old.
-  - The log prints the epochs done and the time per epoch. Use the first session's time per epoch to plan the rest (plan, Section 5.7).
-  - For a shorter schedule, add `"base_trainer": "nnUNetTrainer_250epochs"`, and use it for every model alike.
+  - A fold that crashes is started again from its last checkpoint, up to three times; the log then says `starting it again`.
+  - Every 15 minutes the log prints each GPU's use and memory and the CPU load. Both GPUs should read near 100%.
+  - At the end the log prints each fold's epochs this session and its last epoch's time.
 - **Stage 7:**
   - Name the folds that finished.
   - With `"checkpoint": "checkpoint_latest.pth"` it can also predict from an unfinished fold, for a first look only.
