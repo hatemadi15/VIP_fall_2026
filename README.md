@@ -112,7 +112,7 @@ How far each dataset was checked:
 |---|---|---|
 | whole-spine, neck-positions | Real downloads | whole-spine: the legacy TotalSegMRI r20240220 label map (C1 = 41, C2-C3 disc = 224, counting down; 92 = sacrum), which the data matched on 20 subjects. Neck positions: SCT disc points (3 = C2-C3), checked visually |
 | spine-generic | Real downloads (2 subjects) | TotalSpineSeg's published label map; no other values in the files, and the masks agree with the manual disc points |
-| SPIDER | Real downloads (5 patients; T1, T2 and T2-SPACE) | The dataset's README and loader. Graded discs match disc mask values 201 and up; patients 107 and 152 number grades from 0 and are shifted by one (the record says so); vertebra masks include the posterior elements |
+| SPIDER | Real downloads (5 patients; T1, T2 and T2-SPACE) | The dataset's README and loader. Graded discs match disc mask values 201 and up; patients 107 and 152 number grades from 0 and are shifted by one (the record says so), in every Zenodo version (checked 2026-10-30); vertebra masks include the posterior elements |
 | RSNA lumbar | Real Kaggle files (one study, all three condition types), plus synthetic files in the MIRA spelling | RSNA's dataset wiki; plotted grades match `train.csv` |
 | CSpineSeg | Real MIDRC download of all four bundles (sizes and MD5s match MIDRC's index), 5 cases shown (3 expert, 2 model-generated), plus synthetic files and a local mock of MIDRC's API | Data descriptor. Masks hold only values 1 and 2; they start at C2 and often run into the upper thoracic spine (7 to 9 discs in the 5 cases). `--query-midrc` finds all 491 expert masks among the 1,255. The bundled `annotation_file` table marks every mask `Retrospective_auto`, so use MIDRC's live metadata for provenance |
 

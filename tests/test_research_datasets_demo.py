@@ -383,6 +383,19 @@ def test_show_spider_reads_kaggles_nested_folders(tmp_path: Path) -> None:
     assert load_record(tmp_path / "out", "spider")[0]["scan_id"] == "7_t2"
 
 
+def test_spider_gradings_accept_the_older_pfirrmann_header(tmp_path: Path) -> None:
+    make_spider(tmp_path / "spider")
+    with (tmp_path / "spider" / "radiological_gradings.csv").open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Patient", "IVD label", "Modic", "Disc herniation", "Pfirrman"])  # Zenodo 10159224
+        writer.writerows([[7, 1, 0, 1, 4], [7, 2, 0, 0, 3]])
+    result = run("show", "spider", "--root", str(tmp_path / "spider"), "--output-dir", str(tmp_path / "out"))
+    assert result.returncode == 0, result.stderr
+    record = load_record(tmp_path / "out", "spider")[0]
+    assert record["gradings_by_ivd_label"]["1"]["Pfirrman grade"] == "4"
+    assert record["gradings_by_disc"]["D2"]["Pfirrman grade"] == "3"
+
+
 def test_spider_gradings_numbered_from_zero_are_aligned(tmp_path: Path) -> None:
     make_spider(tmp_path / "spider")
     with (tmp_path / "spider" / "radiological_gradings.csv").open("w", newline="") as handle:

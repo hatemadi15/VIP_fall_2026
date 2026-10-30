@@ -1307,7 +1307,9 @@ def load_spider(root: Path, scan_id: str | None) -> Panel:
     if gradings_path.exists():
         for row in read_csv_rows(gradings_path):
             if row.get("Patient") == patient and row.get("IVD label"):
-                grades[row["IVD label"]] = {k: v for k, v in row.items() if k not in ("Patient", "IVD label")}
+                # Zenodo records 10159224 and 10159267 head the last column "Pfirrman"; 10159290 renamed it.
+                grades[row["IVD label"]] = {("Pfirrman grade" if k == "Pfirrman" else k): v
+                                            for k, v in row.items() if k not in ("Patient", "IVD label")}
     overview = {}
     overview_path = root / "overview.csv"
     if overview_path.exists():
