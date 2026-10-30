@@ -35,7 +35,9 @@ def nifti_index(root: Path) -> dict[str, Path]:
     original file, holding a file with another name; such a file is indexed under the folder's name."""
 
     index: dict[str, Path] = {}
-    for path in sorted({*root.rglob("*.nii"), *root.rglob("*.nii.gz")}):
+    # In the CSpineSeg copy, only the image and mask bundles hold NIfTI files; skip the DICOM bundle's tree.
+    roots = [root / name for name in ("DukeCSpineSeg_annotation", "DukeCSpineSeg_segmentation") if (root / name).is_dir()]
+    for path in sorted({p for base in roots or [root] for p in (*base.rglob("*.nii"), *base.rglob("*.nii.gz"))}):
         if not path.is_file():
             continue
         name = path.parent.name if path.parent.name.endswith((".nii", ".nii.gz")) else path.name

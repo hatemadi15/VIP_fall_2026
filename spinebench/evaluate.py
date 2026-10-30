@@ -204,8 +204,10 @@ def tune_body_rule(tool: str, exams: list[dict[str, str]], data_root, prediction
     results = []
     for setting in settings:
         values = [r[score] for r in per_exam if r[parameter] == setting and np.isfinite(r[score])]
+        other = "disc_dice" if score == "body_dice" else "body_dice"
+        also = [r[other] for r in per_exam if r[parameter] == setting and np.isfinite(r[other])]
         results.append({parameter: setting, f"mean_{score}": float(np.mean(values)) if values else float("nan"),
-                        "exams": len(values)})
+                        f"mean_{other}": float(np.mean(also)) if also else float("nan"), "exams": len(values)})
     scored = [r for r in results if np.isfinite(r[f"mean_{score}"])]
     best = None
     if scored:
