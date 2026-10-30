@@ -2,7 +2,7 @@
 
 **Step 3 of the CSpineSeg project.** Search date: 2026-09-30.
 **Anchor dataset:** Duke CSpineSeg, MIDRC DOI [10.60701/H6K0-A61V](https://doi.org/10.60701/H6K0-A61V).
-**Assumptions agreed with the team (revised 2026-10-30):** we have MIDRC access; compute is Kaggle and AUB GPUs; radiologist time is optional, and only D depends on it.
+**Assumptions agreed with the team (revised 2026-10-30):** we have MIDRC access; all compute runs on Kaggle; radiologist time is optional, and only D depends on it.
 
 ## Recommendation in one paragraph
 
@@ -12,7 +12,7 @@ Pursue two core directions, with a third as an option:
 - **B. Multi-dataset model.** Build a level-aware cervical model trained across datasets that use conflicting label protocols.
 - **D, optional. Degeneration grading.** Grade cervical degeneration on CSpineSeg against new radiologist grades, comparing a grader trained on lumbar MRI with one trained on cervical MRI.
 
-A and B together make the core paper, and neither needs a radiologist. They use public data plus level points that two trained team members place on the 76 test exams (Section 5.5), and they run on Kaggle and AUB GPUs (Section 5.7). The claim to aim for is that B identifies cervical levels more accurately than every public tool, with Dice non-inferior to an in-domain nnU-Net; it is not that B beats the tools' Dice (Section 5.3). D has the highest novelty: it would turn CSpineSeg from an anatomy-only resource into the first public cervical degeneration benchmark. It runs only if two radiologists commit the reading time and MIDRC says derived grades may be shared (Section 5.4).
+A and B together make the core paper, and neither needs a radiologist. They use public data plus level points that two trained team members place on the 76 test exams (Section 5.5), and they run on Kaggle (Section 5.7). The claim to aim for is that B identifies cervical levels more accurately than every public tool, with Dice non-inferior to an in-domain nnU-Net; it is not that B beats the tools' Dice (Section 5.3). D has the highest novelty: it would turn CSpineSeg from an anatomy-only resource into the first public cervical degeneration benchmark. It runs only if two radiologists commit the reading time and MIDRC says derived grades may be shared (Section 5.4).
 
 Beating the published CSpineSeg Dice by itself is **not** recommended as a paper goal (see Section 1). We also advise against making silver-label quality control the headline contribution. Nobody has yet detected or corrected CSpineSeg's silver masks, but the DTU group behind False Confidence has the provenance pipeline and a label-error method (Section 1.5), so it could get there first.
 
@@ -244,7 +244,7 @@ CSpineSeg and five of the datasets above have private copies on Kaggle, so a not
 
 ## 5. Recommended direction: A + B, with D optional
 
-**Revised 2026-10-30.** This section changed after an independent review of the plan and two team decisions: radiologist involvement is optional, and compute is Kaggle and AUB GPUs.
+**Revised 2026-10-30.** This section changed after an independent review of the plan and two team decisions: radiologist involvement is optional, and all compute runs on Kaggle.
 - A and B no longer need a radiologist. Their level references are points placed by two trained team members (Section 5.5).
 - D needs radiologist grades, so it runs only if radiologists commit the time.
 - The headline claim now rests on level identification rather than Dice (Section 5.3).
@@ -371,8 +371,7 @@ The multi-scanner lumbar set is dropped from B until its licence is confirmed an
 **Claim to aim for.** On the 76 expert-labelled test exams, B identifies cervical levels more accurately than every public tool, against references no tool produced. Its disc and body Dice is non-inferior to the in-domain nnU-Net, with a margin of 0.01 macro Dice (Section 5.6). Its level accuracy holds across spine-generic's 43 sites. Dice against the public tools is reported but not used for a "beats" claim, because they were built for other label protocols.
 
 **Compute.**
-- ResEnc-M 3d_fullres by default, which fits a 16 GB Kaggle GPU.
-- ResEnc-L only on an AUB GPU with at least 24 GB.
+- ResEnc-M 3d_fullres, which fits Kaggle's 16 GB T4s. ResEnc-L, which needs about 24 GB, is out because all compute runs on Kaggle.
 - Ablations run single-fold; only the final model gets five folds (Section 5.7).
 
 ### 5.4 Direction D (optional): degeneration grading on cervical MRI
@@ -483,21 +482,29 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
   - Kappa on 76 double-read exams has a 95% interval of about ±0.09.
   - D5 is unpowered by design.
 
-### 5.7 Compute on Kaggle and AUB GPUs
+### 5.7 Compute on Kaggle
 
-- **Kaggle** (free tier; check the current limits):
-  - **Limits:** about 30 GPU-hours a week per account on a 16 GB GPU (T4 or P100), sessions of at most 12 hours, and 20 GB of saved output.
-  - **A's tool inference** runs here.
-  - **nnU-Net training:** ResEnc-M 3d_fullres with mixed precision. Save a checkpoint to `/kaggle/working` every 50 epochs and resume in the next session.
-  - **Sessions:** unpack the packed datasets into `/kaggle/temp` at the start of each one. Store nnU-Net's preprocessed data as a private Kaggle dataset, so it is made only once; the account has about 97 GB of its 200 GB private quota left.
-  - **Quota:** each team member's account has its own, so spread runs across accounts.
-- **AUB GPUs:**
-  - **Use:** the final five-fold trainings, anything longer than 12 hours, and ResEnc-L if a 24 GB-class GPU is available.
-  - **Confirm in week 0:** the GPU model, memory and queue limits.
-  - **Data rules:** CSpineSeg may be copied there only for team members who accepted its DUA. RSNA data stay non-commercial and are not shared beyond its competition rules.
-- **Sizing:** measure the time per epoch in week 0 and size the training grid from it. The default is ResEnc-M, 3d_fullres only, with:
+All compute runs on Kaggle (decided 2026-10-30). The [Kaggle runbook](kaggle_runbook.md) gives the steps, in one notebook with a stage per step.
+- **Limits (checked 2026-10-30):**
+  - about 30 GPU-hours a week per account, varying; Kaggle shows the current figure on the account's settings page;
+  - sessions of up to 12 hours;
+  - the GPU option is T4 x2, two 16 GB T4s; Kaggle's CLI says the P100 is retired;
+  - 20 GB of saved output per notebook version;
+  - at most 5 background CPU runs at once per account.
+- **No 24 GB GPU, so no ResEnc-L.** Every nnU-Net model is ResEnc-M 3d_fullres. False Confidence's models were ResEnc-L, so our M_gold and M_mix are ResEnc-M reproductions, and the paper says so.
+- **A's tool inference:** one GPU run per tool on the 490 usable expert exams, test exams first. A run stops at 11 hours so Kaggle saves its output, and the next run continues where it stopped.
+- **nnU-Net training:**
+  - a CPU run writes and preprocesses each dataset once, and the GPU runs attach its output;
+  - each GPU session trains up to two folds side by side, one per T4. The weekly quota counts session time, not GPUs, so this doubles the folds per GPU-hour, if data loading on the session's 4 CPUs keeps up. Check it in the first session.
+  - spinebench's trainer saves a checkpoint every 10 epochs instead of nnU-Net's 50, and a session stops at 11 hours; the next session attaches its output and continues.
+- **Quota:** spread runs across the team members' accounts. Each account needs access to the private copies and its own MIDRC account under the DUA.
+- **Data rules:** CSpineSeg stays in private Kaggle datasets and private notebook outputs. RSNA data stay non-commercial and are not shared beyond its competition rules.
+- **Sizing:** read the time per epoch from the first training session's log and size the grid from it. The default is ResEnc-M, 3d_fullres only, with:
   - a single fold for ablations and for baselines 3–4;
   - five folds for the final B and for baselines 1–2.
+
+  If five folds do not fit the quota, use nnU-Net's shorter schedule (`nnUNetTrainer_250epochs`) for every model alike, and report it.
+- **Annotation is the one step off Kaggle:** 3D Slicer needs a desktop, so annotators work on their own computers with a bundle of their exams' images (Section 5.5).
 
 ### 5.8 Sequencing from 2026-10-30
 
@@ -521,7 +528,7 @@ Otherwise A returns to the original timeline: adjudication and metrics through 1
 | Nov 9 – Nov 20 | Run every tool on the 491 expert exams; fix the body-only rule on development exams; two annotators place points on the 76 test exams; **go/no-go for MIDL on Nov 13** | Baselines 1–2, single fold | Pilot 10 exams, if the radiologists agreed |
 | Nov 23 – Nov 30 | Adjudicate the points; compute the metrics; failure analysis; **freeze A and register the MIDL abstract by Nov 30** | Marginal-loss model; single-fold ablations; baselines 3–4 | Reading of the 76 test exams begins |
 | Dec 1 – Dec 4 | Write A; **submit it to MIDL by Dec 4** | As above | Reading continues |
-| Dec 7 – semester end | A is the semester deliverable | Start the final five-fold runs on AUB GPUs | Reading continues |
+| Dec 7 – semester end | A is the semester deliverable | Start the final five-fold runs on Kaggle, spread across the team's accounts | Reading continues |
 | January 2027 | MIDL rebuttal, 18–24 January | External tests (spine-generic, neck positions); whole-spine internal test; optional SPIDER container dry run | Finish the double reads and adjudication; D1 |
 | February 2027 | MIDL decision on Feb 12 | Submit to MICCAI 2027: B if A was accepted at MIDL, otherwise A + B; optional single SPIDER submission | D2–D4; a companion paper later (Radiology: AI or Medical Image Analysis) |
 
@@ -536,7 +543,7 @@ If the project ends in December, A alone is the deliverable, and B and D become 
 | Reviewers object that the public tools follow other label protocols | The claim rests on level accuracy and on Dice non-inferiority to the in-domain model, not on beating the tools' Dice (Section 5.3) |
 | Errors in the team's level points | Two independent annotators and a third adjudicator, with agreement reported; radiologist review if available |
 | Radiologists unavailable | D stays optional; A and B do not depend on radiologists |
-| Kaggle's quota or 12-hour sessions stall training | Checkpoint and resume; spread runs across accounts; move long runs to AUB GPUs; ResEnc-M by default |
+| Kaggle's quota or 12-hour sessions stall training | Checkpoints every 10 epochs and resume; two folds per T4 x2 session; spread runs across accounts; ResEnc-M; a shorter schedule if five folds do not fit |
 | False Confidence releases its weights | Use them as the in-domain reference directly. The bar may rise, which the non-inferiority framing absorbs |
 | The Duke authors never send the private split | Report the official metric on the public split, and call the descriptor's 0.916 roughly comparable |
 | DTU publishes provenance-aware training or silver-mask QC | Keep C as a component of B, not the headline |
@@ -556,7 +563,7 @@ If the project ends in December, A alone is the deliverable, and B and D become 
    - Ask the IRB for a determination. The project is likely exempt as secondary use of de-identified data, but the board decides.
    - Ask MIDRC in writing whether derived level points and grades may be shared, or should be contributed back to MIDRC.
 2. **Duke authors:** email them for the official 391/100 split and the trained weights, if that email has not gone out. No reply is recorded.
-3. **AUB GPUs:** confirm access, the GPU model and memory, the queue limits, and where CSpineSeg may be stored.
+3. **Kaggle accounts:** everyone who runs a stage needs three things (runbook, Section 1): a phone-verified Kaggle account, for GPUs and internet; collaborator access to the private copies, including `hatemmadi/spinebench-code`; and their own MIDRC account under the DUA.
 4. **Tools:** install the pinned tools on Kaggle ([pins](tool_training_data.md#version-pins-for-a)). The evaluation code, with the official Dice function reproduced and tested, is ready in [spinebench](spinebench.md). The pins are:
    - SCT 7.3, with TotalSpineSeg 20260429 and its r20251124 weights;
    - SPINEPS v2.1.3;
