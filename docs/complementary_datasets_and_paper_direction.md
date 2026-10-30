@@ -162,7 +162,7 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
 
 **Label quirks found in the real data (2026-10-01):**
 - **whole-spine** uses the legacy TotalSegMRI r20240220 label map (C1 = 41 and the C2-C3 disc = 224, counting down; 92 = sacrum), not TotalSpineSeg's current one. The data matched it on all 20 subjects checked, and `sub-unfErssm020` has the sacrum value 92 below the L5-S disc. Section 3 of the [literature review](literature_review.md) has a table that converts it to TotalSpineSeg's values.
-- **SPIDER** grades for patients 107 and 152 count discs from 0 instead of 1. Their grades must be shifted by one level to line up with the masks, or every grade lands on the wrong disc. The demo does this and flags it. All four Zenodo versions carry the same grades (checked 2026-10-30): the newest record, 10159290, only renames the last column from `Pfirrman` to `Pfirrman grade`, so the shift is still needed, and the demo accepts either header.
+- **SPIDER** grades for patients 107 and 152 count discs from 0 instead of 1. Their grades must be shifted by one level to line up with the masks, or every grade lands on the wrong disc. The demo does this and flags it. The three Zenodo versions that include gradings carry the same grades (checked 2026-10-30; the first version, 8009680, has none): the newest record, 10159290, only renames the last column from `Pfirrman` to `Pfirrman grade`, so the shift is still needed, and the demo accepts either header.
 
 **Leakage and circularity rules:**
 - Never score a tool on data it was trained on. The checks below cover each tool's current weights, as of 2026-10-30; [tool_training_data.md](tool_training_data.md) has the full table, sources and version pins.
