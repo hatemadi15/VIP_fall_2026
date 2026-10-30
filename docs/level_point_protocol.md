@@ -14,9 +14,10 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
 
 ## Before you start
 
-- Create your own MIDRC account and accept the CSpineSeg Data Use Agreement. Open exams only where the team keeps the data (the private Kaggle copy or AUB storage), never on a personal device.
+- Create your own MIDRC account and accept the CSpineSeg Data Use Agreement.
+- Annotation is the one step that runs off Kaggle, because 3D Slicer needs a desktop. Keep your bundle (below) only on a computer the team lead has approved under the DUA, share it with no one, and delete the images once adjudication is done.
 - Wait until the IRB determination is recorded (plan, Section 6).
-- Points files and the flags sheet are derived data: keep them with the data, never in Git.
+- Points files and the flags sheet are derived data: keep them in the team's private Kaggle points dataset, never in Git.
 - Use your own short initials (for example `ha`) in every file name.
 
 ## Blinding
@@ -27,15 +28,15 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
 
 ## Setting up
 
-1. Get your worklist (the exams, your order, the file names and the flag columns):
-   `python -m spinebench points worklist --manifest cspineseg_split_manifest.tsv --annotator ha --output worklist_ha.csv`
-2. Get the point template once:
-   `python -m spinebench points template level_points_template.mrk.json`
-   It holds the labels C2, C2-C3, C3, C3-C4, ... T2-T3, T3, all unplaced.
+1. Get your bundles from whoever runs the Kaggle stages: the `annotation` stage ([runbook](kaggle_runbook.md)) writes `<initials>_practice.zip` and `<initials>_test.zip`. Each holds:
+   - your worklist: the exams in your own fixed order, the points file names and the flag columns;
+   - the point template, `level_points_template.mrk.json`, with the labels C2, C2-C3, C3, C3-C4, ... T2-T3, T3, all unplaced;
+   - your exams' images, in `images/`.
+2. Unzip them on your approved computer.
 
 ## Per exam
 
-1. Load the exam's image (the `nifti_file` in the worklist) into Slicer, then the template (drag and drop both). Note the start time.
+1. Load the exam's image (`images/<nifti_file>` from your bundle) into Slicer, then the template (drag and drop both). Note the start time.
 2. Find the **mid-sagittal slice**: the one showing the spinal cord, the spinous processes and the dens. Scroll a few slices either side whenever a structure is unclear.
 3. **Find C2.** C2 (the axis) carries the dens, the peg that rises behind the small anterior arch of C1. C1 has no body and gets no point. Never count upward from the bottom of the image, because the field of view varies.
 4. **Count down.** C3, C4, C5, C6, C7, T1, ... Cross-check C7, whose spinous process is usually the longest in the neck. If you lose count, go back to C2 and count again.
@@ -53,23 +54,34 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
 
 ## Practice round
 
-Before the test exams, both annotators label the 10 practice exams. These are development exams chosen by the split manifest, never test exams:
-`python -m spinebench points worklist --manifest cspineseg_split_manifest.tsv --annotator ha --role practice`
-
-Compare each practice exam (next section), meet, go through every disagreement together, and settle any rule this protocol leaves open. Then start the test exams.
+Before the test exams, both annotators label the 10 practice exams in their `_practice.zip`. These are development exams chosen by the split manifest, never test exams. Upload the points and run the review (next section) with `"role": "practice"`. Then meet, go through every disagreement together, and settle any rule this protocol leaves open. Then start the test exams.
 
 ## Checks, comparison and adjudication
 
-- **Check every file** as soon as it is saved. Errors (an unknown or duplicate label, a point outside the image) must be fixed; warnings go to the adjudicator:
-  `python -m spinebench points check <exam>_ha.mrk.json --image <exam>.nii.gz --reference <exam>_SEG.nii.gz`
-- **Compare** the two annotators' files for each exam after both have finished everything:
-  `python -m spinebench points compare <exam>_ha.mrk.json <exam>_rk.mrk.json --output <exam>_compare.csv`
-  Each label comes out as `agree` (same label within 5 mm), `position` (same label, farther apart), `shift` (a different label sits where the first annotator put this one, which is the off-by-one counting error), `only_a` or `only_b`.
-- **Adjudicate.** The third team member opens each exam with any status other than `agree`, looks at both annotators' points, and places only the disputed labels in `<exam>_adj.mrk.json`, following this protocol. A radiologist may do this instead if one is available, and checks the fused and post-operative exams.
-- **Merge** into the final points:
-  `python -m spinebench points merge <exam>_ha.mrk.json <exam>_rk.mrk.json --adjudicated <exam>_adj.mrk.json --output <exam>_final.mrk.json`
-  Agreed labels take the mean of the two positions, and the adjudicator's labels override. The command exits with an error while any disagreement is unresolved.
-- **Report** inter-annotator agreement before adjudication: the counts per status, and the median and 95th-percentile distance (the compare command prints them).
+- **Check as you go (optional, on your computer):** with the repository and `pip install -r spinebench/requirements.txt`, check each file as you save it:
+  `python -m spinebench points check <exam>_ha.mrk.json --image images/<exam>.nii.gz`
+  It finds unknown or duplicate labels, levels out of order, gaps, and points outside the image. The check against the expert mask runs on Kaggle.
+- **Upload** your `.mrk.json` files to the team's private Kaggle dataset `cspineseg-level-points`, in a folder named with your initials ([runbook](kaggle_runbook.md)). Upload only when you have finished all your exams, so neither annotator sees the other's work early.
+- **Review on Kaggle.** The `points-review` stage checks every file against its image and expert mask, and compares the two annotators. It writes three tables:
+  - `issues.csv`: errors to fix and warnings for the adjudicator;
+  - `agreement.csv`: one row per exam;
+  - `adjudication.csv`: every label that needs a decision.
+
+  Each label's status is one of:
+  - `agree`: the same label within 5 mm;
+  - `position`: the same label, farther apart;
+  - `shift`: a different label sits where the first annotator put this one, which is the off-by-one counting error;
+  - `only_a` or `only_b`: placed by one annotator only.
+- **Adjudicate.** The third team member opens each exam in `adjudication.csv`, starting from the template, and looks at both annotators' points. They place each disputed label that exists, following this protocol, and leave unplaced any disputed label they reject. Save the file as `<exam>_adj.mrk.json` and upload it to the points dataset's `adj` folder. A radiologist may do this instead if one is available, and checks the fused and post-operative exams.
+- **Finalize on Kaggle.** The `points-finalize` stage writes `<exam>_final.mrk.json` for every exam:
+  - agreed labels take the mean of the two positions;
+  - adjudicated labels override;
+  - disputed labels the adjudicator left unplaced are dropped.
+
+  An exam with a disagreement nobody adjudicated gets no final file and is listed in `points_still_open_test.csv`.
+- **Report** inter-annotator agreement before adjudication, from `agreement.csv`: the counts per status, and the median and 95th-percentile distance.
+
+For a single exam, `python -m spinebench points compare` and `points merge` do the same steps by hand.
 
 ## Time
 

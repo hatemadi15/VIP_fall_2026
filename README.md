@@ -8,6 +8,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - Step 2: lightweight dataset inspection and visualization demo implemented.
 - Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30), revised 2026-10-30.
 - Step 4: the CPU-side toolkit for A and B (`spinebench/`) and the level-point protocol are ready, ahead of any GPU work (2026-10-30).
+- Step 5: all compute runs on Kaggle, through one notebook (`kaggle/spinebench_on_kaggle.ipynb`); the [runbook](docs/kaggle_runbook.md) gives every stage (2026-10-30).
 - Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16; whole-spine updated to OpenNeuro snapshot 1.1.6 on 2026-10-23); see [Kaggle copies](#kaggle-copies).
 
 ## Read first
@@ -17,6 +18,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - [Dataset structure, labels, metadata, and linkage](docs/dataset_guide.md)
 - [How the previous AUBMC CT paper connects](docs/previous_paper_notes.md)
 - [Complementary datasets and suggested paper direction](docs/complementary_datasets_and_paper_direction.md)
+- [Kaggle runbook: how to run every step of the work on Kaggle](docs/kaggle_runbook.md)
 - [spinebench: splits, level points, metrics and statistics for A and B](docs/spinebench.md)
 - [Level-point annotation protocol for the team annotators](docs/level_point_protocol.md)
 
@@ -160,4 +162,4 @@ Raw CSpineSeg medical data is deliberately excluded from Git. Download it from [
 
 ## Bottom line
 
-CSpineSeg is an anatomical cervical MRI segmentation resource, not a fracture-labeled dataset. After the Step 3 search, the recommended core is (A) benchmarking public spine-MRI tools against CSpineSeg expert masks and (B) a level-aware model trained across datasets with conflicting label protocols. Neither needs a radiologist: their level references are points placed by two trained team members, and both run on Kaggle and AUB GPUs. (D) degeneration grading on cervical MRI is optional, because it needs new radiologist grades; see [the Step 3 document](docs/complementary_datasets_and_paper_direction.md). Reproducing the attached AUBMC vertebral-compression-fracture classifier would require new pathology labels and is not supported by CSpineSeg alone.
+CSpineSeg is an anatomical cervical MRI segmentation resource, not a fracture-labeled dataset. After the Step 3 search, the recommended core is (A) benchmarking public spine-MRI tools against CSpineSeg expert masks and (B) a level-aware model trained across datasets with conflicting label protocols. Neither needs a radiologist: their level references are points placed by two trained team members, and both run on Kaggle. (D) degeneration grading on cervical MRI is optional, because it needs new radiologist grades; see [the Step 3 document](docs/complementary_datasets_and_paper_direction.md). Reproducing the attached AUBMC vertebral-compression-fracture classifier would require new pathology labels and is not supported by CSpineSeg alone.

@@ -13,7 +13,9 @@
 
 Install with `pip install -r spinebench/requirements.txt` (numpy, scipy, nibabel). The `splits` command needs only the standard library. Tests: `python -m pytest tests/test_spinebench_*.py`.
 
-**Data rules.** Every command reads CSpineSeg where the team keeps it (the private Kaggle copy or AUB storage) and writes there too. The manifest, points, nnU-Net datasets and per-exam results are patient-level derived data: keep them out of Git (`outputs/` and `data/` are ignored).
+**Where it runs.** On Kaggle, through one notebook with a stage per step: [docs/kaggle_runbook.md](kaggle_runbook.md) is the step-by-step guide, and `spinebench/kaggle.py` implements the stages with the commands below.
+
+**Data rules.** Every command reads CSpineSeg where the team keeps it (the private Kaggle copy) and writes there too. The manifest, points, nnU-Net datasets and per-exam results are patient-level derived data: keep them out of Git (`outputs/` and `data/` are ignored).
 
 ## Metric definitions
 
@@ -70,27 +72,27 @@ python -m spinebench nnunet --manifest cspineseg_split_manifest.tsv --data-root 
 
 Subsets: `gold` (M_gold: False Confidence's gold train and val exams), `mix` (M_mix: its mixed train and val exams), `development`, `development+silver`. All four put the same 76 test exams in `imagesTs`. Each dataset holds `case_id_mapping.json` and a patient-grouped `splits_final.json`.
 
-## Training on Kaggle and AUB GPUs
+## Training on Kaggle
 
-Per Section 5.7, the default is nnU-Net ResEnc-M, 3d_fullres, which fits a 16 GB Kaggle GPU.
+Per Section 5.7, every model is nnU-Net ResEnc-M, 3d_fullres, which fits Kaggle's 16 GB T4s; Kaggle has no 24 GB GPU for ResEnc-L. The `nnunet-prepare`, `nnunet-train` and `nnunet-predict` stages ([runbook](kaggle_runbook.md)) run these commands for you:
 
 ```bash
-export nnUNet_raw=/kaggle/temp/nnUNet_raw nnUNet_preprocessed=/kaggle/temp/nnUNet_preprocessed nnUNet_results=/kaggle/working/nnUNet_results
-nnUNetv2_plan_and_preprocess -d 101 -pl nnUNetPlannerResEncM -c 3d_fullres --verify_dataset_integrity
+export nnUNet_raw=/kaggle/temp/nnUNet_raw nnUNet_preprocessed=/kaggle/working/nnUNet_preprocessed nnUNet_results=/kaggle/working/nnUNet_results
+nnUNetv2_plan_and_preprocess -d 101 -pl nnUNetPlannerResEncM -c 3d_fullres -np 4 --verify_dataset_integrity
 cp $nnUNet_raw/Dataset101_CSpineSegGold/splits_final.json $nnUNet_preprocessed/Dataset101_CSpineSegGold/
-nnUNetv2_train 101 3d_fullres 0 -p nnUNetResEncUNetMPlans
+nnUNetv2_train 101 3d_fullres 0 -p nnUNetResEncUNetMPlans -tr nnUNetTrainer_spinebench
 ```
 
-- **Preprocess once.** Save `nnUNet_preprocessed` as a private Kaggle dataset and attach it in later sessions instead of preprocessing again.
-- **Resume across 12-hour sessions.** nnU-Net writes `checkpoint_latest.pth` every 50 epochs. Keep `nnUNet_results` under `/kaggle/working` so it is saved with the session; in the next session, attach that output, copy it back into `nnUNet_results`, and add `--c` to the same `nnUNetv2_train` command.
-- **Measure first.** Time a few epochs in week 0 and size the grid from it (Section 5.7). The shorter-schedule trainers that ship with nnU-Net, such as `-tr nnUNetTrainer_250epochs`, are an option for single-fold ablations; report any change from the default schedule.
-- **AUB GPUs:** the five-fold final runs, anything longer than 12 hours, and ResEnc-L (`-pl nnUNetPlannerResEncL`, plans `nnUNetResEncUNetLPlans`) only on a GPU with at least 24 GB.
+- **Preprocess once, on CPU.** `nnunet-prepare` saves `nnUNet_preprocessed` with its output; the training runs attach it instead of preprocessing again on GPU time.
+- **Checkpoint often, resume across 12-hour sessions.** nnU-Net's default trainer saves `checkpoint_latest.pth` every 50 epochs. `nnunet-train` installs `nnUNetTrainer_spinebench`, which saves one every 10 epochs, and stops at 11 hours so Kaggle saves the output. The next session attaches that output and continues with `--c`.
+- **Two folds per session.** A T4 x2 session can train two folds side by side, one per GPU (`folds: (0, 1)`). The quota counts session time, so check in the first session that the 4 CPUs keep both fed.
+- **Measure first.** The training log prints each epoch's time; size the grid from it (Section 5.7). For a shorter schedule, pass `base_trainer: "nnUNetTrainer_250epochs"` to every model alike, and report it.
 
-Predict the test exams with `nnUNetv2_predict -i <imagesTs> -o <out> -d 101 -c 3d_fullres -p nnUNetResEncUNetMPlans -f 0`, then map the case IDs back with `case_id_mapping.json` before scoring.
+Predicting the test exams (`nnunet-predict`) runs `nnUNetv2_predict -i <imagesTs> -o <out> -d 101 -c 3d_fullres -p nnUNetResEncUNetMPlans -tr nnUNetTrainer_spinebench -f 0`. It then names each prediction after its exam, using `case_id_mapping.json`, so `evaluate --tool cspineseg` can score it.
 
 ## Running the public tools (A)
 
-Install each tool at its pinned version ([pins](tool_training_data.md#version-pins-for-a)), run it on every expert exam's image, and record the version and every weight file's hash. The commands and output names below were read from each tool's code at that version. TotalSpineSeg (without `--iso`) and VIBESegmentator document that they write their output on the input image's grid. For every tool, `evaluate` checks each output's grid and, if it differs, moves the output onto the expert mask's grid by nearest-neighbour lookup, recording `resampled`.
+On Kaggle, the `tool` stage installs each tool and runs it for you through `python -m spinebench run-tool`. It writes every output as `<stem>.nii.gz` (and SPINEPS's subregions as `<stem>_spine.nii.gz`), so the default `--pattern` works and the patterns below are only needed when running a tool by hand. Install each tool at its pinned version ([pins](tool_training_data.md#version-pins-for-a)), run it on every expert exam's image, and record the version and every weight file's hash. The commands and output names below were read from each tool's code at that version. TotalSpineSeg (without `--iso`) and VIBESegmentator document that they write their output on the input image's grid. For every tool, `evaluate` checks each output's grid and, if it differs, moves the output onto the expert mask's grid by nearest-neighbour lookup, recording `resampled`.
 
 | Tool | Command for one image | Output to score | `evaluate` options |
 |---|---|---|---|
