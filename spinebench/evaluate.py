@@ -28,18 +28,36 @@ def load_labels(path) -> tuple[np.ndarray, np.ndarray]:
 
 def on_grid(labels: np.ndarray, affine: np.ndarray, shape: tuple[int, ...], target_affine: np.ndarray
             ) -> tuple[np.ndarray, bool]:
-    """Labels moved onto the target grid by nearest-neighbour lookup if they are on another grid, and whether
-    they had to be moved."""
+    """Labels on the target grid, and whether they had to be moved. Grids within rounding of each other
+    (nnunet.same_grid) are one grid; otherwise each target voxel takes the label of the nearest source voxel,
+    and 0 beyond the source grid."""
 
-    from scipy import ndimage
+    from .nnunet import same_grid
 
-    if labels.shape == tuple(shape) and np.allclose(affine, target_affine, atol=1e-3):
+    if labels.shape == tuple(shape) and same_grid(target_affine, affine, shape):
         return labels, False
     grid = np.indices(shape).reshape(3, -1)
     world = np.asarray(target_affine) @ np.vstack([grid, np.ones((1, grid.shape[1]))])
-    source = np.linalg.solve(np.asarray(affine), world)[:3]
-    moved = ndimage.map_coordinates(labels, source, order=0, mode="constant", cval=0).reshape(shape)
-    return moved.astype(labels.dtype), True
+    source = np.rint(np.linalg.solve(np.asarray(affine), world)[:3]).astype(np.int64)
+    inside = np.all((source >= 0) & (source < np.array(labels.shape)[:, None]), axis=0)
+    moved = np.zeros(grid.shape[1], labels.dtype)
+    moved[inside] = labels[tuple(source[:, inside])]
+    return moved.reshape(shape), True
+
+
+def load_reference(mask_path, image_path=None) -> tuple[np.ndarray, np.ndarray]:
+    """The expert mask and the affine to score on: its image's, when the mask is on the image's grid up to
+    rounding (nnunet.check_geometry), because the tools' outputs and the level points were made on the image;
+    otherwise the mask's own, and outputs are moved onto it."""
+
+    import nibabel as nib
+
+    from .nnunet import check_geometry
+
+    reference, affine = load_labels(mask_path)
+    if image_path is not None and check_geometry(image_path, mask_path) is None:
+        affine = nib.load(str(image_path)).affine
+    return reference, affine
 
 
 def load_prediction(path, shape: tuple[int, ...], affine: np.ndarray, semantic_path=None,
@@ -184,7 +202,7 @@ def tune_body_rule(tool: str, exams: list[dict[str, str]], data_root, prediction
         prediction_path = Path(predictions) / pattern.format(**fields)
         if reference_path is None or not prediction_path.exists():
             continue
-        reference, affine = load_labels(reference_path)
+        reference, affine = load_reference(reference_path, references.get(stem))
         raw, own_affine = load_labels(prediction_path)
         semantic = load_labels(Path(predictions) / semantic_pattern.format(**fields))[0] if semantic_pattern else None
         canal = None
@@ -244,7 +262,7 @@ def evaluate_tool(tool: str, exams: list[dict[str, str]], data_root, predictions
         if reference_path is None or not prediction_path.exists():
             tables["skipped"].append({**ids, "reason": "no reference" if reference_path is None else "no output"})
             continue
-        reference, affine = load_labels(reference_path)
+        reference, affine = load_reference(reference_path, references.get(stem))
         semantic_path = Path(predictions) / semantic_pattern.format(**fields) if semantic_pattern else None
         labels, resampled = load_prediction(prediction_path, reference.shape, affine, semantic_path, spineps_endplates)
         canal = None
