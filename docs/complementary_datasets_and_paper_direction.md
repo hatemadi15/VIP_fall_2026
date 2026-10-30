@@ -408,7 +408,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 
 - **Canal narrowing is graded on its own scale.** Kang 3 is cord signal change, a myelopathy sign, not "severe narrowing". So the RSNA-style grade and Kang are compared, not mapped onto each other.
 - **Modic typing and foraminal stenosis are left out.** Modic typing needs T1, and foraminal stenosis needs axial views.
-- **Scale definitions:** write them into the reading protocol, with RSNA's and SPIDER's written criteria where available. Check the citations: Pfirrmann et al., Spine 2001; Kang et al., AJR 2011; Miyazaki et al., J Spinal Disord Tech 2008.
+- **Scale definitions:** write them into the reading protocol, with RSNA's and SPIDER's written criteria where available. The scale papers, checked on Crossref on 2026-10-30, are Pfirrmann et al., Spine 2001;26(17):1873–8 ([doi](https://doi.org/10.1097/00007632-200109010-00011)); Kang et al., AJR 2011;197(1):W134–40 ([doi](https://doi.org/10.2214/AJR.10.5560)); and Miyazaki et al., J Spinal Disord Tech 2008;21(4):288–92 ([doi](https://doi.org/10.1097/BSD.0b013e31813c0e59)).
 
 **Model.**
 - **Crops:** per-level regions from TotalSpineSeg or SPINEPS levels, both clean on CSpineSeg. B's masks are an ablation (D3), so D does not wait for B.
@@ -501,6 +501,8 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 
 The schedule assumes the semester ends in mid-December (confirm the date) and that the project continues into Spring 2027. MICCAI 2027's deadline is expected in late February 2027 but is not yet announced.
 
+**Option for the team: A at MIDL 2027.** MIDL's full-paper deadline is 4 December 2026, with abstract registration on 30 November (Appendix A). Its Special Track for clinical translation and validation takes rigorous evaluation studies of up to 14 pages without requiring methodological novelty, which suits A. Taking it means freezing A by 30 November instead of 11 December. MIDL publishes full papers in PMLR and bars substantially similar work from simultaneous submission ([author instructions](https://2027.midl.io/author-instructions)). Its decisions arrive on 12 February 2027, before MICCAI's expected deadline, so if A is accepted the MICCAI paper centres on B, and if not, A folds back into A + B.
+
 | Dates | A | B | D (optional) |
 |---|---|---|---|
 | Week 0: Oct 30 – Nov 6 | The week-0 actions in Section 6; install and pin the tools on Kaggle; reproduce the official Dice; write the patient-level split file; train the annotators on 10 development exams | Data loaders and the label-space table; measure the time per epoch | Ask the radiologists; if they agree, write the protocol and start the IRB question |
@@ -571,21 +573,20 @@ If the project ends in December, A alone is the deliverable, and B and D become 
 - **Descriptor's supplement:** its explanation for the 13 excluded per-level cases.
 - **RSNA 2022 cervical CT:** the number of studies with segmentation masks.
 - **Dataset licences:** the multi-scanner lumbar set. TotalSegmentator MRI's data are CC BY-NC-SA 2.0, and MMCSD's are CC BY 4.0 (both checked).
-- **Grading-scale citations:** Pfirrmann, Kang, Miyazaki.
-- **Venue dates:** MIDL 2027 and MICCAI 2027, which are not yet announced.
+- **Venue dates:** MICCAI 2027's deadline, which is not yet announced. MIDL 2027's are posted (Appendix A).
 
 ---
 
 ## Appendix A: venue reference
 
-Checked 2026-10-30.
+Checked 2026-10-30 ([MIDL 2027 dates](https://2027.midl.io/important-dates), [MIDL 2027 call](https://2027.midl.io/call-for-papers), [MICCAI 2027](https://conferences.miccai.org/2027/)).
 
 | Venue | Deadline | Fit |
 |---|---|---|
 | ISBI 2027 | 4-page papers closed 26 Oct 2026; one-page abstracts 1 Feb 2027 | Abstract only, for an early public stake on A |
 | IPMI 2027 | 7 Dec 2026 | A methods venue; not a fit for A, and too soon for B |
-| MIDL 2027 | Not announced (MIDL 2025's full-paper deadline was 31 Jan 2025) | Fallback once dates are posted |
-| MICCAI 2027 | Not announced; expected late February 2027 (2026's was 26 Feb) | **Main target for A + B** |
+| MIDL 2027 | Abstract registration 30 Nov 2026; full papers 4 Dec 2026 (AoE). Porto, 14–16 July 2027 | Option for A in the Special Track for clinical translation and validation (14 pages; no methodological novelty required), if A freezes by 30 November (Section 5.8) |
+| MICCAI 2027 | Not announced; expected late February 2027 (2026's was 26 Feb). Auckland, 27 Sep – 1 Oct 2027 | **Main target for A + B** |
 | SPIE Medical Imaging 2027 | Closed | — |
 
 Journal options include Radiology: AI (≤3,000 words; suits D as a companion paper), Medical Image Analysis, European Radiology and Scientific Reports.
