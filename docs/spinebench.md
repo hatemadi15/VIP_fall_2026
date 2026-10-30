@@ -90,12 +90,12 @@ Predict the test exams with `nnUNetv2_predict -i <imagesTs> -o <out> -d 101 -c 3
 
 ## Running the public tools (A)
 
-Install each tool at its pinned version ([pins](tool_training_data.md#version-pins-for-a)), run it on every expert exam's image, and record the version and every weight file's hash. The commands and output names below were read from each tool's code at that version. All of these tools resample their output back onto the input grid; `evaluate` checks this and resamples if not.
+Install each tool at its pinned version ([pins](tool_training_data.md#version-pins-for-a)), run it on every expert exam's image, and record the version and every weight file's hash. The commands and output names below were read from each tool's code at that version. TotalSpineSeg (without `--iso`) and VIBESegmentator document that they write their output on the input image's grid. For every tool, `evaluate` checks each output's grid and, if it differs, moves the output onto the expert mask's grid by nearest-neighbour lookup, recording `resampled`.
 
 | Tool | Command for one image | Output to score | `evaluate` options |
 |---|---|---|---|
 | TotalSpineSeg r20260730 | `totalspineseg <image>.nii.gz out/` | `out/step2_output/<image>.nii.gz` | `--tool totalspineseg --pattern "step2_output/{stem}.nii.gz"` |
-| TotalSpineSeg in SCT 7.3 | `sct_deepseg spine -i <image>.nii.gz -label-vert 1` (without `-label-vert 1` it stops after step 1, with one label for every vertebra) | `<image>_totalspineseg_all.nii.gz` | `--tool totalspineseg --pattern "{stem}_totalspineseg_all.nii.gz"` |
+| TotalSpineSeg in SCT 7.3 | `sct_deepseg spine -i <image>.nii.gz -label-vert 1` (without `-label-vert 1` it stops after step 1, which labels C1 and then gives every other vertebra one shared label) | `<image>_totalspineseg_all.nii.gz` | `--tool totalspineseg --pattern "{stem}_totalspineseg_all.nii.gz"` |
 | SPINEPS v2.1.3 | `spineps sample -i <image>.nii.gz -ms t2w -mi instance` | `derivatives_seg/*_seg-vert_msk.nii.gz` (instances) and `*_seg-spine_msk.nii.gz` (subregions); a non-BIDS input name becomes `sub-<name>_...`, so check the names on the first exam | `--tool spineps --pattern "<instance name>" --semantic-pattern "<subregion name>"` |
 | TotalSegmentator `vertebrae_mr` | `TotalSegmentator -i <image>.nii.gz -o <stem>.nii.gz --task vertebrae_mr --ml` | `<stem>.nii.gz` | `--tool totalsegmentator-vertebrae_mr`. It has no discs, canal or cord, so borrow a canal: `--canal-pattern "<tss>/step2_output/{stem}.nii.gz" --canal-values 1 2` |
 | TotalSegmentator `total_mr` | the same with `--task total_mr` | `<stem>.nii.gz` | `--tool totalsegmentator-total_mr`. One vertebra class and one disc class, so levels are counted from C2; its cord stands in for the canal |
