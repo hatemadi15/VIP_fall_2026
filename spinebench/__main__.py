@@ -2,8 +2,11 @@
 
   splits     write the patient-level split manifest (Section 5.1) from the Kaggle copy and the pinned
              False Confidence split files
-  points     the level-point annotation kit (Section 5.5): template, worklist, check, compare, merge
+  points     the level-point annotation kit (Section 5.5): template, worklist, check, compare, merge, and
+             for all exams at once: package, review, finalize
   nnunet     write an nnU-Net v2 raw dataset for an in-domain reference (gold, mix, development, ...)
+  run-tool   run a public tool on the expert exams, resumably, checking its label values
+  tune       fix a tool's body-only rule on development exams, before any test score is read
   evaluate   score one tool's outputs on the test exams (Section 5.2)
   summarize  per-tool means with patient-level bootstrap intervals
   compare    paired comparison of two tools, with the non-inferiority test (Section 5.6)
@@ -67,6 +70,25 @@ def run_points(args: argparse.Namespace) -> int:
         issues = annotation.check_points(annotation.read_points(args.points), affine, shape, reference)
         write_rows(issues, None)
         return 1 if any(i["severity"] == "error" for i in issues) else 0
+    if args.points_command == "package":
+        summary = annotation.package(splits.read_manifest(args.manifest), args.data_root, args.annotator, args.role,
+                                     args.output)
+        print(json.dumps(summary))
+        return 0 if not summary["missing"] else 1
+    if args.points_command == "review":
+        tables = annotation.review(splits.read_manifest(args.manifest), args.data_root, args.points_dir,
+                                   args.annotators, args.role, args.tolerance)
+        write_tables(tables, args.out)
+        errors = sum(i["severity"] == "error" for i in tables["issues"])
+        print(f"{len(tables['agreement'])} exams compared; {errors} errors, {len(tables['adjudication'])} labels to "
+              f"adjudicate; tables in {args.out}")
+        return 0
+    if args.points_command == "finalize":
+        still_open = annotation.finalize(splits.read_manifest(args.manifest), args.points_dir, args.annotators,
+                                         args.out, args.role, args.tolerance)
+        write_rows(still_open, args.out / "still_open.csv" if still_open else None)
+        print(f"{len(still_open)} exams still open" if still_open else "every exam has final points")
+        return 1 if still_open else 0
     a, b = annotation.read_points(args.first), annotation.read_points(args.second)
     if args.points_command == "compare":
         rows = annotation.compare_annotators(a, b, args.tolerance)
@@ -74,7 +96,8 @@ def run_points(args: argparse.Namespace) -> int:
         write_rows(rows, args.output)
         return 0
     adjudicated = annotation.read_points(args.adjudicated) if args.adjudicated else None
-    merged, unresolved = annotation.merge_points(a, b, adjudicated, args.tolerance)
+    rejected = annotation.read_unplaced(args.adjudicated) if args.adjudicated else None
+    merged, unresolved = annotation.merge_points(a, b, adjudicated, args.tolerance, rejected)
     if args.output and args.output.name.endswith(".mrk.json"):
         annotation.write_points(args.output, merged)
     else:
@@ -85,81 +108,55 @@ def run_points(args: argparse.Namespace) -> int:
     return 0
 
 
-def load_labels(path: Path):
-    import nibabel as nib
-    import numpy as np
-
-    image = nib.load(str(path))
-    return np.rint(np.asarray(image.dataobj)).astype(np.int32), image.affine
-
-
-def resample_nearest(labels, affine, shape, target_affine):
-    """Labels on another grid, moved onto the target grid by nearest-neighbour lookup."""
-
-    import numpy as np
-    from scipy import ndimage
-
-    grid = np.indices(shape).reshape(3, -1)
-    world = target_affine @ np.vstack([grid, np.ones((1, grid.shape[1]))])
-    source = np.linalg.solve(affine, world)[:3]
-    return ndimage.map_coordinates(labels, source, order=0, mode="constant", cval=0).reshape(shape)
+def write_tables(tables: dict[str, list[dict]], out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        if table:
+            write_rows(table, out / f"{name}.csv")
 
 
 def run_evaluate(args: argparse.Namespace) -> int:
-    import numpy as np
-
-    from . import annotation, evaluate, labelmaps, nnunet, splits
+    from . import evaluate, labelmaps, splits
 
     if args.tool not in labelmaps.TOOLS:
         raise SystemExit(f"Unknown --tool {args.tool!r}; choose from {', '.join(sorted(labelmaps.TOOLS))}")
-    labelmap = labelmaps.TOOLS[args.tool]
     if (args.tool == "spineps") != bool(args.semantic_pattern):
         raise SystemExit("SPINEPS needs --semantic-pattern (its seg-spine mask), and only SPINEPS takes it")
     rows = [r for r in splits.read_manifest(args.manifest) if r["role"] == args.role]
-    references = nnunet.nifti_index(args.data_root)
-    exams, points, levels = [], [], []
-    for row in rows:
-        stem = Path(row["image_file"]).name.split(".nii")[0]
-        fields = {"stem": stem, "series": row["series_submitter_id"]}
-        reference_path = references.get(Path(row["mask_file"]).name.split(".nii")[0])
-        prediction_path = args.predictions / args.pattern.format(**fields)
-        if reference_path is None or not prediction_path.exists():
-            print(f"skip {stem}: {'reference' if reference_path is None else 'prediction'} not found", file=sys.stderr)
-            continue
-        reference, affine = load_labels(reference_path)
-        labels, prediction_affine = load_labels(prediction_path)
-        if args.semantic_pattern:
-            semantic, _ = load_labels(args.predictions / args.semantic_pattern.format(**fields))
-            labels = labelmaps.combine_spineps(labels, semantic, args.spineps_endplates)
-        resampled = labels.shape != reference.shape or not np.allclose(prediction_affine, affine, atol=1e-3)
-        if resampled:
-            labels = resample_nearest(labels, prediction_affine, reference.shape, affine)
-        canal = None
-        if args.canal_pattern:
-            canal_labels, canal_affine = load_labels(Path(args.canal_pattern.format(**fields)))
-            if canal_labels.shape != reference.shape or not np.allclose(canal_affine, affine, atol=1e-3):
-                canal_labels = resample_nearest(canal_labels, canal_affine, reference.shape, affine)
-            canal = np.isin(canal_labels, args.canal_values) if args.canal_values else canal_labels > 0
-        exam_points = None
-        if args.points:
-            points_path = args.points / args.points_pattern.format(**fields)
-            exam_points = annotation.read_points(points_path) if points_path.exists() else None
-        result = evaluate.evaluate_exam(labels, labelmap, reference, affine, exam_points, args.vertebra_rule,
-                                        args.margin_mm, crop=not args.no_crop, canal=canal)
-        ids = {"tool": args.tool, "series_submitter_id": row["series_submitter_id"], "patient_id": row["patient_id"]}
-        exams.append({**ids, "resampled": resampled, **result["exam"]})
-        points += [{**ids, **r} for r in result["points"]]
-        levels += [{**ids, **r} for r in result["levels"]]
-    args.out.mkdir(parents=True, exist_ok=True)
-    for name, table in (("exams", exams), ("points", points), ("levels", levels)):
-        if table:
-            columns = list(dict.fromkeys(key for r in table for key in r))
-            with (args.out / f"{name}.csv").open("w", newline="", encoding="utf-8") as handle:
-                writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
-                writer.writeheader()
-                writer.writerows(table)
-    print(f"{len(exams)} of {len(rows)} {args.role} exams scored; results in {args.out}")
-    return 0 if exams else 1
+    tables = evaluate.evaluate_tool(
+        args.tool, rows, args.data_root, args.predictions, args.pattern, args.semantic_pattern, args.points,
+        args.points_pattern, args.vertebra_rule, args.margin_mm, not args.no_crop, args.canal_pattern,
+        args.canal_values, args.spineps_endplates)
+    write_tables(tables, args.out)
+    print(f"{len(tables['exams'])} of {len(rows)} {args.role} exams scored; results in {args.out}")
+    return 0 if tables["exams"] else 1
+
+
+def run_tool_command(args: argparse.Namespace) -> int:
+    from . import splits, tools
+
+    if args.tool not in tools.TOOL_RUNS:
+        raise SystemExit(f"Unknown --tool {args.tool!r}; choose from {', '.join(sorted(tools.TOOL_RUNS))}")
+    exams = tools.ordered_exams(splits.read_manifest(args.manifest), tuple(args.roles))
+    counts = tools.run_tool(args.tool, exams, args.data_root, args.out, args.device, args.code_dir, args.limit,
+                            args.timeout, args.quick)
+    print(json.dumps(counts), f"log: {args.out / 'run_log.csv'}")
+    return 0 if counts["failed"] == 0 else 1
+
+
+def run_tune(args: argparse.Namespace) -> int:
+    from . import evaluate, splits
+
+    exams = [r for r in splits.read_manifest(args.manifest) if r["role"] == "development"][: args.limit]
+    result = evaluate.tune_body_rule(args.tool, exams, args.data_root, args.predictions, args.pattern,
+                                     args.semantic_pattern, tuple(args.margins), args.canal_pattern, args.canal_values)
+    per_exam = result.pop("per_exam", [])
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / f"tuning_{args.tool}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        write_rows(per_exam, args.out / f"tuning_{args.tool}_exams.csv")
+    print(json.dumps(result, indent=2))
+    return 0
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -277,7 +274,53 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--output", type=Path)
         if name == "merge":
             command.add_argument("--adjudicated", type=Path, help="The third member's points for disputed labels.")
+    bundle = sub.add_parser("package", help="One annotator's zip: worklist, template and the role's images only.")
+    bundle.add_argument("--manifest", type=Path, required=True)
+    bundle.add_argument("--data-root", type=Path, required=True)
+    bundle.add_argument("--annotator", required=True)
+    bundle.add_argument("--role", default="test", help="test (default) or practice.")
+    bundle.add_argument("--output", type=Path, required=True, help="The zip to write.")
+    for name, text in (("review", "Check every points file and compare the annotators, for all exams of a role."),
+                       ("finalize", "Write <stem>_final.mrk.json for every fully adjudicated exam.")):
+        command = sub.add_parser(name, help=text)
+        command.add_argument("--manifest", type=Path, required=True)
+        command.add_argument("--points-dir", type=Path, required=True,
+                             help="Folder holding <stem>_<annotator>.mrk.json (and <stem>_adj.mrk.json) files.")
+        command.add_argument("--annotators", nargs=2, required=True, metavar=("FIRST", "SECOND"))
+        command.add_argument("--role", default="test")
+        command.add_argument("--tolerance", type=float, default=5.0)
+        command.add_argument("--out", type=Path, required=True)
+        if name == "review":
+            command.add_argument("--data-root", type=Path, required=True, help="The CSpineSeg copy (images, masks).")
     points.set_defaults(func=run_points)
+
+    runner = commands.add_parser("run-tool", help="Run a public tool on the expert exams, resumably.")
+    runner.add_argument("--tool", required=True, help="totalspineseg, spineps, totalsegmentator-vertebrae_mr, "
+                        "totalsegmentator-total_mr, mrsegmentator or vibesegmentator.")
+    runner.add_argument("--manifest", type=Path, required=True)
+    runner.add_argument("--data-root", type=Path, required=True)
+    runner.add_argument("--out", type=Path, required=True, help="Outputs go here as <stem>.nii.gz, with run_log.csv.")
+    runner.add_argument("--roles", nargs="+", default=["test", "development"], help="Default: test, then development.")
+    runner.add_argument("--device", default="cuda", choices=["cuda", "cpu"])
+    runner.add_argument("--code-dir", type=Path, help="VIBESegmentator only: its cloned repository.")
+    runner.add_argument("--limit", type=int, help="Stop after this many exams (smoke tests).")
+    runner.add_argument("--timeout", type=int, default=3600, help="Seconds per exam (default 3600).")
+    runner.add_argument("--quick", action="store_true", help="Smoke tests only: a faster model where one exists.")
+    runner.set_defaults(func=run_tool_command)
+
+    tune = commands.add_parser("tune", help="Fix a tool's body-only rule on development exams.")
+    tune.add_argument("--tool", required=True)
+    tune.add_argument("--manifest", type=Path, required=True)
+    tune.add_argument("--data-root", type=Path, required=True)
+    tune.add_argument("--predictions", type=Path, required=True)
+    tune.add_argument("--pattern", default="{stem}.nii.gz")
+    tune.add_argument("--semantic-pattern", help="SPINEPS only: tunes its endplates option instead of a margin.")
+    tune.add_argument("--margins", type=float, nargs="+", default=[-4, -3, -2, -1, 0, 1, 2, 3, 4])
+    tune.add_argument("--canal-pattern")
+    tune.add_argument("--canal-values", type=int, nargs="*")
+    tune.add_argument("--limit", type=int, help="Use only the first N development exams.")
+    tune.add_argument("--out", type=Path)
+    tune.set_defaults(func=run_tune)
 
     nn = commands.add_parser("nnunet", help="Write an nnU-Net v2 raw dataset.")
     nn.add_argument("--manifest", type=Path, required=True)

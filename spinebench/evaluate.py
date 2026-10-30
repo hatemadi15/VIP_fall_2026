@@ -17,6 +17,44 @@ from .labelmaps import BONE, LabelMap, assign_levels_top_down, to_cspineseg, wor
 from .levels import level_kind, level_offset
 
 
+def load_labels(path) -> tuple[np.ndarray, np.ndarray]:
+    """A label NIfTI as integers in its stored voxel order, with its affine."""
+
+    import nibabel as nib
+
+    image = nib.load(str(path))
+    return np.rint(np.asarray(image.dataobj)).astype(np.int32), image.affine
+
+
+def on_grid(labels: np.ndarray, affine: np.ndarray, shape: tuple[int, ...], target_affine: np.ndarray
+            ) -> tuple[np.ndarray, bool]:
+    """Labels moved onto the target grid by nearest-neighbour lookup if they are on another grid, and whether
+    they had to be moved."""
+
+    from scipy import ndimage
+
+    if labels.shape == tuple(shape) and np.allclose(affine, target_affine, atol=1e-3):
+        return labels, False
+    grid = np.indices(shape).reshape(3, -1)
+    world = np.asarray(target_affine) @ np.vstack([grid, np.ones((1, grid.shape[1]))])
+    source = np.linalg.solve(np.asarray(affine), world)[:3]
+    moved = ndimage.map_coordinates(labels, source, order=0, mode="constant", cval=0).reshape(shape)
+    return moved.astype(labels.dtype), True
+
+
+def load_prediction(path, shape: tuple[int, ...], affine: np.ndarray, semantic_path=None,
+                    spineps_endplates: str = "disc") -> tuple[np.ndarray, bool]:
+    """A tool's output on the reference grid. With semantic_path, path is SPINEPS's instance mask and the two
+    are folded together first (labelmaps.combine_spineps)."""
+
+    from .labelmaps import combine_spineps
+
+    labels, own_affine = load_labels(path)
+    if semantic_path is not None:
+        labels = combine_spineps(labels, load_labels(semantic_path)[0], spineps_endplates).astype(np.int32)
+    return on_grid(labels, own_affine, shape, affine)
+
+
 def crop_to_reference(prediction: np.ndarray, reference: np.ndarray, affine: np.ndarray,
                       margin_mm: float = 0.0) -> np.ndarray:
     """Zero the prediction above and below the reference's craniocaudal extent (plus margin_mm)."""
@@ -110,3 +148,113 @@ def evaluate_exam(labels: np.ndarray, labelmap: LabelMap, reference: np.ndarray,
         exam["fused_reference_components"] = len(named["fused"])
         exam["unlabelled_reference_components"] = named["unlabelled"]
     return {"exam": exam, "points": point_rows, "levels": level_rows}
+
+
+DEFAULT_MARGINS = (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
+
+
+def tune_body_rule(tool: str, exams: list[dict[str, str]], data_root, predictions, pattern: str = "{stem}.nii.gz",
+                   semantic_pattern: str | None = None, margins: tuple[float, ...] = DEFAULT_MARGINS,
+                   canal_pattern: str | None = None, canal_values: list[int] | None = None) -> dict:
+    """Fix a tool's mapping rule on development exams before any test score is read (Section 5.2).
+
+    Whole-vertebra outputs: the canal rule's margin that gives the highest mean vertebral-body Dice.
+    SPINEPS: whether its endplates join the disc or are dropped, by mean disc Dice. Ties go to the smaller
+    margin and to "disc". Other tools have nothing to tune."""
+
+    from pathlib import Path
+
+    from . import metrics
+    from .labelmaps import TOOLS, combine_spineps
+    from .nnunet import nifti_index
+
+    labelmap = TOOLS[tool]
+    if semantic_pattern is not None:
+        parameter, settings = "spineps_endplates", ("disc", "background")
+    elif labelmap.values(("vertebra",)) and not labelmap.values(("body",)):
+        parameter, settings = "margin_mm", tuple(margins)
+    else:
+        return {"tool": tool, "parameter": None, "best": None, "note": "no whole-vertebra labels; nothing to tune"}
+    references = nifti_index(Path(data_root))
+    per_exam: list[dict] = []
+    for row in exams:
+        stem = Path(row["image_file"]).name.split(".nii")[0]
+        fields = {"stem": stem, "series": row["series_submitter_id"]}
+        reference_path = references.get(Path(row["mask_file"]).name.split(".nii")[0])
+        prediction_path = Path(predictions) / pattern.format(**fields)
+        if reference_path is None or not prediction_path.exists():
+            continue
+        reference, affine = load_labels(reference_path)
+        raw, own_affine = load_labels(prediction_path)
+        semantic = load_labels(Path(predictions) / semantic_pattern.format(**fields))[0] if semantic_pattern else None
+        canal = None
+        if canal_pattern:
+            canal_labels, canal_affine = load_labels(Path(canal_pattern.format(**fields)))
+            canal_labels, _ = on_grid(canal_labels, canal_affine, reference.shape, affine)
+            canal = np.isin(canal_labels, canal_values) if canal_values else canal_labels > 0
+        for setting in settings:
+            labels = combine_spineps(raw, semantic, setting).astype(np.int32) if semantic is not None else raw
+            labels, _ = on_grid(labels, own_affine, reference.shape, affine)
+            margin = setting if parameter == "margin_mm" else 0.0
+            cspine = crop_to_reference(to_cspineseg(labels, labelmap, affine, "canal", margin, canal), reference, affine)
+            per_exam.append({"series_submitter_id": row["series_submitter_id"], parameter: setting,
+                             "body_dice": metrics.dice(cspine == 1, reference == 1),
+                             "disc_dice": metrics.dice(cspine == 2, reference == 2)})
+    score = "body_dice" if parameter == "margin_mm" else "disc_dice"
+    results = []
+    for setting in settings:
+        values = [r[score] for r in per_exam if r[parameter] == setting and np.isfinite(r[score])]
+        results.append({parameter: setting, f"mean_{score}": float(np.mean(values)) if values else float("nan"),
+                        "exams": len(values)})
+    scored = [r for r in results if np.isfinite(r[f"mean_{score}"])]
+    best = None
+    if scored:
+        top = max(r[f"mean_{score}"] for r in scored)
+        tied = [r[parameter] for r in scored if r[f"mean_{score}"] == top]
+        best = min(tied, key=lambda s: abs(s)) if parameter == "margin_mm" else tied[0]
+    return {"tool": tool, "parameter": parameter, "best": best, "results": results, "per_exam": per_exam}
+
+
+def evaluate_tool(tool: str, exams: list[dict[str, str]], data_root, predictions, pattern: str = "{stem}.nii.gz",
+                  semantic_pattern: str | None = None, points_dir=None, points_pattern: str = "{stem}_final.mrk.json",
+                  vertebra_rule: str = "canal", margin_mm: float = 0.0, crop: bool = True,
+                  canal_pattern: str | None = None, canal_values: list[int] | None = None,
+                  spineps_endplates: str = "disc") -> dict[str, list[dict]]:
+    """Score one tool on the given exams. Returns the exams, points and levels tables; exams without an
+    output or a reference are skipped and listed under "skipped"."""
+
+    from pathlib import Path
+
+    from .annotation import index_points, read_points
+    from .labelmaps import TOOLS
+    from .nnunet import nifti_index
+
+    labelmap = TOOLS[tool]
+    references = nifti_index(Path(data_root))
+    point_files = index_points(Path(points_dir)) if points_dir else {}
+    tables: dict[str, list[dict]] = {"exams": [], "points": [], "levels": [], "skipped": []}
+    for row in exams:
+        stem = Path(row["image_file"]).name.split(".nii")[0]
+        fields = {"stem": stem, "series": row["series_submitter_id"]}
+        ids = {"tool": tool, "series_submitter_id": row["series_submitter_id"], "patient_id": row["patient_id"]}
+        reference_path = references.get(Path(row["mask_file"]).name.split(".nii")[0])
+        prediction_path = Path(predictions) / pattern.format(**fields)
+        if reference_path is None or not prediction_path.exists():
+            tables["skipped"].append({**ids, "reason": "no reference" if reference_path is None else "no output"})
+            continue
+        reference, affine = load_labels(reference_path)
+        semantic_path = Path(predictions) / semantic_pattern.format(**fields) if semantic_pattern else None
+        labels, resampled = load_prediction(prediction_path, reference.shape, affine, semantic_path, spineps_endplates)
+        canal = None
+        if canal_pattern:
+            canal_labels, canal_affine = load_labels(Path(canal_pattern.format(**fields)))
+            canal_labels, _ = on_grid(canal_labels, canal_affine, reference.shape, affine)
+            canal = np.isin(canal_labels, canal_values) if canal_values else canal_labels > 0
+        points_path = point_files.get(points_pattern.format(**fields))
+        exam_points = read_points(points_path) if points_path else None
+        result = evaluate_exam(labels, labelmap, reference, affine, exam_points, vertebra_rule, margin_mm,
+                               crop=crop, canal=canal)
+        tables["exams"].append({**ids, "resampled": resampled, **result["exam"]})
+        tables["points"] += [{**ids, **r} for r in result["points"]]
+        tables["levels"] += [{**ids, **r} for r in result["levels"]]
+    return tables
