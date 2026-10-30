@@ -53,7 +53,7 @@ Thirteen items use the data: the descriptor, four verified papers, one probable 
 | Licence | Descriptor article CC BY-NC-ND 4.0; data under the MIDRC Data Use Agreement ([descriptor](https://pmc.ncbi.nlm.nih.gov/articles/PMC12559328/)) | Releasing derived labels needs a DUA and IRB check |
 | Official code | Slice-averaged Dice; placeholder paths; no public split; models "via reasonable requests" ([README](https://github.com/JikaiZ/CSpineSeg)) | Any comparison with 0.916 must use the repository function |
 
-### Evidence table: the ten works that used CSpineSeg
+### Evidence table: the thirteen works that used CSpineSeg
 
 | # | Work | Status | Data and labels used | Task and method | Headline result (metric; split) | Code | Trained on CSpineSeg? | A/B/D | Check |
 |---|---|---|---|---|---|---|---|---|---|

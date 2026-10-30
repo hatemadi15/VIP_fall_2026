@@ -90,7 +90,7 @@ Scoring against the silver ruler inflates Dice by about 8 points, as that paper 
 
 ### 1.5 Other work using CSpineSeg (update to the literature review)
 
-**Superseded on 2026-10-23** by Section 1 of the [literature review](literature_review.md), which lists the ten works that use CSpineSeg. The table below is kept as it was, with the Parikh et al. row corrected.
+**Superseded on 2026-10-23** by Section 1 of the [literature review](literature_review.md), which lists the thirteen works that use CSpineSeg. The table below is kept as it was, with the Parikh et al. row corrected.
 
 | Work | Status | Quality verdict | Relevance |
 |---|---|---|---|
