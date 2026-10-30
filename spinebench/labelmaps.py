@@ -83,11 +83,12 @@ def body_from_vertebrae(vertebrae: np.ndarray, canal: np.ndarray, affine: np.nda
 
 
 def to_cspineseg(labels: np.ndarray, labelmap: LabelMap, affine: np.ndarray | None = None,
-                 vertebra_rule: str = "canal", margin_mm: float = 0.0) -> np.ndarray:
+                 vertebra_rule: str = "canal", margin_mm: float = 0.0, canal: np.ndarray | None = None) -> np.ndarray:
     """A tool's labels in CSpineSeg's protocol: 1 vertebral body, 2 disc, 0 everything else.
 
-    Whole-vertebra labels need a rule: "canal" keeps the bone anterior to the tool's own canal label (see
-    body_from_vertebrae); "whole" counts the whole vertebra as body, for a descriptive score only."""
+    Whole-vertebra labels need a rule: "canal" keeps the bone anterior to the canal, taken from the tool's own
+    canal and cord labels or from the canal mask passed in (for tools with neither); "whole" counts the whole
+    vertebra as body, for a descriptive score only."""
 
     out = np.zeros(labels.shape, dtype=np.uint8)
     out[labelmap.mask(labels, ("body",))] = 1
@@ -96,9 +97,9 @@ def to_cspineseg(labels: np.ndarray, labelmap: LabelMap, affine: np.ndarray | No
         if vertebra_rule == "whole":
             out[vertebrae] = 1
         elif vertebra_rule == "canal":
-            canal = labelmap.mask(labels, ("canal",))
+            canal = labelmap.mask(labels, ("canal", "cord")) if canal is None else canal.astype(bool)
             if not canal.any():
-                raise ValueError(f"{labelmap.name}: the canal rule needs a canal label in the output")
+                raise ValueError(f"{labelmap.name}: the canal rule needs a canal or cord label, or a canal mask")
             if affine is None:
                 raise ValueError("the canal rule needs the image affine")
             out[body_from_vertebrae(vertebrae, canal, affine, margin_mm)] = 1
@@ -151,5 +152,149 @@ def assign_levels_top_down(cspine: np.ndarray, affine: np.ndarray, first_body: s
     return out, LabelMap(f"top-down from {first_body}", entries, "assign_levels_top_down")
 
 
-# Maps for the tools A runs, keyed by the --tool name of python -m spinebench evaluate.
-TOOLS: dict[str, LabelMap] = {"cspineseg": CSPINESEG}
+
+# ---------------------------------------------------------------------------------------------------------
+# Tool and dataset maps. Values were read from each tool's code at the pinned version (checked 2026-10-30);
+# docs/tool_training_data.md has the version pins.
+# ---------------------------------------------------------------------------------------------------------
+
+def _named(kind: str, values: dict[int, str]) -> dict[int, Structure]:
+    return {value: Structure(kind, name) for value, name in values.items()}
+
+
+def _run(first_value: int, names: list[str]) -> dict[int, str]:
+    return {first_value + i: name for i, name in enumerate(names)}
+
+
+_C = [f"C{i}" for i in range(1, 8)]
+_T = [f"T{i}" for i in range(1, 13)]
+_L = [f"L{i}" for i in range(1, 6)]
+
+# TotalSpineSeg step-2 output, the same in r20251124, 20260429 (inside SCT 7.3, with -label-vert 1) and
+# r20260730: resources/labels_maps/tss_map.json and the iterative labelling in inference.py, which can also
+# write L6 (46) and an L5-L6 disc (96). 100 is the lumbosacral disc, whatever the last lumbar vertebra is.
+TOTALSPINESEG = LabelMap(
+    "totalspineseg",
+    {1: Structure("cord"), 2: Structure("canal"),
+     **_named("vertebra", {**_run(11, _C), **_run(21, _T), **_run(41, [*_L, "L6"]), 50: "S1"}),
+     **_named("disc", {**_run(63, ["C2-C3", "C3-C4", "C4-C5", "C5-C6", "C6-C7"]),
+                       **_run(71, ["C7-T1", *[f"T{i}-T{i + 1}" for i in range(1, 12)]]),
+                       **_run(91, ["T12-L1", "L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-L6"]), 100: "L5-S1"})},
+    "github.com/neuropoly/totalspineseg@be78ad4 (r20251124) totalspineseg/resources/labels_maps/tss_map.json",
+)
+
+# SPINEPS v2.1.3 writes two masks. combine_spineps folds them into these values: 1000 + X is the body of
+# vertebra X, 2000 + X its posterior elements, 100 + X the disc below X (as SPINEPS writes it), 60 cord and
+# 61 canal. Vertebra IDs are TPTBox's (TPTBox/core/vert_constants.py, identical in 1.0.0 and 1.1.0).
+SPINEPS_VERTEBRAE = {**_run(1, _C), **_run(8, _T), 28: "T13", **_run(20, [*_L, "L6"]), 26: "S1"}
+SPINEPS_BODY = (49, 50)  # Vertebra_Corpus_border ("actual corpus body") and Vertebra_Corpus
+SPINEPS_POSTERIOR = (41, 42, 43, 44, 45, 46, 47, 48)  # arcus, spinous, costal and articular processes
+SPINEPS_ENDPLATES = (52, 53)  # vertebral-body endplates; in the instance mask they are 200 + X
+_SPINEPS_DISCS = {**{100 + x: f"{_C[x - 1]}-{([*_C, 'T1'])[x]}" for x in range(2, 8)},
+                  **{107 + i: f"T{i}-T{i + 1}" for i in range(1, 12)}, 119: "T12-L1",
+                  **{119 + i: f"L{i}-L{i + 1}" for i in range(1, 5)}, 124: "L5-S1"}
+SPINEPS = LabelMap(
+    "spineps",
+    {60: Structure("cord"), 61: Structure("canal"),
+     **{1000 + x: Structure("body", name) for x, name in SPINEPS_VERTEBRAE.items()},
+     **{2000 + x: Structure("posterior", name) for x, name in SPINEPS_VERTEBRAE.items()},
+     **_named("disc", _SPINEPS_DISCS)},
+    "github.com/Hendrik-code/spineps@201f35f (v2.1.3) with TPTBox 1.x core/vert_constants.py; combine_spineps "
+    "folds its seg-vert and seg-spine masks into one array. With T13 or L6 present, 119 and 124 name the discs "
+    "above them (lumbar only).",
+)
+
+
+def combine_spineps(instance: np.ndarray, semantic: np.ndarray, endplates: str = "disc") -> np.ndarray:
+    """SPINEPS's instance (seg-vert) and subregion (seg-spine) masks as one array in the SPINEPS map's values.
+
+    Endplates: CSpineSeg's disc label includes the adjacent endplates, so by default SPINEPS's endplates
+    (200 + X in the instance mask) join the disc 100 + X they bound; "background" drops them. Fix the choice
+    on development exams."""
+
+    out = np.zeros(instance.shape, dtype=np.uint16)
+    for x in SPINEPS_VERTEBRAE:
+        vertebra = instance == x
+        if vertebra.any():
+            out[vertebra & np.isin(semantic, SPINEPS_BODY)] = 1000 + x
+            out[vertebra & np.isin(semantic, SPINEPS_POSTERIOR)] = 2000 + x
+    for value in _SPINEPS_DISCS:
+        out[instance == value] = value
+        if endplates == "disc":
+            out[instance == value + 100] = value
+        elif endplates != "background":
+            raise ValueError(f"Unknown endplates option: {endplates!r}")
+    out[semantic == 61] = 61
+    out[semantic == 60] = 60
+    return out
+
+
+# TotalSegmentator 2.18.0, totalsegmentator/map_to_binary.py: vertebrae_mr has per-level vertebrae and no
+# discs, cord or canal; total_mr has one vertebra class, one disc class and the cord, and no canal.
+TOTALSEGMENTATOR_VERTEBRAE_MR = LabelMap(
+    "totalsegmentator-vertebrae_mr",
+    _named("vertebra", {1: "S1", **_run(2, _L[::-1]), **_run(7, _T[::-1]), **_run(19, _C[::-1])}),
+    "github.com/wasserth/TotalSegmentator@184fa47 (v2.18.0) totalsegmentator/map_to_binary.py, vertebrae_mr",
+)
+TOTALSEGMENTATOR_TOTAL_MR = LabelMap(
+    "totalsegmentator-total_mr",
+    {18: Structure("vertebra"), 19: Structure("vertebra"), 20: Structure("disc"), 21: Structure("cord")},
+    "github.com/wasserth/TotalSegmentator@184fa47 (v2.18.0) totalsegmentator/map_to_binary.py, total_mr "
+    "(18 sacrum, 19 vertebrae, 20 intervertebral discs, 21 spinal cord)",
+)
+
+# MRSegmentator 2.0.0 (README label table): 25 spine, meaning whole vertebrae, and 26 sacrum; no discs.
+MRSEGMENTATOR = LabelMap(
+    "mrsegmentator",
+    {25: Structure("vertebra"), 26: Structure("vertebra")},
+    "github.com/hhaentze/MRSegmentator@8fd7237 (2.0.0) README.md label table",
+)
+
+# VIBESegmentator models 99 (sagittal) and 100, code v1.2.0 README: no level IDs.
+VIBESEGMENTATOR = LabelMap(
+    "vibesegmentator",
+    {23: Structure("vertebra"), 52: Structure("cord"), 68: Structure("disc"), 69: Structure("body"),
+     70: Structure("posterior"), 71: Structure("canal")},
+    "github.com/robert-graf/VIBESegmentator@514377c (v1.2.0) README.md label table (23 sacrum, 52 spinal cord, "
+    "68 IVD, 69 vertebra body, 70 posterior elements, 71 spinal canal)",
+)
+
+# SPIDER masks (Zenodo 10159290): vertebrae 1, 2, ... and discs 201, 202, ... numbered from the bottom of the
+# image, 100 the canal, no sacrum. The numbers are relative, so the map carries no level names.
+SPIDER = LabelMap(
+    "spider",
+    {**{v: Structure("vertebra") for v in range(1, 26)}, 100: Structure("canal"),
+     **{v: Structure("disc") for v in range(201, 226)}},
+    "spider.grand-challenge.org/data and github.com/DIAGNijmegen/SPIDER-Evaluation@052300b evaluation.py",
+    relative_levels=True,
+)
+
+# whole-spine (OpenNeuro ds005616) uses the legacy TotalSegMRI r20240220 map: README.md of
+# github.com/neuropoly/totalspineseg@0300574. Vertebrae count down from C1 = 41 and discs from C2-C3 = 224.
+WHOLE_SPINE = LabelMap(
+    "whole-spine",
+    {200: Structure("cord"), 201: Structure("canal"), 92: Structure("vertebra", "S1"),
+     **_named("vertebra", {41 - i: name for i, name in enumerate([*_C, *_T, *_L])}),
+     **_named("disc", {224 - i: name for i, name in enumerate(
+         ["C2-C3", "C3-C4", "C4-C5", "C5-C6", "C6-C7", "C7-T1", *[f"T{i}-T{i + 1}" for i in range(1, 12)],
+          "T12-L1", "L1-L2", "L2-L3", "L3-L4", "L4-L5", "L5-S1"])})},
+    "github.com/neuropoly/totalspineseg@0300574 (r20240220) README.md",
+)
+
+# spine-generic's label-spine_dseg files were made by TotalSpineSeg's active-learning pipeline, in its map.
+SPINE_GENERIC = LabelMap("spine-generic", TOTALSPINESEG.labels,
+                         "data-multi-subject@1c7f204 sidecars: generated by TotalSpineSeg", )
+
+# Maps for the outputs A scores, keyed by the --tool name of python -m spinebench evaluate. Use cspineseg for
+# any model in CSpineSeg's protocol, such as the nnU-Net references and B.
+TOOLS: dict[str, LabelMap] = {
+    "cspineseg": CSPINESEG,
+    "totalspineseg": TOTALSPINESEG,
+    "spineps": SPINEPS,
+    "totalsegmentator-vertebrae_mr": TOTALSEGMENTATOR_VERTEBRAE_MR,
+    "totalsegmentator-total_mr": TOTALSEGMENTATOR_TOTAL_MR,
+    "mrsegmentator": MRSEGMENTATOR,
+    "vibesegmentator": VIBESEGMENTATOR,
+}
+DATASETS: dict[str, LabelMap] = {"cspineseg": CSPINESEG, "spider": SPIDER, "whole-spine": WHOLE_SPINE,
+                                 "spine-generic": SPINE_GENERIC}

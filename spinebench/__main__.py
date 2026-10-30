@@ -34,7 +34,8 @@ def write_rows(rows: list[dict], path: Path | None) -> None:
         return
     handle = path.open("w", newline="", encoding="utf-8") if path else sys.stdout
     try:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
+        columns = list(dict.fromkeys(key for row in rows for key in row))
+        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     finally:
@@ -112,8 +113,8 @@ def run_evaluate(args: argparse.Namespace) -> int:
     if args.tool not in labelmaps.TOOLS:
         raise SystemExit(f"Unknown --tool {args.tool!r}; choose from {', '.join(sorted(labelmaps.TOOLS))}")
     labelmap = labelmaps.TOOLS[args.tool]
-    if args.semantic_pattern and not hasattr(labelmaps, "combine_spineps"):
-        raise SystemExit("--semantic-pattern is only for SPINEPS")
+    if (args.tool == "spineps") != bool(args.semantic_pattern):
+        raise SystemExit("SPINEPS needs --semantic-pattern (its seg-spine mask), and only SPINEPS takes it")
     rows = [r for r in splits.read_manifest(args.manifest) if r["role"] == args.role]
     references = nnunet.nifti_index(args.data_root)
     exams, points, levels = [], [], []
@@ -129,16 +130,22 @@ def run_evaluate(args: argparse.Namespace) -> int:
         labels, prediction_affine = load_labels(prediction_path)
         if args.semantic_pattern:
             semantic, _ = load_labels(args.predictions / args.semantic_pattern.format(**fields))
-            labels = labelmaps.combine_spineps(labels, semantic)
+            labels = labelmaps.combine_spineps(labels, semantic, args.spineps_endplates)
         resampled = labels.shape != reference.shape or not np.allclose(prediction_affine, affine, atol=1e-3)
         if resampled:
             labels = resample_nearest(labels, prediction_affine, reference.shape, affine)
+        canal = None
+        if args.canal_pattern:
+            canal_labels, canal_affine = load_labels(Path(args.canal_pattern.format(**fields)))
+            if canal_labels.shape != reference.shape or not np.allclose(canal_affine, affine, atol=1e-3):
+                canal_labels = resample_nearest(canal_labels, canal_affine, reference.shape, affine)
+            canal = np.isin(canal_labels, args.canal_values) if args.canal_values else canal_labels > 0
         exam_points = None
         if args.points:
             points_path = args.points / args.points_pattern.format(**fields)
             exam_points = annotation.read_points(points_path) if points_path.exists() else None
         result = evaluate.evaluate_exam(labels, labelmap, reference, affine, exam_points, args.vertebra_rule,
-                                        args.margin_mm, crop=not args.no_crop)
+                                        args.margin_mm, crop=not args.no_crop, canal=canal)
         ids = {"tool": args.tool, "series_submitter_id": row["series_submitter_id"], "patient_id": row["patient_id"]}
         exams.append({**ids, "resampled": resampled, **result["exam"]})
         points += [{**ids, **r} for r in result["points"]]
@@ -298,6 +305,12 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--vertebra-rule", default="canal", choices=["canal", "whole"],
                     help="How whole-vertebra outputs become bodies (default canal; whole is descriptive only).")
     ev.add_argument("--margin-mm", type=float, default=0.0, help="The canal rule's margin, fixed on development exams.")
+    ev.add_argument("--canal-pattern", help="A canal mask from another tool, for whole-vertebra outputs with no canal "
+                    "or cord (MRSegmentator, vertebrae_mr); a full path with {stem} or {series}.")
+    ev.add_argument("--canal-values", type=int, nargs="*", help="Which values of that mask are canal (default: any "
+                    "non-zero), e.g. 1 2 for TotalSpineSeg's cord and canal.")
+    ev.add_argument("--spineps-endplates", default="disc", choices=["disc", "background"],
+                    help="SPINEPS only: endplates join the disc they bound (CSpineSeg's protocol) or are dropped.")
     ev.add_argument("--no-crop", action="store_true", help="Skip the craniocaudal extent rule.")
     ev.add_argument("--out", type=Path, required=True)
     ev.set_defaults(func=run_evaluate)

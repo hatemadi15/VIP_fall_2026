@@ -67,13 +67,15 @@ def _mean(values: list[float]) -> float:
 
 def evaluate_exam(labels: np.ndarray, labelmap: LabelMap, reference: np.ndarray, affine: np.ndarray,
                   points: list[Point] | None = None, vertebra_rule: str = "canal", margin_mm: float = 0.0,
-                  crop: bool = True, tolerance_mm: float = 2.0, first_body: str = "C2") -> dict:
+                  crop: bool = True, tolerance_mm: float = 2.0, first_body: str = "C2",
+                  canal: np.ndarray | None = None) -> dict:
     """{"exam": one row of metrics, "points": one row per point, "levels": per-level Dice and centroid error}.
-    All arrays share the NIfTI's stored voxel order and the reference's affine."""
+    All arrays share the NIfTI's stored voxel order and the reference's affine. canal is an optional canal
+    mask from another tool, for whole-vertebra outputs with no canal or cord of their own."""
 
     reference = np.asarray(reference)
     spacing = metrics.spacing_from_affine(affine)
-    cspine = to_cspineseg(labels, labelmap, affine, vertebra_rule, margin_mm)
+    cspine = to_cspineseg(labels, labelmap, affine, vertebra_rule, margin_mm, canal)
     scored = crop_to_reference(cspine, reference, affine) if crop else cspine
     exam: dict = {}
     for value, name in ((1, "body"), (2, "disc")):
