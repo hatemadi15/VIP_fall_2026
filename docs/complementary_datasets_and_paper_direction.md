@@ -438,13 +438,14 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 ### 5.5 Annotation: team level points, with optional radiologist reading
 
 **Required for A and B: level points, placed by the team.**
-- **What:** on each of the 76 test exams, one point per disc (C2-C3 to the last annotated disc) and one per vertebral body (C2 to the last annotated body), placed in 3D Slicer. Each exam also gets flags for fusion, hardware, a field of view that ends above T1, post-operative change and "not assessable".
+- **What:** on each of the 76 test exams, one point per vertebral body from C2 to the last body completely inside the field of view (T3 at most), and one per disc between two placed bodies, placed in 3D Slicer. Each exam also gets flags for fusion, hardware, a field of view that ends above T1, post-operative change and "not assessable". The [protocol](level_point_protocol.md) has the rules.
+- **Confirmed on 2026-10-30:** annotators see the image only, not the expert mask, which is used afterwards to flag stray points. They place no disc point where no disc remains, at a fused segment or a cage.
 - **Who:**
   - two trained team members, working independently;
   - blinded to tool outputs and to each other, in randomized order;
   - a third member adjudicates disagreements.
 - **Why points:** they survive fusion, and they match spine-generic's and the neck-positions set's manual disc points, so one metric serves all three datasets.
-- **Training:** count down from C2, the dens. Practise on 10 development exams and compare results before starting the test exams. Report inter-annotator agreement.
+- **Training:** count down from C2, the dens. Practise on the 10 practice exams the split manifest picks from the development exams, and compare results before starting the test exams. Report inter-annotator agreement.
 - **Time:** an estimated 3 to 5 minutes per exam per annotator, about 4 to 6 hours each for the 76 exams. Log the time actually spent.
 - **Optional radiologist review:** if a radiologist can spare an hour or two, they adjudicate the annotators' disagreements and check the fused and post-operative exams. Otherwise the third team member adjudicates, and the paper says so.
 
@@ -502,16 +503,27 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 
 The schedule assumes the semester ends in mid-December (confirm the date) and that the project continues into Spring 2027. MICCAI 2027's deadline is expected in late February 2027 but is not yet announced.
 
-**Option for the team: A at MIDL 2027.** MIDL's full-paper deadline is 4 December 2026, with abstract registration on 30 November (Appendix A). Its Special Track for clinical translation and validation takes rigorous evaluation studies of up to 14 pages without requiring methodological novelty, which suits A. Taking it means freezing A by 30 November instead of 11 December. MIDL publishes full papers in PMLR and bars substantially similar work from simultaneous submission ([author instructions](https://2027.midl.io/author-instructions)). Its decisions arrive on 12 February 2027, before MICCAI's expected deadline, so if A is accepted the MICCAI paper centres on B, and if not, A folds back into A + B.
+**Decided on 2026-10-30: A targets MIDL 2027.**
+- **The venue:** MIDL's full-paper deadline is 4 December 2026, with abstract registration on 30 November (Appendix A). Its Special Track for clinical translation and validation takes rigorous evaluation studies of up to 14 pages without requiring methodological novelty, which suits A.
+- **Why early:** an early paper protects A against the groups one step away from it (Section 5.9).
+- **Dual submission:** MIDL publishes full papers in PMLR and bars substantially similar work from simultaneous submission ([author instructions](https://2027.midl.io/author-instructions)). Its decisions arrive on 12 February 2027, before MICCAI's expected deadline. If A is accepted, the MICCAI paper centres on B and cites A; if not, A folds back into A + B.
+
+**Go/no-go on 13 November.** MIDL stays the target only if, by then:
+- the IRB determination is recorded and every annotator has a MIDRC account with the Data Use Agreement accepted;
+- the practice round is done;
+- the tools are running on the 491 expert exams.
+
+Otherwise A returns to the original timeline: adjudication and metrics through 11 December, the freeze on 11 December, and A + B at MICCAI 2027.
 
 | Dates | A | B | D (optional) |
 |---|---|---|---|
-| Week 0: Oct 30 – Nov 6 | The week-0 actions in Section 6; install and pin the tools on Kaggle; reproduce the official Dice; write the patient-level split file; train the annotators on 10 development exams | Data loaders and the label-space table; measure the time per epoch | Ask the radiologists; if they agree, write the protocol and start the IRB question |
-| Nov 9 – Nov 20 | Run every tool on the 491 expert exams; fix the body-only rule on development exams; two annotators place points on the 76 test exams | Baselines 1–2, single fold | Pilot 10 exams, if the radiologists agreed |
-| Nov 23 – Dec 11 | Adjudicate the points; compute the metrics; failure analysis; **freeze A by Dec 11** | Marginal-loss model; single-fold ablations; baselines 3–4 | Reading of the 76 test exams begins |
-| Dec 14 – semester end | Write A up as the semester deliverable | Start the final five-fold runs on AUB GPUs | Reading continues |
-| January 2027 | Merge A into the paper | External tests (spine-generic, neck positions); whole-spine internal test; optional SPIDER container dry run | Finish the double reads and adjudication; D1 |
-| February 2027 | Submit A + B to MICCAI 2027 | Optional single SPIDER submission | D2–D4; a companion paper later (Radiology: AI or Medical Image Analysis) |
+| Week 0: Oct 30 – Nov 6 | The week-0 actions in Section 6, above all the IRB determination and the annotators' MIDRC accounts; install and pin the tools on Kaggle; the practice round on the manifest's 10 practice exams | Data loaders and the label-space table; measure the time per epoch | Ask the radiologists; if they agree, write the protocol and start the IRB question |
+| Nov 9 – Nov 20 | Run every tool on the 491 expert exams; fix the body-only rule on development exams; two annotators place points on the 76 test exams; **go/no-go for MIDL on Nov 13** | Baselines 1–2, single fold | Pilot 10 exams, if the radiologists agreed |
+| Nov 23 – Nov 30 | Adjudicate the points; compute the metrics; failure analysis; **freeze A and register the MIDL abstract by Nov 30** | Marginal-loss model; single-fold ablations; baselines 3–4 | Reading of the 76 test exams begins |
+| Dec 1 – Dec 4 | Write A; **submit it to MIDL by Dec 4** | As above | Reading continues |
+| Dec 7 – semester end | A is the semester deliverable | Start the final five-fold runs on AUB GPUs | Reading continues |
+| January 2027 | MIDL rebuttal, 18–24 January | External tests (spine-generic, neck positions); whole-spine internal test; optional SPIDER container dry run | Finish the double reads and adjudication; D1 |
+| February 2027 | MIDL decision on Feb 12 | Submit to MICCAI 2027: B if A was accepted at MIDL, otherwise A + B; optional single SPIDER submission | D2–D4; a companion paper later (Radiology: AI or Medical Image Analysis) |
 
 If the project ends in December, A alone is the deliverable, and B and D become hand-over notes.
 
@@ -519,7 +531,8 @@ If the project ends in December, A alone is the deliverable, and B and D become 
 
 | Risk | Mitigation |
 |---|---|
-| TotalSpineSeg or SPINEPS publish their own cervical evaluation | Speed on A: freeze it by Dec 11. The unique assets are CSpineSeg's expert masks and the team's level points |
+| TotalSpineSeg or SPINEPS publish their own cervical evaluation | Speed on A: submit it to MIDL 2027 (freeze by Nov 30), or freeze it by Dec 11 if the go/no-go fails. The unique assets are CSpineSeg's expert masks and the team's level points |
+| The IRB determination or the annotators' MIDRC accounts come late | The 13 November go/no-go returns A to the 11 December freeze, with A + B at MICCAI 2027 (Section 5.8) |
 | Reviewers object that the public tools follow other label protocols | The claim rests on level accuracy and on Dice non-inferiority to the in-domain model, not on beating the tools' Dice (Section 5.3) |
 | Errors in the team's level points | Two independent annotators and a third adjudicator, with agreement reported; radiologist review if available |
 | Radiologists unavailable | D stays optional; A and B do not depend on radiologists |
@@ -549,10 +562,11 @@ If the project ends in December, A alone is the deliverable, and B and D become 
    - SPINEPS v2.1.3;
    - TotalSegmentator 2.18.0;
    - VIBESegmentator and MRSegmentator.
-5. **Splits and annotators:** the split manifest is written (2026-10-30; Section 5.1), and the [level-point protocol](level_point_protocol.md) is drafted. Confirm the protocol's draft decisions, then train the two annotators on the manifest's 10 practice exams.
+5. **Splits and annotators:** the split manifest is written (2026-10-30; Section 5.1). The [level-point protocol](level_point_protocol.md) is at version 1, with its two open decisions confirmed on 2026-10-30: annotators see the image only, and place no disc point where no disc remains. Train the two annotators on the manifest's 10 practice exams.
 6. **Kaggle:** make a second team member an admin on every copy, and have every collaborator on the RSNA copy confirm they accepted the competition rules.
 7. **Outside groups:** ask Rhee et al. about their weights' licence, and contact the AUB MRI-ReportGenerator authors.
 8. **D:** decide whether it runs, by asking the radiologists for the hours in Section 5.5.
+9. **MIDL:** take the go/no-go on 13 November, and if it is a go, register A's abstract by 30 November (Section 5.8).
 
 **Done:**
 - CSpineSeg was downloaded with provenance on 2026-10-09, and the public datasets on 2026-10-16. All are on Kaggle (Section 3.4), and whole-spine was updated to snapshot 1.1.6 on 2026-10-23.
@@ -584,10 +598,10 @@ Checked 2026-10-30 ([MIDL 2027 dates](https://2027.midl.io/important-dates), [MI
 
 | Venue | Deadline | Fit |
 |---|---|---|
-| ISBI 2027 | 4-page papers closed 26 Oct 2026; one-page abstracts 1 Feb 2027 | Abstract only, for an early public stake on A |
+| ISBI 2027 | 4-page papers closed 26 Oct 2026; one-page abstracts 1 Feb 2027 | Abstract only; an early public stake on A only if A does not go to MIDL |
 | IPMI 2027 | 7 Dec 2026 | A methods venue; not a fit for A, and too soon for B |
-| MIDL 2027 | Abstract registration 30 Nov 2026; full papers 4 Dec 2026 (AoE). Porto, 14–16 July 2027 | Option for A in the Special Track for clinical translation and validation (14 pages; no methodological novelty required), if A freezes by 30 November (Section 5.8) |
-| MICCAI 2027 | Not announced; expected late February 2027 (2026's was 26 Feb). Auckland, 27 Sep – 1 Oct 2027 | **Main target for A + B** |
+| MIDL 2027 | Abstract registration 30 Nov 2026; full papers 4 Dec 2026 (AoE). Porto, 14–16 July 2027 | **Target for A** (decided 2026-10-30), in the Special Track for clinical translation and validation (14 pages; no methodological novelty required), subject to the 13 November go/no-go (Section 5.8) |
+| MICCAI 2027 | Not announced; expected late February 2027 (2026's was 26 Feb). Auckland, 27 Sep – 1 Oct 2027 | **Main target for B**, with A folded in if A is not accepted at MIDL or the go/no-go fails |
 | SPIE Medical Imaging 2027 | Closed | — |
 
 Journal options include Radiology: AI (≤3,000 words; suits D as a companion paper), Medical Image Analysis, European Radiology and Scientific Reports.

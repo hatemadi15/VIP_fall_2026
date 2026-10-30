@@ -1,7 +1,7 @@
 # Level-point annotation protocol
 
 **For:** the two team annotators and the adjudicator who build the level reference for directions A and B ([plan, Section 5.5](complementary_datasets_and_paper_direction.md#55-annotation-team-level-points-with-optional-radiologist-reading)).
-**Status:** draft 1, 2026-10-30. The team confirms or changes it after the practice round, before anyone opens a test exam; record the final version's date here.
+**Status:** version 1, 2026-10-30. Two rules are confirmed: annotators see the image only (Blinding), and place no disc point where no disc remains (Special cases). The practice round may refine the other rules before anyone opens a test exam; record each change and its date here.
 **Tools:** 3D Slicer 5.x (record the exact version you use) and `python -m spinebench points` ([toolkit guide](spinebench.md)).
 
 ## What the points are for
