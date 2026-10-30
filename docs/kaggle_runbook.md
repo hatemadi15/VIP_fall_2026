@@ -137,7 +137,7 @@ Folder names do not matter to the stages; file names do.
 
 ## 7. What was tested before handing over
 
-On 2026-10-30, every stage that does not need annotators' points ran on Kaggle through this notebook, on two exams per role:
+On 2026-10-30, every stage that does not need annotators' points ran on Kaggle through this notebook, each on two to six exams:
 - every stage on CPU;
 - each tool, and training two folds side by side, also on GPU T4 x2.
 
@@ -145,4 +145,53 @@ The two points stages need real points, so they have unit tests only. The practi
 
 ## 8. Smoke-test results
 
-(Filled in after the runs.)
+All runs were private notebooks on Hatem's account, on 2026-10-30, through this notebook: `spinebench-smoke-*` on CPU and `spinebench-gpu-*` on GPU T4 x2. The figures come from their logs.
+
+**Checks and data, on CPU:**
+
+| Stage | Exams | Result | Time |
+|---|---|---|---|
+| `splits` | all 1,255 | Rebuilt manifest's SHA-256 matches the recorded one | 24 s |
+| `geometry` | all 1,255: 491 expert, 764 silver | Every mask has its image's shape; no voxel is more than 0.0046 mm (0.011 voxel) from where the image's header puts it; 9 headers are identical | 3 min |
+| `annotation` | the 10 practice exams | One zip, 35 MB, no image missing; the 76 test exams will make about 270 MB | 16 s |
+| `nnunet-prepare` | 6 training and 2 test exams | nnU-Net's integrity check passes. Plans: ResEnc-M 3d_fullres, patch 14 × 320 × 320, batch 2, spacing 3.99 × 0.56 × 0.56 mm | 3 min |
+
+**Tools.** Every run wrote masks for every exam. TotalSpineSeg, SPINEPS and `vertebrae_mr` wrote no value outside their full label lists; the other three also label organs, which scoring ignores. Seconds per exam:
+
+| Tool | CPU, 2 exams | GPU T4 |
+|---|---|---|
+| TotalSpineSeg | still running after 1 h 45 min for 4 exams: use the GPU | 6 exams on both GPUs at once: median 82 s each, 63 to 111 |
+| SPINEPS | at most 1,221 | 5 exams on both GPUs at once: median 320 s each, so about one exam per 150 s |
+| TotalSegmentator `vertebrae_mr` | at most 108 | at most 46 |
+| TotalSegmentator `total_mr` | at most 172 | at most 57 |
+| MRSegmentator | at most 221, with `--fast` | 59 after a first exam of 128 |
+| VIBESegmentator | at most 263, with one fold | 16 after a first exam of 294 |
+
+A session's first exam also downloads and loads the models. On CPU, MRSegmentator and VIBESegmentator ran their quicker settings; the GPU runs used the real ones.
+
+**Training and prediction:**
+- **GPU T4 x2, timing run:** two folds side by side, 3 epochs of 50 iterations.
+  - After the first epoch, each fold took 57 to 63 s per epoch, about 1.2 s per iteration. Both GPUs were at 98–100% with 7.9 GB used, and the CPU load was 2 to 5 on 4 CPUs.
+  - A 250-iteration epoch therefore takes about 5 minutes: 250 epochs take about 21 hours per fold, and nnU-Net's usual 1,000 about 85.
+  - With torch.compile on, nnU-Net's default, one fold's data workers crashed at start-up. With it off, both folds finished.
+- **CPU:** training ran end to end, 2 epochs of 2 iterations and then validation, in 44 minutes. Prediction from that fold wrote the 2 test exams' masks, named after their exams, in 31 minutes.
+
+**Tuning and scores, on CPU:**
+- **`tune`, TotalSpineSeg on 2 development exams:** chose a margin of 1 mm. This checks the stage only; the real rule comes from the 414 development exams.
+- **`score` with `{"role": "development", "allow_untuned": True}`, 2 development exams per tool:** this checks the label maps; the numbers are not results.
+  - Where a tool has the structure, body Dice was 0.56 to 0.88 and disc Dice 0.79 to 0.87.
+  - `vertebrae_mr` and MRSegmentator have no disc class, so their disc Dice was 0, as the plan expects.
+- **`score` on test exams:** it scored TotalSpineSeg's 6 test exams, with the tuning output's margin, and the nnU-Net model's 2 predictions, and wrote the summary. Its metrics were not read, because no test score is read before every tool's rule is fixed.
+
+**What this means for the GPU quota.** Estimates from these few exams; the first real session's log gives the true rate.
+- The six tools on 490 exams, with both GPUs: about 21 session-hours for SPINEPS, 6 for TotalSpineSeg and a few each for the others, roughly 40 in all.
+- Each nnU-Net model, five folds at 250 epochs: about 63 session-hours.
+- The team's four accounts have about 120 session-hours a week. Give SPINEPS and each model's folds to different accounts.
+
+**Problems the smoke tests found, all fixed in the code:**
+1. nnU-Net refused CSpineSeg's masks, whose headers differ from their images' by rounding. Masks now get their image's header (stage 5).
+2. Scoring could empty the first or last slice of an output it moved onto another grid. Fixed, and scoring now uses the image's grid.
+3. TotalSpineSeg did not start: it needs nnU-Net, which it does not declare, and its dependency auglab needs kornia 0.8.2. Both are pinned.
+4. Training did not start: nnU-Net 2.8.1 requires a trainer's constructor to keep nnUNetTrainer's own signature. Fixed.
+5. With torch.compile on, a fold could crash at start-up. Compile is off, and a crashed fold restarts from its last checkpoint.
+6. 1,000 epochs do not fit the quota, so 250 is the default (stage 6).
