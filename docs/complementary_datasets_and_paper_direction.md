@@ -499,11 +499,15 @@ All compute runs on Kaggle (decided 2026-10-30). The [Kaggle runbook](kaggle_run
   - spinebench's trainer saves a checkpoint every 10 epochs instead of nnU-Net's 50, and a session stops at 11 hours; the next session attaches its output and continues.
 - **Quota:** spread runs across the team members' accounts. Each account needs access to the private copies and its own MIDRC account under the DUA.
 - **Data rules:** CSpineSeg stays in private Kaggle datasets and private notebook outputs. RSNA data stay non-commercial and are not shared beyond its competition rules.
-- **Sizing:** read the time per epoch from the first training session's log and size the grid from it. The default is ResEnc-M, 3d_fullres only, with:
+- **Sizing:** ResEnc-M, 3d_fullres only, with:
   - a single fold for ablations and for baselines 3–4;
   - five folds for the final B and for baselines 1–2.
 
   If five folds do not fit the quota, use nnU-Net's shorter schedule (`nnUNetTrainer_250epochs`) for every model alike, and report it.
+- **Measured on Kaggle (2026-10-30), so 250 epochs:** a T4 trains ResEnc-M (patch 14 × 320 × 320, batch 2) at about 1.2 s per iteration, with both GPUs of a session at 98–100%.
+  - nnU-Net's 1,000 epochs of 250 iterations would take about 85 hours per fold. Five folds for baselines 1–2 alone would then take about 850 fold-hours, or 425 session-hours with two folds per session, against about 120 a week for four accounts.
+  - So every model uses the shorter schedule: about 21 hours per fold, which is two sessions. Five folds then take about 63 session-hours per model, since the fifth fold trains alone.
+  - The `nnunet-train` stage defaults to it.
 - **Annotation is the one step off Kaggle:** 3D Slicer needs a desktop, so annotators work on their own computers with a bundle of their exams' images (Section 5.5).
 
 ### 5.8 Sequencing from 2026-10-30

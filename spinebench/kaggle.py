@@ -453,12 +453,17 @@ def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, 
     return codes
 
 
-def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), base_trainer: str = "nnUNetTrainer",
+def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), base_trainer: str = "nnUNetTrainer_250epochs",
                        hours: float = SESSION_HOURS, smoke: bool = False, torch_compile: bool = False, tries: int = 3,
                        report_minutes: float = 15.0) -> None:
     """Train the folds side by side, one per GPU. A fold that fails is started again from its last checkpoint,
-    up to tries times in all. torch_compile turns on torch.compile, nnU-Net's default on CUDA. It is off here:
-    in the first two-fold run on Kaggle (2026-10-30), with it on, one fold's data workers crashed at start-up."""
+    up to tries times in all.
+
+    Every model trains for 250 epochs unless base_trainer says otherwise (plan, Section 5.7): on a T4, ResEnc-M
+    takes about 1.2 s per iteration, so nnU-Net's 1,000 epochs of 250 would take about 85 hours per fold. Use the
+    same base_trainer in every session of a model. torch_compile turns on torch.compile, nnU-Net's default on
+    CUDA. It is off here: in the first two-fold run on Kaggle (2026-10-30), with it on, one fold's data workers
+    crashed at start-up; with it off, both folds trained with the GPUs at 100%."""
 
     started = time.time()
     pip(NNUNET)
