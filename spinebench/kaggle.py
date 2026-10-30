@@ -198,8 +198,14 @@ def report_run_log(path: Path) -> None:
     ok = [r for r in rows if r["status"] == "ok"]
     seconds = [float(r["seconds"]) for r in ok if r["seconds"]]
     unknown = sorted({v for r in rows for v in r["unknown_values"].split()})
+    seen: dict[str, set[int]] = {}
+    for row in ok:
+        for part in filter(None, row["values"].split("; ")):
+            name, _, values = part.partition(":")
+            seen.setdefault(name, set()).update(int(v) for v in values.split())
     log(f"run log: {len(ok)} ok, {len(rows) - len(ok)} failed"
         + (f", median {sorted(seconds)[len(seconds) // 2]:.0f} s per exam" if seconds else ""))
+    log("label values written:", {name: sorted(values) for name, values in seen.items()} or "none")
     log("label values not in the label map:", unknown or "none")
     for row in rows:
         if row["status"] != "ok":
@@ -438,15 +444,18 @@ SCORED_TOOLS = ("totalspineseg", "spineps", "totalsegmentator-vertebrae_mr", "to
                 "mrsegmentator", "vibesegmentator")
 
 
-def stage_score(allow_untuned: bool = False) -> None:
+def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
+    """Score every attached run on the test exams. role="development" (with allow_untuned) is for checks
+    of the label maps only, never for reported numbers."""
+
     from . import stats
     from .evaluate import evaluate_tool
 
-    rows = [r for r in manifest() if r["role"] == "test"]
+    rows = [r for r in manifest() if r["role"] == role]
     final_points = first("points_final", depth=6)
     if final_points is None:
         log("no final points attached: level accuracy is skipped")
-    out = WORKING / "results"
+    out = WORKING / ("results" if role == "test" else f"results_{role}")
     summary: list[dict] = []
     runs = [(tool, first(f"predictions/{tool}", depth=6)) for tool in SCORED_TOOLS]
     runs += [(path.name, path) for path in find_all("predictions/nnunet-*", depth=6)]
