@@ -65,10 +65,12 @@ def write_template(path: Path, labels: list[str] | None = None) -> None:
     _write_markups(path, [(label, [0.0, 0.0, 0.0], "undefined") for label in labels or template_labels()])
 
 
-def write_points(path: Path, points: list[Point]) -> None:
-    """Placed points (RAS) as a Slicer point list, for example the adjudicated set, to reopen in Slicer."""
+def write_points(path: Path, points: list[Point], unplaced: list[str] | tuple[str, ...] = ()) -> None:
+    """Placed points (RAS) as a Slicer point list, for example the adjudicated set, to reopen in Slicer, with
+    any unplaced labels listed after them."""
 
-    _write_markups(path, [(p.label, [-p.ras[0], -p.ras[1], p.ras[2]], "defined") for p in points])
+    _write_markups(path, [(p.label, [-p.ras[0], -p.ras[1], p.ras[2]], "defined") for p in points]
+                   + [(label, [0.0, 0.0, 0.0], "undefined") for label in unplaced])
 
 
 def read_points(path: Path) -> list[Point]:
@@ -86,6 +88,17 @@ def read_points(path: Path) -> list[Point]:
             x, y, z = (float(v) for v in control["position"])
             points.append(Point(control.get("label", "").strip(), (-x, -y, z) if lps else (x, y, z)))
     return points
+
+
+def read_unplaced(path: Path) -> set[str]:
+    """Labels a Slicer .mrk.json file lists but leaves unplaced. In the adjudicator's file, a disputed label
+    left unplaced means it was rejected."""
+
+    if not path.name.endswith(".mrk.json"):
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {control.get("label", "").strip() for markup in data.get("markups", [])
+            for control in markup.get("controlPoints", []) if control.get("positionStatus", "defined") != "defined"}
 
 
 def _read_fcsv(path: Path) -> list[Point]:
@@ -196,10 +209,12 @@ def agreement_summary(rows: list[dict]) -> dict[str, float]:
 
 
 def merge_points(a: list[Point], b: list[Point], adjudicated: list[Point] | None = None,
-                 tolerance_mm: float = AGREEMENT_TOLERANCE_MM) -> tuple[list[Point], list[str]]:
+                 tolerance_mm: float = AGREEMENT_TOLERANCE_MM,
+                 rejected: set[str] | None = None) -> tuple[list[Point], list[str]]:
     """Final points: the mean of the two annotators where they agree, the adjudicator's point for every
-    other label, and the adjudicator's points take precedence everywhere. Returns the points and the labels
-    still unresolved because they disagree and no adjudication covers them."""
+    other label, and the adjudicator's points take precedence everywhere. A disputed label the adjudicator
+    rejected (left unplaced in their file) is dropped. Returns the points and the labels still unresolved
+    because they disagree and no adjudication covers them."""
 
     by_a, by_b = {p.label: p for p in a}, {p.label: p for p in b}
     final = {p.label: p for p in adjudicated or []}
@@ -210,7 +225,7 @@ def merge_points(a: list[Point], b: list[Point], adjudicated: list[Point] | None
             continue
         if row["status"] == "agree":
             final[label] = Point(label, tuple(float(v) for v in np.mean([by_a[label].ras, by_b[label].ras], axis=0)))
-        else:
+        elif label not in (rejected or set()):
             unresolved.append(label)
     return sorted(final.values(), key=lambda p: level_rank(p.label)), unresolved
 
@@ -256,8 +271,145 @@ def worklist(manifest_rows: list[dict[str, str]], annotator: str, role: str = "t
     """The exams one annotator labels, in an order fixed by a hash of the annotator's name, so the two
     annotators see the exams in different, reproducible orders. Includes the flag columns to fill in."""
 
-    rows = [r for r in manifest_rows if r["role"] == role or (role == "practice" and r.get("practice") == "yes")]
-    rows.sort(key=lambda r: hashlib.sha256(f"{annotator}:{r['series_submitter_id']}".encode()).hexdigest())
+    rows = sorted(exams_for(manifest_rows, role),
+                  key=lambda r: hashlib.sha256(f"{annotator}:{r['series_submitter_id']}".encode()).hexdigest())
     return [{"order": str(i + 1), "annotator": annotator, "series_submitter_id": r["series_submitter_id"],
              "nifti_file": r["image_file"], "points_file": f"{Path(r['image_file']).name.split('.nii')[0]}_{annotator}.mrk.json",
              **{flag: "" for flag in FLAGS}, "notes": ""} for i, r in enumerate(rows)]
+
+
+# --- Batch steps over all exams of a role, for running on Kaggle (docs/kaggle_runbook.md) ---------------------
+
+def index_points(folder: Path) -> dict[str, Path]:
+    """File name -> path for every Slicer points file under folder."""
+
+    return {p.name: p for p in sorted(Path(folder).rglob("*")) if p.name.endswith((".mrk.json", ".fcsv"))}
+
+
+def _points_file(index: dict[str, Path], stem: str, who: str) -> Path | None:
+    return index.get(f"{stem}_{who}.mrk.json") or index.get(f"{stem}_{who}.fcsv")
+
+
+def exams_for(manifest_rows: list[dict[str, str]], role: str) -> list[dict[str, str]]:
+    """The exams of a manifest role, by series ID; "practice" means the development exams marked practice."""
+
+    chosen = [r for r in manifest_rows if (r.get("practice") == "yes" if role == "practice" else r["role"] == role)]
+    return sorted(chosen, key=lambda r: r["series_submitter_id"])
+
+
+def _stem(row: dict[str, str], key: str = "image_file") -> str:
+    return Path(row[key]).name.split(".nii")[0]
+
+
+def _ras_text(ras: tuple[float, float, float] | None) -> str:
+    return "" if ras is None else " ".join(f"{v:.1f}" for v in ras)
+
+
+def package(manifest_rows: list[dict[str, str]], data_root: Path, annotator: str, role: str, out_zip: Path) -> dict:
+    """One annotator's bundle: their worklist, the Slicer template and the images (image only, no masks) of
+    the role's exams, as <stem>.nii.gz. The images are CSpineSeg data under the MIDRC Data Use Agreement."""
+
+    import io
+    import tempfile
+    import zipfile
+
+    from .nnunet import copy_as_nii_gz, nifti_index
+
+    rows = worklist(manifest_rows, annotator, role)
+    images = nifti_index(Path(data_root))
+    missing: list[str] = []
+    out_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out_zip, "w") as archive, tempfile.TemporaryDirectory() as tmp:
+        text = io.StringIO()
+        writer = csv.DictWriter(text, fieldnames=list(rows[0]) if rows else ["order"], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        archive.writestr(f"worklist_{annotator}_{role}.csv", text.getvalue(), compress_type=zipfile.ZIP_DEFLATED)
+        template = Path(tmp) / "level_points_template.mrk.json"
+        write_template(template)
+        archive.write(template, template.name, compress_type=zipfile.ZIP_DEFLATED)
+        for row in rows:
+            stem = Path(row["nifti_file"]).name.split(".nii")[0]
+            source = images.get(stem)
+            if source is None:
+                missing.append(stem)
+                continue
+            copy = Path(tmp) / f"{stem}.nii.gz"
+            copy_as_nii_gz(source, copy)
+            archive.write(copy, f"images/{stem}.nii.gz", compress_type=zipfile.ZIP_STORED)
+            copy.unlink()
+        archive.writestr("README.txt", (
+            f"Level-point bundle for annotator {annotator}, {role} exams ({len(rows) - len(missing)} images).\n"
+            "These are CSpineSeg exams under the MIDRC Data Use Agreement: keep them on the computer the team lead\n"
+            "approved, share them with no one, and delete them once adjudication is done.\n"
+            "Follow docs/level_point_protocol.md. Save each exam's points under the points_file name in the\n"
+            "worklist, then upload all of them to the team's private Kaggle points dataset.\n"),
+            compress_type=zipfile.ZIP_DEFLATED)
+    return {"annotator": annotator, "role": role, "exams": len(rows) - len(missing), "missing": missing,
+            "zip": str(out_zip)}
+
+
+def review(manifest_rows: list[dict[str, str]], data_root: Path, points_dir: Path, annotators: list[str],
+           role: str = "test", tolerance_mm: float = AGREEMENT_TOLERANCE_MM) -> dict[str, list[dict]]:
+    """Check every points file of the role's exams against its image and expert mask, and compare the two
+    annotators. Returns issues (one row per problem), agreement (one row per exam) and adjudication (one row
+    per label that is not an agreement), all without image data."""
+
+    import nibabel as nib
+
+    from .nnunet import nifti_index
+
+    images, points = nifti_index(Path(data_root)), index_points(Path(points_dir))
+    issues: list[dict] = []
+    agreement: list[dict] = []
+    adjudication: list[dict] = []
+    for row in exams_for(manifest_rows, role):
+        stem, ids = _stem(row), {"stem": _stem(row), "series_submitter_id": row["series_submitter_id"]}
+        image_path, mask_path = images.get(stem), images.get(_stem(row, "mask_file"))
+        affine = shape = reference = None
+        if image_path is not None:
+            header = nib.load(str(image_path))
+            affine, shape = header.affine, header.shape[:3]
+        if mask_path is not None:
+            reference = np.rint(np.asarray(nib.load(str(mask_path)).dataobj)).astype(np.int16)
+        loaded: dict[str, list[Point]] = {}
+        for who in annotators:
+            path = _points_file(points, stem, who)
+            if path is None:
+                issues.append({**ids, "annotator": who, "severity": "error", "label": "", "issue": "no points file"})
+                continue
+            loaded[who] = read_points(path)
+            issues += [{**ids, "annotator": who, **issue} for issue in check_points(loaded[who], affine, shape, reference)]
+        if len(annotators) == 2 and all(who in loaded for who in annotators):
+            rows = compare_annotators(loaded[annotators[0]], loaded[annotators[1]], tolerance_mm)
+            agreement.append({**ids, **agreement_summary(rows)})
+            adjudication += [{**ids, "label": r["label"], "status": r["status"], "a_ras": _ras_text(r["a_ras"]),
+                              "b_ras": _ras_text(r["b_ras"]), "distance_mm": r["distance_mm"],
+                              "b_label_near_a": r["b_label_near_a"] or ""} for r in rows if r["status"] != "agree"]
+    return {"issues": issues, "agreement": agreement, "adjudication": adjudication}
+
+
+def finalize(manifest_rows: list[dict[str, str]], points_dir: Path, annotators: list[str], out_dir: Path,
+             role: str = "test", tolerance_mm: float = AGREEMENT_TOLERANCE_MM) -> list[dict]:
+    """Write <stem>_final.mrk.json for every exam whose disagreements are all adjudicated, using the third
+    member's <stem>_adj.mrk.json where present. Returns the exams still open and why."""
+
+    points = index_points(Path(points_dir))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    still_open: list[dict] = []
+    for row in exams_for(manifest_rows, role):
+        stem = _stem(row)
+        files = {who: _points_file(points, stem, who) for who in annotators}
+        if any(path is None for path in files.values()):
+            missing = [who for who, path in files.items() if path is None]
+            still_open.append({"stem": stem, "reason": f"no points file from {', '.join(missing)}", "labels": ""})
+            continue
+        adjudicated = _points_file(points, stem, "adj")
+        merged, unresolved = merge_points(read_points(files[annotators[0]]), read_points(files[annotators[1]]),
+                                          read_points(adjudicated) if adjudicated else None, tolerance_mm,
+                                          read_unplaced(adjudicated) if adjudicated else None)
+        if unresolved:
+            still_open.append({"stem": stem, "reason": "disagreement without adjudication", "labels": " ".join(unresolved)})
+        else:
+            write_points(out_dir / f"{stem}_final.mrk.json", merged)
+    return still_open

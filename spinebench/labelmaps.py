@@ -190,7 +190,7 @@ SPINEPS_VERTEBRAE = {**_run(1, _C), **_run(8, _T), 28: "T13", **_run(20, [*_L, "
 SPINEPS_BODY = (49, 50)  # Vertebra_Corpus_border ("actual corpus body") and Vertebra_Corpus
 SPINEPS_POSTERIOR = (41, 42, 43, 44, 45, 46, 47, 48)  # arcus, spinous, costal and articular processes
 SPINEPS_ENDPLATES = (52, 53)  # vertebral-body endplates; in the instance mask they are 200 + X
-_SPINEPS_DISCS = {**{100 + x: f"{_C[x - 1]}-{([*_C, 'T1'])[x]}" for x in range(2, 8)},
+SPINEPS_DISCS = {**{100 + x: f"{_C[x - 1]}-{([*_C, 'T1'])[x]}" for x in range(2, 8)},
                   **{107 + i: f"T{i}-T{i + 1}" for i in range(1, 12)}, 119: "T12-L1",
                   **{119 + i: f"L{i}-L{i + 1}" for i in range(1, 5)}, 124: "L5-S1"}
 SPINEPS = LabelMap(
@@ -198,7 +198,7 @@ SPINEPS = LabelMap(
     {60: Structure("cord"), 61: Structure("canal"),
      **{1000 + x: Structure("body", name) for x, name in SPINEPS_VERTEBRAE.items()},
      **{2000 + x: Structure("posterior", name) for x, name in SPINEPS_VERTEBRAE.items()},
-     **_named("disc", _SPINEPS_DISCS)},
+     **_named("disc", SPINEPS_DISCS)},
     "github.com/Hendrik-code/spineps@201f35f (v2.1.3) with TPTBox 1.x core/vert_constants.py; combine_spineps "
     "folds its seg-vert and seg-spine masks into one array. With T13 or L6 present, 119 and 124 name the discs "
     "above them (lumbar only).",
@@ -218,7 +218,7 @@ def combine_spineps(instance: np.ndarray, semantic: np.ndarray, endplates: str =
         if vertebra.any():
             out[vertebra & np.isin(semantic, SPINEPS_BODY)] = 1000 + x
             out[vertebra & np.isin(semantic, SPINEPS_POSTERIOR)] = 2000 + x
-    for value in _SPINEPS_DISCS:
+    for value in SPINEPS_DISCS:
         out[instance == value] = value
         if endplates == "disc":
             out[instance == value + 100] = value
