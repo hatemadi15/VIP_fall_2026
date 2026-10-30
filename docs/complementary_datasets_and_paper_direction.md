@@ -490,9 +490,9 @@ All compute runs on Kaggle (decided 2026-10-30). The [Kaggle runbook](kaggle_run
   - sessions of up to 12 hours;
   - the GPU option is T4 x2, two 16 GB T4s; Kaggle's CLI says the P100 is retired;
   - 20 GB of saved output per notebook version;
-  - at most 5 background CPU runs at once per account.
+  - at most 2 background GPU runs and 5 background CPU runs at once per account.
 - **No 24 GB GPU, so no ResEnc-L.** Every nnU-Net model is ResEnc-M 3d_fullres. False Confidence's models were ResEnc-L, so our M_gold and M_mix are ResEnc-M reproductions, and the paper says so.
-- **A's tool inference:** one GPU run per tool on the 490 usable expert exams, test exams first. A run stops at 11 hours so Kaggle saves its output, and the next run continues where it stopped.
+- **A's tool inference:** one GPU run per tool on the 490 usable expert exams, test exams first, with one exam on each T4 at once. A run stops at 11 hours so Kaggle saves its output, and the next run continues where it stopped.
 - **nnU-Net training:**
   - a CPU run writes and preprocesses each dataset once, and the GPU runs attach its output;
   - each GPU session trains up to two folds side by side, one per T4. The weekly quota counts session time, not GPUs, so this doubles the folds per GPU-hour, if data loading on the session's 4 CPUs keeps up. Check it in the first session.
@@ -564,11 +564,12 @@ If the project ends in December, A alone is the deliverable, and B and D become 
    - Ask MIDRC in writing whether derived level points and grades may be shared, or should be contributed back to MIDRC.
 2. **Duke authors:** email them for the official 391/100 split and the trained weights, if that email has not gone out. No reply is recorded.
 3. **Kaggle accounts:** everyone who runs a stage needs three things (runbook, Section 1): a phone-verified Kaggle account, for GPUs and internet; collaborator access to the private copies, including `hatemmadi/spinebench-code`; and their own MIDRC account under the DUA.
-4. **Tools:** install the pinned tools on Kaggle ([pins](tool_training_data.md#version-pins-for-a)). The evaluation code, with the official Dice function reproduced and tested, is ready in [spinebench](spinebench.md). The pins are:
-   - SCT 7.3, with TotalSpineSeg 20260429 and its r20251124 weights;
+4. **Tools:** the Kaggle `tool` stage installs each tool at its pin and records every package version and weight-file hash ([pins](tool_training_data.md#version-pins-for-a), [runbook](kaggle_runbook.md)). The evaluation code, with the official Dice function reproduced and tested, is ready in [spinebench](spinebench.md). The pins are:
+   - standalone TotalSpineSeg 20260730, the r20260730 weights, with nnU-Net 2.6.2 and kornia 0.8.2;
    - SPINEPS v2.1.3;
-   - TotalSegmentator 2.18.0;
-   - VIBESegmentator and MRSegmentator.
+   - TotalSegmentator 2.18.0, tasks `vertebrae_mr` and `total_mr`;
+   - MRSegmentator 2.0.0;
+   - VIBESegmentator code v1.2.0, model 99.
 5. **Splits and annotators:** the split manifest is written (2026-10-30; Section 5.1). The [level-point protocol](level_point_protocol.md) is at version 1, with its two open decisions confirmed on 2026-10-30: annotators see the image only, and place no disc point where no disc remains. Train the two annotators on the manifest's 10 practice exams.
 6. **Kaggle:** make a second team member an admin on every copy, and have every collaborator on the RSNA copy confirm they accepted the competition rules.
 7. **Outside groups:** ask Rhee et al. about their weights' licence, and contact the AUB MRI-ReportGenerator authors.

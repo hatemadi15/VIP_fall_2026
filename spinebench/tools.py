@@ -13,10 +13,13 @@ Commands, flags and output locations were read from each tool's code at its pinn
 from __future__ import annotations
 
 import csv
+import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -108,21 +111,27 @@ def output_values(path: Path) -> set[int]:
     return {int(v) for v in np.unique(np.rint(np.asarray(nib.load(str(path)).dataobj)))}
 
 
+_LOG_LOCK = threading.Lock()  # run_tool_on_gpus appends from several threads
+
+
 def append_log(path: Path, row: dict) -> None:
-    new = not path.exists()
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=LOG_COLUMNS, lineterminator="\n", extrasaction="ignore")
-        if new:
-            writer.writeheader()
-        writer.writerow(row)
+    with _LOG_LOCK:
+        new = not path.exists()
+        with path.open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=LOG_COLUMNS, lineterminator="\n", extrasaction="ignore")
+            if new:
+                writer.writeheader()
+            writer.writerow(row)
 
 
 def run_tool(name: str, exams: list[dict[str, str]], data_root: Path, out_dir: Path, device: str = "cuda",
              code_dir: Path | None = None, limit: int | None = None, timeout: int = 3600, quick: bool = False,
-             scratch: Path | None = None, stop_at: float | None = None) -> dict[str, int]:
+             scratch: Path | None = None, stop_at: float | None = None, env: dict[str, str] | None = None
+             ) -> dict[str, int]:
     """Run one tool on the exams in order and return counts of ok, failed and already-done exams.
     limit stops after that many exams have been attempted in this call (for smoke tests); stop_at, a
-    time.time() value, stops before starting an exam after it, so a Kaggle run ends inside its session."""
+    time.time() value, stops before starting an exam after it, so a Kaggle run ends inside its session.
+    env is the tool's environment (default: this process's)."""
 
     tool = TOOL_RUNS[name]
     index = nifti_index(data_root)
@@ -155,7 +164,7 @@ def run_tool(name: str, exams: list[dict[str, str]], data_root: Path, out_dir: P
             command += list(tool.gpu_args if device == "cuda" else tool.cpu_args) + list(tool.quick_args if quick else ())
             start = time.time()
             try:
-                result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=timeout)
+                result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=timeout, env=env)
                 output_tail = (result.stdout + result.stderr)[-1500:].replace("\n", " | ")
             except subprocess.TimeoutExpired:
                 result, output_tail = None, f"timed out after {timeout} s"
@@ -178,4 +187,28 @@ def run_tool(name: str, exams: list[dict[str, str]], data_root: Path, out_dir: P
         finally:
             shutil.rmtree(work, ignore_errors=True)
         append_log(log, entry)
+    return counts
+
+
+def run_tool_on_gpus(name: str, exams: list[dict[str, str]], data_root: Path, out_dir: Path, gpus: int,
+                     code_dir: Path | None = None, timeout: int = 3600, quick: bool = False, scratch: Path | None = None,
+                     stop_at: float | None = None) -> dict[str, int]:
+    """run_tool with one tool process per GPU at once, as a Kaggle session's quota counts time, not GPUs. The
+    first exam still to do runs alone, so the tool downloads its models once; the rest alternate between GPUs."""
+
+    tool = TOOL_RUNS[name]
+    pending = [r for r in exams if not all((out_dir / f"{exam_stem(r)}{s}.nii.gz").exists() for s in tool.outputs)]
+    counts = {"ok": 0, "failed": 0, "done_before": len(exams) - len(pending), "not_started": 0}
+
+    def run(batch: list[dict[str, str]], gpu: int) -> dict[str, int]:
+        return run_tool(name, batch, data_root, out_dir, "cuda", code_dir, None, timeout, quick, scratch, stop_at,
+                        env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)})
+
+    results = [run(pending[:1], 0)] if pending else []
+    rest = pending[1:]
+    with ThreadPoolExecutor(gpus) as pool:
+        results += list(pool.map(lambda gpu: run(rest[gpu::gpus], gpu), range(gpus)))
+    for result in results:
+        for key in ("ok", "failed", "not_started"):
+            counts[key] += result[key]
     return counts

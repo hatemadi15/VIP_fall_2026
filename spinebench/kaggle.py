@@ -200,7 +200,10 @@ def stage_annotation(annotators: tuple[str, ...] = ("A", "B"), roles: tuple[str,
 
 
 def stage_tool(tool: str, device: str | None = None, roles: tuple[str, ...] = ("test", "development"),
-               limit: int | None = None, quick: bool = False, timeout: int = 3600, hours: float = SESSION_HOURS) -> None:
+               limit: int | None = None, quick: bool = False, timeout: int = 3600, hours: float = SESSION_HOURS,
+               gpus: int | None = None) -> None:
+    """Run a tool on the exams. On a GPU session it runs one exam per GPU at once (gpus=1 for one at a time)."""
+
     from . import tools
 
     started = time.time()
@@ -218,9 +221,14 @@ def stage_tool(tool: str, device: str | None = None, roles: tuple[str, ...] = ("
     # limit (smoke tests) takes that many exams of each role, so a test run covers test and development exams.
     exams = [r for role in roles for r in tools.ordered_exams(rows, (role,))[:limit]]
     SCRATCH.mkdir(parents=True, exist_ok=True)
-    counts = tools.run_tool(tool, exams, cspineseg_root(), out, device, code, None, timeout, quick, SCRATCH,
-                            stop_at=started + hours * 3600)
-    log(f"{tool} on {device}:", counts)
+    gpus = (has_gpu() if gpus is None else gpus) if device == "cuda" else 0
+    if gpus > 1:
+        counts = tools.run_tool_on_gpus(tool, exams, cspineseg_root(), out, gpus, code, timeout, quick, SCRATCH,
+                                        stop_at=started + hours * 3600)
+    else:
+        counts = tools.run_tool(tool, exams, cspineseg_root(), out, device, code, None, timeout, quick, SCRATCH,
+                                stop_at=started + hours * 3600)
+    log(f"{tool} on {device}" + (f", {gpus} GPUs at once" if gpus > 1 else "") + ":", counts)
     record_environment(out / "provenance" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()),
                        [Path.home(), code, *package_dirs(WEIGHT_PACKAGES.get(tool, ()))])
     report_run_log(out / "run_log.csv")
@@ -267,21 +275,23 @@ def report_run_log(path: Path) -> None:
     if not path.exists():
         return
     rows = list(csv.DictReader(path.open(encoding="utf-8")))
-    ok = [r for r in rows if r["status"] == "ok"]
+    latest = {r["stem"]: r for r in rows}  # a failed exam is retried by the next session; its last row counts
+    ok = [r for r in latest.values() if r["status"] == "ok"]
     seconds = [float(r["seconds"]) for r in ok if r["seconds"]]
-    unknown = sorted({v for r in rows for v in r["unknown_values"].split()})
+    unknown = sorted({v for r in ok for v in r["unknown_values"].split()})
     seen: dict[str, set[int]] = {}
     for row in ok:
         for part in filter(None, row["values"].split("; ")):
             name, _, values = part.partition(":")
             seen.setdefault(name, set()).update(int(v) for v in values.split())
-    log(f"run log: {len(ok)} ok, {len(rows) - len(ok)} failed")
+    retried = len(rows) - len(latest)
+    log(f"run log: {len(ok)} exams ok, {len(latest) - len(ok)} failed" + (f", {retried} {'retry' if retried == 1 else 'retries'}" if retried else ""))
     if seconds:  # a session's first exam also downloads and loads the models
         log(f"seconds per exam: median {statistics.median(seconds):.0f}, min {min(seconds):.0f}, max {max(seconds):.0f};"
             f" {sum(seconds) / 3600:.2f} h in all")
     log("label values written:", {name: sorted(values) for name, values in seen.items()} or "none")
     log("label values not in the label map:", unknown or "none")
-    for row in rows:
+    for row in latest.values():
         if row["status"] != "ok":
             log("first failure, last part of the tool's output:", row["message"][-900:])
             break
@@ -527,8 +537,9 @@ SCORED_TOOLS = ("totalspineseg", "spineps", "totalsegmentator-vertebrae_mr", "to
 
 
 def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
-    """Score every attached run on the test exams. role="development" (with allow_untuned) is for checks
-    of the label maps only, never for reported numbers."""
+    """Score every attached run on the test exams. role="development" scores the development exams, which with
+    the test exams make the plan's secondary table (Section 5.2: tools only, Dice-type metrics only). With
+    allow_untuned it checks the label maps before tuning, and those numbers are never reported."""
 
     from . import stats
     from .evaluate import evaluate_tool

@@ -161,13 +161,17 @@ def test_the_run_log_summary_gives_the_spread_of_seconds_per_exam(tmp_path: Path
 
     from spinebench import tools
 
-    rows = [{**dict.fromkeys(tools.LOG_COLUMNS, ""), "status": "ok", "seconds": s, "values": "main:0 1 2"} for s in ("116", "40")]
-    rows.append({**dict.fromkeys(tools.LOG_COLUMNS, ""), "status": "failed", "message": "Traceback ... ImportError"})
+    def row(stem: str, status: str, **fields: str) -> dict:
+        return {**dict.fromkeys(tools.LOG_COLUMNS, ""), "stem": stem, "status": status, **fields}
+
+    rows = [row("a", "ok", seconds="116", values="main:0 1 2"), row("b", "failed", message="exit 1; no output"),
+            row("c", "failed", message="Traceback ... ImportError"),
+            row("b", "ok", seconds="40", values="main:0 1 2")]  # b failed, and the next session retried it
     with (tmp_path / "run_log.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=tools.LOG_COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
     kaggle.report_run_log(tmp_path / "run_log.csv")
     printed = capsys.readouterr().out
-    assert "2 ok, 1 failed" in printed and "median 78, min 40, max 116" in printed
+    assert "2 exams ok, 1 failed, 1 retry" in printed and "median 78, min 40, max 116" in printed
     assert "not in the label map: none" in printed and "ImportError" in printed
