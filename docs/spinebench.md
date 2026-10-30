@@ -1,0 +1,123 @@
+# spinebench: the CPU-side toolkit for A and B
+
+`spinebench/` holds everything directions A and B need that runs without a GPU. It implements Sections 5.1, 5.2, 5.5 and 5.6 of the [paper-direction plan](complementary_datasets_and_paper_direction.md):
+
+| Part | Command | Plan section |
+|---|---|---|
+| Patient-level split manifest | `python -m spinebench splits` | 5.1 |
+| Level-point annotation kit: template, worklists, checks, annotator comparison, adjudicated merge | `python -m spinebench points ...` ([protocol](level_point_protocol.md)) | 5.5 |
+| nnU-Net v2 raw datasets for M_gold, M_mix and B's CSpineSeg baselines | `python -m spinebench nnunet` | 5.2, 5.3 |
+| Scoring one tool on the test exams | `python -m spinebench evaluate` | 5.2 |
+| Per-tool means with patient-level bootstrap intervals | `python -m spinebench summarize` | 5.6 |
+| Paired tests, Holm-adjusted as one family | `python -m spinebench compare` | 5.6 |
+
+Install with `pip install -r spinebench/requirements.txt` (numpy, scipy, nibabel). The `splits` command needs only the standard library. Tests: `python -m pytest tests/test_spinebench_*.py`.
+
+**Data rules.** Every command reads CSpineSeg where the team keeps it (the private Kaggle copy or AUB storage) and writes there too. The manifest, points, nnU-Net datasets and per-exam results are patient-level derived data: keep them out of Git (`outputs/` and `data/` are ignored).
+
+## Metric definitions
+
+- **Dice:** 3D Dice per structure (vertebral body, disc) and their macro mean. NaN when both masks are empty.
+- **Official Dice:** the CSpineSeg descriptor's metric, ported from its notebook (MIT licence) and tested against a verbatim copy. It averages 2D Dice over every slice along the array's last axis and scores a slice empty in both masks as 1.0. It needs the NIfTI's stored axis order, so never reorient before calling it.
+- **HD95:** the larger of the two directed 95th-percentile distances between surface voxels, in mm (MONAI's convention).
+- **Normalized surface Dice:** the share of both surfaces lying within 2 mm of the other, counted in surface voxels.
+- **Extent rule:** before the Dice-type metrics, output above or below the expert mask's craniocaudal extent is removed, the same for every tool. Level identification uses the uncropped output.
+- **Level identification:** a level point is right when it falls inside a predicted structure of the same kind (a body point in a body or whole vertebra, a disc point in a disc) with the same level name. Wrong names are reported with their offset in vertebra steps, so off-by-one errors are visible. Outputs without level names, such as CSpineSeg-protocol models and the tools without level IDs, get levels by counting down from C2, and the results say `counted from C2`.
+- **Per-level Dice and centroid error:** the adjudicated points name the expert mask's connected components, so each level's body and disc can be scored separately. A fused block holding several points is counted, not scored.
+- **Whole-vertebra outputs:** `--vertebra-rule canal` (the default) keeps the bone in front of the tool's own canal label, plus `--margin-mm`; fix the margin on development exams (`--role development`) before reading any test score. `--vertebra-rule whole` scores the whole vertebra as body, for a descriptive number only.
+
+Statistics follow Section 5.6: the patient is the unit; intervals come from a patient-level bootstrap with 2,000 resamples. Level accuracy over points also gets a Wilson interval whose sample size is shrunk by the design effect of clustering within patients. Non-inferiority holds when the lower end of the 95% interval of the paired difference lies above minus the margin. `stats.noninferiority_power` gives the normal-approximation power: with 76 patients and a margin of 0.01, it is 83% at a paired SD of 0.03 and over 99% at 0.02.
+
+## Week 0 on Kaggle (CPU only)
+
+The repository is private, so notebooks import the toolkit from the private Kaggle dataset `hatemmadi/spinebench-code`, which holds the package and nothing else. Add it as an input, then:
+
+```python
+import shutil, sys
+from pathlib import Path
+source = next(p.parent for p in Path("/kaggle/input").rglob("__init__.py")
+              if (p.parent / "splits.py").exists() and (p.parent / "levels.py").exists())
+shutil.copytree(source, "/tmp/pkg/spinebench", dirs_exist_ok=True)
+sys.path.insert(0, "/tmp/pkg")
+```
+
+Upload a new version of that dataset whenever `spinebench/` changes (`kaggle datasets version -p <folder> -m "<message>" -r zip`), and check it is still private afterwards.
+
+Kaggle has mounted datasets at `/kaggle/input/datasets/<owner>/<name>` (seen on 2026-10-30) as well as at `/kaggle/input/<name>`, so check with `ls /kaggle/input`. The commands below assume:
+
+```bash
+CSPINESEG=/kaggle/input/datasets/hatemmadi/duke-cspineseg-private   # or /kaggle/input/duke-cspineseg-private
+```
+
+**1. The split manifest.** With `hatemmadi/duke-cspineseg-private` attached and internet on (to fetch False Confidence's split files at the pinned commit):
+
+```bash
+python -m spinebench splits --data-root $CSPINESEG --out-dir /kaggle/working/splits
+```
+
+It writes `cspineseg_split_manifest.tsv` and a summary with counts and SHA-256 hashes only. Record the manifest's hash in the paper's methods; keep the file with the data. The command stops with an explanation if the inputs disagree: a False Confidence exam missing from the provenance table, a patient ID conflict, or a non-expert mask in the gold split.
+
+**Done on 2026-10-30** in the private notebook `hatemmadi/spinebench-cspineseg-splits` (24 seconds on CPU). The manifest covers 1,255 exams from 1,232 patients, and every input check passed. Its roles are 76 test, 414 development (10 of them practice), 764 silver and 1 excluded. No test patient has another exam. Its SHA-256 is `bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d8db`. To use it in another notebook, add that notebook's output as an input; to share it with a collaborator, share the notebook.
+
+**2. The annotators' worklists.** Section 5.5 and the [protocol](level_point_protocol.md).
+
+**3. nnU-Net raw datasets.** Write them to local disk, not to the saved output:
+
+```bash
+python -m spinebench nnunet --manifest cspineseg_split_manifest.tsv --data-root $CSPINESEG \
+  --out /kaggle/temp/nnUNet_raw --subset gold --dataset-id 101
+```
+
+Subsets: `gold` (M_gold: False Confidence's gold train and val exams), `mix` (M_mix: its mixed train and val exams), `development`, `development+silver`. All four put the same 76 test exams in `imagesTs`. Each dataset holds `case_id_mapping.json` and a patient-grouped `splits_final.json`.
+
+## Training on Kaggle and AUB GPUs
+
+Per Section 5.7, the default is nnU-Net ResEnc-M, 3d_fullres, which fits a 16 GB Kaggle GPU.
+
+```bash
+export nnUNet_raw=/kaggle/temp/nnUNet_raw nnUNet_preprocessed=/kaggle/temp/nnUNet_preprocessed nnUNet_results=/kaggle/working/nnUNet_results
+nnUNetv2_plan_and_preprocess -d 101 -pl nnUNetPlannerResEncM -c 3d_fullres --verify_dataset_integrity
+cp $nnUNet_raw/Dataset101_CSpineSegGold/splits_final.json $nnUNet_preprocessed/Dataset101_CSpineSegGold/
+nnUNetv2_train 101 3d_fullres 0 -p nnUNetResEncUNetMPlans
+```
+
+- **Preprocess once.** Save `nnUNet_preprocessed` as a private Kaggle dataset and attach it in later sessions instead of preprocessing again.
+- **Resume across 12-hour sessions.** nnU-Net writes `checkpoint_latest.pth` every 50 epochs. Keep `nnUNet_results` under `/kaggle/working` so it is saved with the session; in the next session, attach that output, copy it back into `nnUNet_results`, and add `--c` to the same `nnUNetv2_train` command.
+- **Measure first.** Time a few epochs in week 0 and size the grid from it (Section 5.7). The shorter-schedule trainers that ship with nnU-Net, such as `-tr nnUNetTrainer_250epochs`, are an option for single-fold ablations; report any change from the default schedule.
+- **AUB GPUs:** the five-fold final runs, anything longer than 12 hours, and ResEnc-L (`-pl nnUNetPlannerResEncL`, plans `nnUNetResEncUNetLPlans`) only on a GPU with at least 24 GB.
+
+Predict the test exams with `nnUNetv2_predict -i <imagesTs> -o <out> -d 101 -c 3d_fullres -p nnUNetResEncUNetMPlans -f 0`, then map the case IDs back with `case_id_mapping.json` before scoring.
+
+## Running the public tools (A)
+
+Install each tool at its pinned version ([pins](tool_training_data.md#version-pins-for-a)), run it on every expert exam's image, and record the version and every weight file's hash. The commands and output names below were read from each tool's code at that version. All of these tools resample their output back onto the input grid; `evaluate` checks this and resamples if not.
+
+| Tool | Command for one image | Output to score | `evaluate` options |
+|---|---|---|---|
+| TotalSpineSeg r20260730 | `totalspineseg <image>.nii.gz out/` | `out/step2_output/<image>.nii.gz` | `--tool totalspineseg --pattern "step2_output/{stem}.nii.gz"` |
+| TotalSpineSeg in SCT 7.3 | `sct_deepseg spine -i <image>.nii.gz -label-vert 1` (without `-label-vert 1` it stops after step 1, with one label for every vertebra) | `<image>_totalspineseg_all.nii.gz` | `--tool totalspineseg --pattern "{stem}_totalspineseg_all.nii.gz"` |
+| SPINEPS v2.1.3 | `spineps sample -i <image>.nii.gz -ms t2w -mi instance` | `derivatives_seg/*_seg-vert_msk.nii.gz` (instances) and `*_seg-spine_msk.nii.gz` (subregions); a non-BIDS input name becomes `sub-<name>_...`, so check the names on the first exam | `--tool spineps --pattern "<instance name>" --semantic-pattern "<subregion name>"` |
+| TotalSegmentator `vertebrae_mr` | `TotalSegmentator -i <image>.nii.gz -o <stem>.nii.gz --task vertebrae_mr --ml` | `<stem>.nii.gz` | `--tool totalsegmentator-vertebrae_mr`. It has no discs, canal or cord, so borrow a canal: `--canal-pattern "<tss>/step2_output/{stem}.nii.gz" --canal-values 1 2` |
+| TotalSegmentator `total_mr` | the same with `--task total_mr` | `<stem>.nii.gz` | `--tool totalsegmentator-total_mr`. One vertebra class and one disc class, so levels are counted from C2; its cord stands in for the canal |
+| MRSegmentator 2.0.0 | `mrsegmentator -i <image>.nii.gz -o out` | `out/<image>_seg.nii.gz` | `--tool mrsegmentator --pattern "{stem}_seg.nii.gz"`, with a borrowed canal as for `vertebrae_mr`. A bodies-only check at most: whole vertebrae, no discs |
+| VIBESegmentator, model 99 | `python run_VIBESegmentator.py --img <image>.nii.gz --out_path <stem>.nii.gz --dataset_id 99` (code v1.1.0 or later) | `<stem>.nii.gz` | `--tool vibesegmentator`. Separate body, posterior-element, disc and canal classes, no level IDs |
+
+Label maps live in `spinebench/labelmaps.py`, each with the file and commit its values come from. Points worth knowing:
+- TotalSpineSeg can write L6 (46) and an L5-L6 disc (96), which its README table omits.
+- SPINEPS's endplates join the disc they bound, as in CSpineSeg's protocol, unless `--spineps-endplates background`.
+- SPIDER's numbers count from the bottom of the image, and its masks have no sacrum.
+- whole-spine uses the legacy TotalSegMRI r20240220 map.
+
+## Scoring
+
+```bash
+python -m spinebench evaluate --tool cspineseg --manifest cspineseg_split_manifest.tsv \
+  --data-root $CSPINESEG --predictions predictions/gold --pattern "{stem}.nii.gz" \
+  --points final_points --out results/gold
+python -m spinebench summarize results/gold results/totalspineseg results/spineps --output summary.csv
+python -m spinebench compare --new results/B \
+  --test results/totalspineseg:level_accuracy --test results/spineps:level_accuracy \
+  --test results/gold:macro_dice:0.01 --output primary_family.csv
+```
+
+`evaluate` writes `exams.csv` (one row per exam), `points.csv` (one row per level point, with the outcome and offset) and `levels.csv` (per-level Dice and centroid error). Outputs on another voxel grid are moved onto the expert mask's grid by nearest-neighbour lookup, and the row records `resampled`. In `compare`, each `--test` is one member of the primary family: without a margin it is a paired difference (exact McNemar for `all_levels_correct`), and with a margin it is a non-inferiority test. Holm's correction runs across all the tests in one call.

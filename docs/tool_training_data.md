@@ -149,11 +149,13 @@ Whole-spine's T2w cord masks were made by SCT 7.3's own v3.0 model, so that circ
 
 ## Version pins for A
 
-- **SCT 7.3:** `spine` (TotalSpineSeg r20251124), `spinalcord` v3.0, `canal` r20241126, `rootlets` r20250318. Alternatively, run standalone TotalSpineSeg r20260730, which has the same training data.
-- **SPINEPS:** code v2.1.3, with `t2w` v1.0.9, `instance` v1.2.0 and VERIDAH v1.4.0.
+- **SCT 7.3:** `spine`, `spinalcord` v3.0, `canal` r20241126, `rootlets` r20250318.
+  - SCT 7.3 installs the TotalSpineSeg package `20260429`, which has no git tag. It downloads the r20251124 weights and writes the same label values, but it already has the landmark rules shipped in r20260730, so its level assignments can differ from running tag r20251124 itself. Record it as "TotalSpineSeg 20260429 with r20251124 weights".
+  - Alternatively, run standalone TotalSpineSeg r20260730, which has the same training data.
+- **SPINEPS:** code v2.1.3, with `t2w` v1.0.9, `instance` v1.2.0 and VERIDAH v1.4.0. It accepts any TPTBox 1.x (1.1.0 on 2026-10-30), whose label tables are identical to 1.0.0's; record the installed version.
 - **TotalSegmentator:** 2.18.0 with the v2.5.0 MR weights.
-- **MRSegmentator:** 2.0.0 with weights v1.2.
-- **VIBESegmentator:** IDs 100 and 99 from release v1.0.0.
+- **MRSegmentator:** package 2.0.0 with weights v1.2. The package has no git tag; its code matches commit `8fd7237`.
+- **VIBESegmentator:** IDs 100 and 99, whose weights download from the GitHub release named v1.0.0. The code is at `robert-graf/VIBESegmentator`; tag v1.0.0 predates these models, so run code v1.1.0 or later (v1.2.0 was read for the labels).
 - **nnInteractive:** v1.0. A new model was announced in May 2026, so re-check before running.
 - **Record:** every weight file's hash after download.
 

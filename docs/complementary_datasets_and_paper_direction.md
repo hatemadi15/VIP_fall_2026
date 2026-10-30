@@ -265,10 +265,11 @@ A and B are the core paper. D runs only if two radiologists commit the reading t
 
 **Shared data and splits.** Every CSpineSeg subset is defined by patient ID, never by exam.
 - **Test set:** the 76 expert exams of the False Confidence gold test split. All headline numbers in A, B and D come from these exams.
-- **Test patients:** every exam of a test patient stays out of all training, tuning, pretraining and rule development. That includes any of the 83 expert exams outside the False Confidence files, and any silver exam.
-- **Development set:** all other expert exams. Every rule (the body-only mapping, thresholds, post-processing) is fixed on these before any test score is read.
-- **Silver pool:** the model-generated masks of non-test patients, for B's semi-supervision only. They are never test truth.
-- **Excluded:** the one localizer series, which leaves 1,254 usable exams.
+- **Test patients:** every exam of a test patient stays out of all training, tuning, pretraining and rule development. That would include any of the 83 expert exams outside the False Confidence files, and any silver exam. The split manifest found none: no test patient has another exam in CSpineSeg.
+- **Development set:** all other expert exams, 414 of them, including the 10 practice exams for the annotators. Every rule (the body-only mapping, thresholds, post-processing) is fixed on these before any test score is read.
+- **Silver pool:** the model-generated masks of non-test patients, all 764 of them, for B's semi-supervision only. They are never test truth.
+- **Excluded:** the one localizer series, which leaves 1,254 usable exams. It is one of the 491 expert exams, so 490 expert exams are usable.
+- **Manifest:** written by `python -m spinebench splits` on 2026-10-30, in the private Kaggle notebook `hatemmadi/spinebench-cspineseg-splits`, with every input check passing. It covers 1,255 exams from 1,232 patients, and its SHA-256 is `bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d8db`. It lists patient-level IDs, so it stays in that notebook's output.
 - **Descriptive set:** all 491 expert exams, for a secondary table that covers the public tools only.
 
 ### 5.2 Direction A: benchmark public tools on CSpineSeg expert masks
@@ -466,7 +467,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 - **Unit and intervals:** the unit is the patient. Every metric gets a 95% confidence interval from a patient-level bootstrap with 2,000 resamples.
 - **Primary comparisons, named in advance:**
   1. B's level-identification accuracy against each public tool on the 76 test exams, paired by exam.
-  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net, with a margin of 0.01. On 76 exams, with paired per-exam Dice differences of SD 0.02 to 0.03, a difference of 0.01 is detectable at about 80% power.
+  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net, with a margin of 0.01. On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
 
   Holm's correction applies within this primary family. Everything else is exploratory.
 - **Level accuracy:** per level and per exam, with Wilson intervals clustered by patient.
@@ -543,12 +544,12 @@ If the project ends in December, A alone is the deliverable, and B and D become 
    - Ask MIDRC in writing whether derived level points and grades may be shared, or should be contributed back to MIDRC.
 2. **Duke authors:** email them for the official 391/100 split and the trained weights, if that email has not gone out. No reply is recorded.
 3. **AUB GPUs:** confirm access, the GPU model and memory, the queue limits, and where CSpineSeg may be stored.
-4. **Tools:** install the pinned tools on Kaggle ([pins](tool_training_data.md#version-pins-for-a)), and reproduce the official Dice function in the evaluation code. The pins are:
-   - SCT 7.3, with TotalSpineSeg r20251124;
+4. **Tools:** install the pinned tools on Kaggle ([pins](tool_training_data.md#version-pins-for-a)). The evaluation code, with the official Dice function reproduced and tested, is ready in [spinebench](spinebench.md). The pins are:
+   - SCT 7.3, with TotalSpineSeg 20260429 and its r20251124 weights;
    - SPINEPS v2.1.3;
    - TotalSegmentator 2.18.0;
    - VIBESegmentator and MRSegmentator.
-5. **Splits and annotators:** write the patient-level split file (Section 5.1) and the level-point protocol (Section 5.5), and train the two annotators on 10 development exams.
+5. **Splits and annotators:** the split manifest is written (2026-10-30; Section 5.1), and the [level-point protocol](level_point_protocol.md) is drafted. Confirm the protocol's draft decisions, then train the two annotators on the manifest's 10 practice exams.
 6. **Kaggle:** make a second team member an admin on every copy, and have every collaborator on the RSNA copy confirm they accepted the competition rules.
 7. **Outside groups:** ask Rhee et al. about their weights' licence, and contact the AUB MRI-ReportGenerator authors.
 8. **D:** decide whether it runs, by asking the radiologists for the hours in Section 5.5.
