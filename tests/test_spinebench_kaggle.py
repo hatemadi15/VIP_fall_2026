@@ -175,3 +175,16 @@ def test_the_run_log_summary_gives_the_spread_of_seconds_per_exam(tmp_path: Path
     printed = capsys.readouterr().out
     assert "2 exams ok, 1 failed, 1 retry" in printed and "median 78, min 40, max 116" in printed
     assert "not in the label map: none" in printed and "ImportError" in printed
+
+
+def test_a_failed_command_is_started_again_and_usage_is_reported(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    marker = tmp_path / "tried"
+    script = f"import pathlib, sys; p = pathlib.Path({str(marker)!r}); sys.exit(0) if p.exists() else (p.touch(), sys.exit(3))"
+    flaky = ([sys.executable, "-c", script], None)  # fails the first time, then succeeds
+    assert kaggle.run_until([flaky], time.time() + 60, poll=0.1) == [3]
+    marker.unlink()
+    assert kaggle.run_until([flaky], time.time() + 60, poll=0.1, tries=2) == [0]
+    assert "starting it again" in capsys.readouterr().out
+    slow = ([sys.executable, "-c", "import time; time.sleep(0.5)"], None)
+    assert kaggle.run_until([slow], time.time() + 60, poll=0.1, report_every=0.1) == [0]
+    assert "CPU load" in capsys.readouterr().out

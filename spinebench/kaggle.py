@@ -222,13 +222,15 @@ def stage_tool(tool: str, device: str | None = None, roles: tuple[str, ...] = ("
     exams = [r for role in roles for r in tools.ordered_exams(rows, (role,))[:limit]]
     SCRATCH.mkdir(parents=True, exist_ok=True)
     gpus = (has_gpu() if gpus is None else gpus) if device == "cuda" else 0
+    began = time.time()
     if gpus > 1:
         counts = tools.run_tool_on_gpus(tool, exams, cspineseg_root(), out, gpus, code, timeout, quick, SCRATCH,
                                         stop_at=started + hours * 3600)
     else:
         counts = tools.run_tool(tool, exams, cspineseg_root(), out, device, code, None, timeout, quick, SCRATCH,
                                 stop_at=started + hours * 3600)
-    log(f"{tool} on {device}" + (f", {gpus} GPUs at once" if gpus > 1 else "") + ":", counts)
+    log(f"{tool} on {device}" + (f", {gpus} GPUs at once" if gpus > 1 else "") + ":", counts,
+        f"in {(time.time() - began) / 60:.1f} min")
     record_environment(out / "provenance" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()),
                        [Path.home(), code, *package_dirs(WEIGHT_PACKAGES.get(tool, ()))])
     report_run_log(out / "run_log.csv")
@@ -405,12 +407,38 @@ def fold_dir(results: Path, dataset_id: int, fold: int) -> Path | None:
     return matches[0] if matches else None
 
 
-def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, poll: float = 30.0) -> list[int | None]:
-    """Run the commands side by side; stop them all at stop_at. Returns each exit code, None if stopped."""
+def usage() -> str:
+    """GPU utilization and memory, and the CPU load, for the log: whether the CPUs keep the GPUs fed."""
+
+    gpus = "no GPU"
+    if shutil.which("nvidia-smi"):
+        query = subprocess.run(["nvidia-smi", "--query-gpu=index,utilization.gpu,memory.used", "--format=csv,noheader"],
+                               capture_output=True, text=True)
+        gpus = query.stdout.strip().replace("\n", "; ")
+    return f"GPU (index, use, memory): {gpus}; CPU load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs"
+
+
+def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, poll: float = 30.0,
+              restarts: list[tuple[list[str], dict[str, str]]] | None = None, tries: int = 1,
+              report_every: float | None = None) -> list[int | None]:
+    """Run the commands side by side; stop them all at stop_at. A command that fails is replaced by its restart
+    command, up to tries - 1 times. Logs usage() every report_every seconds. Returns each command's last exit
+    code, None if stopped."""
 
     processes = [subprocess.Popen(command, env=env) for command, env in commands]
+    left = [tries - 1] * len(commands)
+    reported = time.time()
     while any(p.poll() is None for p in processes) and time.time() < stop_at:
         time.sleep(poll)
+        for i, process in enumerate(processes):
+            if process.poll() not in (None, 0) and left[i] > 0 and time.time() < stop_at:
+                left[i] -= 1
+                log(f"command {i + 1} failed with exit code {process.returncode}; starting it again")
+                command, env = (restarts or commands)[i]
+                processes[i] = subprocess.Popen(command, env=env)
+        if report_every and time.time() - reported >= report_every:
+            log(usage())
+            reported = time.time()
     codes: list[int | None] = []
     for process in processes:
         if process.poll() is None:
@@ -426,7 +454,12 @@ def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, 
 
 
 def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), base_trainer: str = "nnUNetTrainer",
-                       hours: float = SESSION_HOURS, smoke: bool = False) -> None:
+                       hours: float = SESSION_HOURS, smoke: bool = False, torch_compile: bool = False, tries: int = 3,
+                       report_minutes: float = 15.0) -> None:
+    """Train the folds side by side, one per GPU. A fold that fails is started again from its last checkpoint,
+    up to tries times in all. torch_compile turns on torch.compile, nnU-Net's default on CUDA. It is off here:
+    in the first two-fold run on Kaggle (2026-10-30), with it on, one fold's data workers crashed at start-up."""
+
     started = time.time()
     pip(NNUNET)
     install_trainer(base_trainer)
@@ -443,25 +476,28 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
     if smoke:
         os.environ.update({"SPINEBENCH_EPOCHS": "2", "SPINEBENCH_ITERATIONS": "2", "SPINEBENCH_VAL_ITERATIONS": "1",
                            "SPINEBENCH_SAVE_EVERY": "1"})
-    commands = []
+    commands, restarts = [], []
     for slot, fold in enumerate(folds):
         existing = fold_dir(results, dataset_id, fold)
         if existing is not None and (existing / "checkpoint_final.pth").exists():
             log(f"fold {fold} already finished")
             continue
         command = ["nnUNetv2_train", str(dataset_id), CONFIGURATION, str(fold), "-p", PLANS, "-tr", TRAINER]
-        if existing is not None and (existing / "checkpoint_latest.pth").exists():
-            command.append("--c")
+        if not gpus:
+            command += ["-device", "cpu"]
         env = nnunet_env(SCRATCH / "nnUNet_raw", preprocessed, results, processes=2 if len(folds) > 1 else None)
+        env["nnUNet_compile"] = "t" if torch_compile else "f"
         if gpus:
             env["CUDA_VISIBLE_DEVICES"] = str(slot % gpus)
-        else:
-            command += ["-device", "cpu"]
-        commands.append((command, env))
-        log("training:", " ".join(command), f"on {'GPU ' + env['CUDA_VISIBLE_DEVICES'] if gpus else 'CPU'}")
+        # --c continues from the latest checkpoint, and starts afresh if there is none yet.
+        resume = existing is not None and (existing / "checkpoint_latest.pth").exists()
+        commands.append((command + ["--c"] if resume else command, env))
+        restarts.append((command + ["--c"], env))
+        log("training:", " ".join(commands[-1][0]), f"on {'GPU ' + env['CUDA_VISIBLE_DEVICES'] if gpus else 'CPU'}")
     if len(commands) > max(gpus, 1):
         raise SystemExit(f"{len(commands)} folds but {max(gpus, 1)} device(s): train at most one fold per GPU at once.")
-    codes = run_until(commands, started + hours * 3600)
+    codes = run_until(commands, started + hours * 3600, restarts=restarts, tries=tries,
+                      report_every=report_minutes * 60 if gpus else None)
     for (command, _), code in zip(commands, codes):
         fold = command[3]
         state = ("stopped at the time budget; attach this version's output and run again to continue" if code is None
