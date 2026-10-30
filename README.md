@@ -6,7 +6,8 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 
 - Step 1: literature review completed (cutoff: 2026-09-18), then extended to every dataset with a Kaggle copy (cutoff: 2026-10-23).
 - Step 2: lightweight dataset inspection and visualization demo implemented.
-- Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30).
+- Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30), revised 2026-10-30.
+- Step 4: the CPU-side toolkit for A and B (`spinebench/`) and the level-point protocol are ready, ahead of any GPU work (2026-10-30).
 - Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16; whole-spine updated to OpenNeuro snapshot 1.1.6 on 2026-10-23); see [Kaggle copies](#kaggle-copies).
 
 ## Read first
@@ -16,6 +17,8 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - [Dataset structure, labels, metadata, and linkage](docs/dataset_guide.md)
 - [How the previous AUBMC CT paper connects](docs/previous_paper_notes.md)
 - [Complementary datasets and suggested paper direction](docs/complementary_datasets_and_paper_direction.md)
+- [spinebench: splits, level points, metrics and statistics for A and B](docs/spinebench.md)
+- [Level-point annotation protocol for the team annotators](docs/level_point_protocol.md)
 
 ## Five-minute demo
 
@@ -133,7 +136,7 @@ The datasets are also on Kaggle, so you can attach them to a Kaggle notebook ins
 | spine-generic source data | [hatemmadi/spine-generic-multi-subject-sourcedata](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject-sourcedata), packed | Not used by the demo |
 | RSNA lumbar | [hatemmadi/rsna-2024-lumbar-spine-private](https://www.kaggle.com/datasets/hatemmadi/rsna-2024-lumbar-spine-private) | `/kaggle/input/rsna-2024-lumbar-spine-private` |
 
-Kaggle usually mounts a dataset at `/kaggle/input/` plus its name; check the notebook's Input panel if the path differs.
+Kaggle usually mounts a dataset at `/kaggle/input/` plus its name. In a session on 2026-10-30 it mounted them at `/kaggle/input/datasets/hatemmadi/` plus the name instead, so check with `ls /kaggle/input` or the notebook's Input panel.
 
 [Section 3.4 of the Step 3 document](docs/complementary_datasets_and_paper_direction.md#34-data-on-kaggle) says which direction (A, B or D) each copy serves, and which planned datasets are not on Kaggle yet.
 
