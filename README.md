@@ -8,7 +8,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - Step 2: lightweight dataset inspection and visualization demo implemented.
 - Step 3: complementary-dataset search and paper direction completed (search date: 2026-09-30), revised 2026-10-30.
 - Step 4: the CPU-side toolkit for A and B (`spinebench/`) and the level-point protocol are ready, ahead of any GPU work (2026-10-30).
-- Step 5: all compute runs on Kaggle, through one notebook (`kaggle/spinebench_on_kaggle.ipynb`); the [runbook](docs/kaggle_runbook.md) gives every stage (2026-10-30).
+- Step 5: all compute runs on Kaggle, through one notebook (`kaggle/spinebench_on_kaggle.ipynb`); the [runbook](docs/kaggle_runbook.md) gives every stage, each smoke-tested on Kaggle's CPUs and GPUs (2026-10-30).
 - Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16; whole-spine updated to OpenNeuro snapshot 1.1.6 on 2026-10-23); see [Kaggle copies](#kaggle-copies).
 
 ## Read first

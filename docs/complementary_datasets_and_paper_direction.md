@@ -248,6 +248,7 @@ CSpineSeg and five of the datasets above have private copies on Kaggle, so a not
 - A and B no longer need a radiologist. Their level references are points placed by two trained team members (Section 5.5).
 - D needs radiologist grades, so it runs only if radiologists commit the time.
 - The headline claim now rests on level identification rather than Dice (Section 5.3).
+- Smoke tests on Kaggle's CPUs and GPUs (2026-10-30) measured the training speed. nnU-Net's full schedule does not fit the quota, so every model trains for 250 epochs (Section 5.7; [runbook](kaggle_runbook.md), Section 8).
 
 ### 5.1 How the parts connect
 
@@ -495,7 +496,7 @@ All compute runs on Kaggle (decided 2026-10-30). The [Kaggle runbook](kaggle_run
 - **A's tool inference:** one GPU run per tool on the 490 usable expert exams, test exams first, with one exam on each T4 at once. A run stops at 11 hours so Kaggle saves its output, and the next run continues where it stopped.
 - **nnU-Net training:**
   - a CPU run writes and preprocesses each dataset once, and the GPU runs attach its output;
-  - each GPU session trains up to two folds side by side, one per T4. The weekly quota counts session time, not GPUs, so this doubles the folds per GPU-hour, if data loading on the session's 4 CPUs keeps up. Check it in the first session.
+  - each GPU session trains up to two folds side by side, one per T4. The weekly quota counts session time, not GPUs, so this doubles the folds per GPU-hour. In the timing run on 2026-10-30, both GPUs stayed at 98–100%, so the session's 4 CPUs keep up.
   - spinebench's trainer saves a checkpoint every 10 epochs instead of nnU-Net's 50, and a session stops at 11 hours; the next session attaches its output and continues.
 - **Quota:** spread runs across the team members' accounts. Each account needs access to the private copies and its own MIDRC account under the DUA.
 - **Data rules:** CSpineSeg stays in private Kaggle datasets and private notebook outputs. RSNA data stay non-commercial and are not shared beyond its competition rules.
