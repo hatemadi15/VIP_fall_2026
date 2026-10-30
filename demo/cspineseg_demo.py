@@ -15,6 +15,7 @@ Raw medical data is never uploaded or committed by this script.
 from __future__ import annotations
 
 import argparse
+import csv
 import io
 import json
 import re
@@ -35,6 +36,10 @@ PUBLIC_MANIFEST_URL = (
     "main/MIDRC_data_files_manifest.json"
 )
 LABELS = {0: "background", 1: "vertebral_body", 2: "intervertebral_disc"}
+MIDRC_GUPPY_URL = "https://data.midrc.org/guppy/graphql"
+MIDRC_PROJECT = "Open-Duke-CSpineSeg"
+# Ships at the root of the team's Kaggle copy; one row per mask, from MIDRC's annotation_method field.
+PROVENANCE_TABLE = "CSpineSeg_mask_provenance.csv"
 
 
 def strip_nii_suffix(path_or_name: str | Path) -> str:
@@ -88,6 +93,55 @@ def download(url: str, destination: Path) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "VIP-Fall-2026-demo/1.0"})
     with urllib.request.urlopen(request, timeout=60) as response:
         destination.write_bytes(response.read())
+
+
+def read_expert_list(path: Path) -> set[str]:
+    """One expert mask file name per line, a CSV/TSV with a file_name column, or the team Kaggle dataset's
+    CSpineSeg_mask_provenance.csv (mask_file and mask_source columns)."""
+
+    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if lines and "mask_source" in lines[0]:
+        rows = csv.DictReader(lines, delimiter="\t" if "\t" in lines[0] else ",")
+        return {row["mask_file"].strip() for row in rows if row["mask_source"].strip() == "expert"}
+    if lines and "file_name" in lines[0]:
+        delimiter = "\t" if "\t" in lines[0] else ","
+        return {row["file_name"].strip() for row in csv.DictReader(lines, delimiter=delimiter)}
+    return {Path(line).name for line in lines}
+
+
+def query_midrc_expert_files() -> set[str]:
+    """Expert (gold) mask file names from MIDRC's public metadata API; no login needed."""
+
+    body = {
+        "query": "query ($filter: JSON) { data_file(first: 10000, filter: $filter) { file_name } }",
+        "variables": {"filter": {"AND": [
+            {"eq": {"project_id": MIDRC_PROJECT}},
+            {"eq": {"annotation_method": "Retrospective_expert"}},
+        ]}},
+    }
+    request = urllib.request.Request(
+        MIDRC_GUPPY_URL, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        payload = json.load(response)
+    if "errors" in payload:
+        raise SystemExit(f"MIDRC query failed: {payload['errors']}")
+    return {row["file_name"] for row in payload["data"]["data_file"]}
+
+
+def find_provenance_table(root: Path) -> Path | None:
+    """The Kaggle copy's provenance table, if it sits anywhere under root."""
+
+    return next(iter(sorted(root.rglob(PROVENANCE_TABLE))), None)
+
+
+def mask_provenance(pair_key: str, experts: set[str] | None) -> str:
+    """expert, model-generated or unknown. Matches on the case key, not the file name, because
+    Kaggle's copy stores the masks as .nii while MIDRC names the .nii.gz."""
+
+    if experts is None:
+        return "unknown"
+    return "expert" if pair_key in {normalized_pair_key(name)[0] for name in experts} else "model-generated"
 
 
 def run_published_example(output_dir: Path) -> int:
@@ -313,10 +367,21 @@ def run_real_data(
     case_id_filter: str | None,
     explicit_image: Path | None,
     explicit_mask: Path | None,
+    expert_list: Path | None = None,
+    query_midrc: bool = False,
 ) -> int:
     nib, np, pd, plt, ListedColormap = require_real_data_dependencies()
     if not data_root.exists():
         raise SystemExit(f"--data-root does not exist: {data_root}")
+
+    provenance_source: str | None = None
+    experts: set[str] | None = None
+    if expert_list:
+        experts, provenance_source = read_expert_list(expert_list), str(expert_list)
+    elif query_midrc:
+        experts, provenance_source = query_midrc_expert_files(), MIDRC_GUPPY_URL
+    elif (table := find_provenance_table(data_root)) is not None:
+        experts, provenance_source = read_expert_list(table), str(table)
 
     if explicit_image or explicit_mask:
         if not (explicit_image and explicit_mask):
@@ -331,6 +396,12 @@ def run_real_data(
 
     pair_key, image_path, mask_path = pair
     case_id = extract_case_id(pair_key)
+    provenance = mask_provenance(pair_key, experts)
+    provenance_text = {
+        "expert": "expert (gold)",
+        "model-generated": "model-generated (silver)",
+        "unknown": "UNKNOWN - verify gold vs silver",
+    }[provenance]
     image_nifti = nib.load(str(image_path))
     mask_nifti = nib.load(str(mask_path))
     image = np.asarray(image_nifti.dataobj, dtype=np.float32)
@@ -389,7 +460,7 @@ def run_real_data(
             f"Voxel size: {tuple(round(float(v), 3) for v in image_nifti.header.get_zooms()[:3])}\n"
             f"Slice axis/index: {slice_axis}/{slice_index}\n"
             f"Mask values: {label_counts}\n"
-            f"Provenance: UNKNOWN - verify gold vs silver\n\n"
+            f"Provenance: {provenance_text}\n\n"
             f"{compact_metadata_text(metadata, dicom)}"
         ),
         va="top",
@@ -418,11 +489,12 @@ def run_real_data(
         "label_counts": label_counts,
         "unknown_mask_values": unknown_labels,
         "label_meanings": LABELS,
-        "mask_provenance": "unknown",
+        "mask_provenance": provenance,
+        "provenance_source": provenance_source,
         "provenance_warning": (
             "CSpineSeg mixes expert gold masks with model-generated silver masks. "
             "Resolve provenance from an authoritative split before training/evaluation."
-        ),
+        ) if provenance == "unknown" else None,
         "metadata_matches": metadata,
         "dicom": dicom,
     }
@@ -435,7 +507,10 @@ def run_real_data(
     print(f"Record summary: {record_path}")
     if unknown_labels:
         print(f"WARNING: unexpected mask values: {unknown_labels}", file=sys.stderr)
-    print("WARNING: mask provenance is unknown until verified as expert gold or model silver.")
+    if provenance == "unknown":
+        print("WARNING: mask provenance is unknown until verified as expert gold or model silver.")
+    else:
+        print(f"Mask provenance: {provenance_text} (from {provenance_source})")
     return 0
 
 
@@ -456,14 +531,28 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--image", type=Path, help="Explicit NIfTI image path (use with --mask).")
     parser.add_argument("--mask", type=Path, help="Explicit NIfTI mask path (use with --image).")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    provenance = parser.add_mutually_exclusive_group()
+    provenance.add_argument(
+        "--expert-list",
+        type=Path,
+        help=f"Expert mask names (one per line, a file_name column, or {PROVENANCE_TABLE}). "
+        f"By default {PROVENANCE_TABLE} is used if it sits under --data-root.",
+    )
+    provenance.add_argument(
+        "--query-midrc",
+        action="store_true",
+        help="Look up expert masks in MIDRC's public metadata API (needs internet).",
+    )
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     if args.published_example:
-        if args.image or args.mask or args.case_id:
-            raise SystemExit("--image, --mask, and --case-id apply only to --data-root mode.")
+        if args.image or args.mask or args.case_id or args.expert_list or args.query_midrc:
+            raise SystemExit(
+                "--image, --mask, --case-id, --expert-list and --query-midrc apply only to --data-root mode."
+            )
         return run_published_example(args.output_dir)
     return run_real_data(
         data_root=args.data_root,
@@ -471,6 +560,8 @@ def main() -> int:
         case_id_filter=args.case_id,
         explicit_image=args.image,
         explicit_mask=args.mask,
+        expert_list=args.expert_list,
+        query_midrc=args.query_midrc,
     )
 
 
