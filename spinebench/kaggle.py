@@ -585,6 +585,9 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
     from . import stats
     from .evaluate import evaluate_tool
 
+    if allow_untuned and role == "test":
+        raise SystemExit("allow_untuned is for development exams only: no test score is read before every tool's "
+                         "rule is fixed on development exams (plan, Section 5.2).")
     rows = [r for r in manifest() if r["role"] == role]
     final_points = first("points_final", depth=6)
     if final_points is None:

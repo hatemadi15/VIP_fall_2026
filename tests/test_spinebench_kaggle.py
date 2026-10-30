@@ -188,3 +188,8 @@ def test_a_failed_command_is_started_again_and_usage_is_reported(tmp_path: Path,
     slow = ([sys.executable, "-c", "import time; time.sleep(0.5)"], None)
     assert kaggle.run_until([slow], time.time() + 60, poll=0.1, report_every=0.1) == [0]
     assert "CPU load" in capsys.readouterr().out
+
+
+def test_untuned_rules_never_score_test_exams() -> None:
+    with pytest.raises(SystemExit, match="development exams only"):
+        kaggle.stage_score(allow_untuned=True, role="test")
