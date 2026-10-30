@@ -1,0 +1,17 @@
+{
+  "id": "<your-kaggle-username>/spinebench-<stage>",
+  "title": "spinebench <stage>",
+  "code_file": "spinebench_on_kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "hatemmadi/duke-cspineseg-private",
+    "hatemmadi/spinebench-code"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
