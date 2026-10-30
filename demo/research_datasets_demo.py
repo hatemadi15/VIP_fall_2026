@@ -36,11 +36,15 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cspineseg_demo import (  # noqa: E402
+    PROVENANCE_TABLE,
     choose_pair,
     extract_case_id,
     find_pairs,
+    find_provenance_table,
+    mask_provenance,
     nifti_paths,
-    normalized_pair_key,
+    query_midrc_expert_files,
+    read_expert_list,
 )
 
 try:
@@ -51,8 +55,6 @@ except ImportError:  # catalog and fetch only need the standard library
 
 
 OPENNEURO_S3 = "https://s3.amazonaws.com/openneuro.org"
-MIDRC_GUPPY_URL = "https://data.midrc.org/guppy/graphql"
-MIDRC_PROJECT = "Open-Duke-CSpineSeg"
 
 VERTEBRAE = (
     *(f"C{i}" for i in range(1, 8)),
@@ -1199,51 +1201,26 @@ def load_neck_positions(
     return panels
 
 
-def read_expert_list(path: Path) -> set[str]:
-    """One expert mask file name per line, a CSV/TSV with a file_name column, or the team Kaggle dataset's
-    CSpineSeg_mask_provenance.csv (mask_file and mask_source columns)."""
+def cspineseg_experts(root: Path, args: argparse.Namespace) -> set[str] | None:
+    """Expert mask names from --expert-list, --query-midrc or, failing both, the provenance table under root."""
 
-    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if lines and "mask_source" in lines[0]:
-        rows = csv.DictReader(lines, delimiter="\t" if "\t" in lines[0] else ",")
-        return {row["mask_file"].strip() for row in rows if row["mask_source"].strip() == "expert"}
-    if lines and "file_name" in lines[0]:
-        delimiter = "\t" if "\t" in lines[0] else ","
-        return {row["file_name"].strip() for row in csv.DictReader(lines, delimiter=delimiter)}
-    return {Path(line).name for line in lines}
-
-
-def query_midrc_expert_files() -> set[str]:
-    """Expert (gold) mask file names from MIDRC's public metadata API; no login needed."""
-
-    body = {
-        "query": "query ($filter: JSON) { data_file(first: 10000, filter: $filter) { file_name } }",
-        "variables": {"filter": {"AND": [
-            {"eq": {"project_id": MIDRC_PROJECT}},
-            {"eq": {"annotation_method": "Retrospective_expert"}},
-        ]}},
-    }
-    request = urllib.request.Request(
-        MIDRC_GUPPY_URL, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        payload = json.load(response)
-    if "errors" in payload:
-        raise SystemExit(f"MIDRC query failed: {payload['errors']}")
-    return {row["file_name"] for row in payload["data"]["data_file"]}
+    if args.expert_list:
+        return read_expert_list(args.expert_list)
+    if args.query_midrc:
+        return query_midrc_expert_files()
+    table = find_provenance_table(root)
+    return read_expert_list(table) if table else None
 
 
 def load_cspineseg(root: Path, case_id: str | None, experts: set[str] | None) -> Panel:
     pair_key, image_path, mask_path = choose_pair(find_pairs(nifti_paths(root)), case_id)
     image, zooms = load_nifti_ras(image_path)
     labels = label_array(load_nifti_ras(mask_path)[0])
-    if experts is None:
-        provenance = "unknown (pass --expert-list or --query-midrc)"
-    # Match on the case key, not the file name: Kaggle's copy stores the masks as .nii, not .nii.gz.
-    elif pair_key in {normalized_pair_key(name)[0] for name in experts}:
-        provenance = "expert (gold)"
-    else:
-        provenance = "model-generated (silver)"
+    provenance = {
+        "unknown": f"unknown (pass --expert-list or --query-midrc, or keep {PROVENANCE_TABLE} under --root)",
+        "expert": "expert (gold)",
+        "model-generated": "model-generated (silver)",
+    }[mask_provenance(pair_key, experts)]
     volume = Volume(np.asarray(image.dataobj, dtype=np.float32), zooms, labels)
     panel = sagittal_panel(
         "cspineseg", f"{CATALOG['cspineseg']['name']}\n{extract_case_id(pair_key)}",
@@ -1897,7 +1874,7 @@ def run_samples(args: argparse.Namespace) -> int:
 
     if "cspineseg" in wanted:
         if args.cspineseg:
-            experts = query_midrc_expert_files() if args.query_midrc else None
+            experts = cspineseg_experts(args.cspineseg, args)
             pairs = find_pairs(nifti_paths(args.cspineseg))[: args.cspineseg_cases]
             for pair_key, _, _ in pairs:
                 panel = crop_panel(load_cspineseg(args.cspineseg, pair_key, experts))
@@ -1934,12 +1911,7 @@ def load_panels(key: str, root: Path, item_id: str | None, args: argparse.Namesp
     if not root.exists():
         raise SystemExit(f"--root does not exist: {root}")
     if key == "cspineseg":
-        experts = None
-        if args.expert_list:
-            experts = read_expert_list(args.expert_list)
-        elif args.query_midrc:
-            experts = query_midrc_expert_files()
-        return [load_cspineseg(root, item_id, experts)]
+        return [load_cspineseg(root, item_id, cspineseg_experts(root, args))]
     if key in ("whole-spine", "spine-generic"):
         return [load_bids_spine(key, root, item_id)]
     if key == "neck-positions":
@@ -2044,7 +2016,8 @@ def build_parser() -> argparse.ArgumentParser:
     def add_common(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--output-dir", type=Path, default=Path("outputs"))
         sub.add_argument("--expert-list", type=Path,
-                         help="CSpineSeg: file of expert mask names (one per line, or a file_name column).")
+                         help="CSpineSeg: file of expert mask names (one per line, a file_name column, or "
+                              f"{PROVENANCE_TABLE}). By default that table is used if it sits under --root.")
         sub.add_argument("--query-midrc", action="store_true",
                          help="CSpineSeg: look up expert masks in MIDRC's public metadata API.")
         sub.add_argument("--condition", default="spinal_canal_stenosis",
@@ -2070,6 +2043,8 @@ def build_parser() -> argparse.ArgumentParser:
     samples.add_argument("--cspineseg-cases", type=int, default=3, help="CSpineSeg cases to draw.")
     samples.add_argument("--query-midrc", action="store_true",
                          help="Mark CSpineSeg masks as expert or model-generated via MIDRC.")
+    samples.add_argument("--expert-list", type=Path,
+                         help=f"CSpineSeg: file of expert mask names, or {PROVENANCE_TABLE}.")
 
     compare = commands.add_parser("compare", help="Draw several datasets side by side.")
     for key in CATALOG:

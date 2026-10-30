@@ -42,7 +42,7 @@ The script recursively finds a matching NIfTI image and `*_SEG.nii.gz` mask, cho
 - `outputs/cspineseg_demo.png`: MRI, mask, overlay, and metadata summary.
 - `outputs/cspineseg_record.json`: machine-readable paths, geometry, label counts, metadata matches, and optional DICOM information.
 
-Use `--case-id 593973-...` to select a specific case. Run `python demo/cspineseg_demo.py --help` for all options.
+Use `--case-id 593973-...` to select a specific case. The figure and record mark the mask expert (gold) or model-generated (silver) from `CSpineSeg_mask_provenance.csv` when it sits under `--data-root`, as in the Kaggle copy, or from `--expert-list FILE` or `--query-midrc`; otherwise provenance is reported as unknown. Run `python demo/cspineseg_demo.py --help` for all options.
 
 ## Research datasets demo (directions A, B, D)
 
@@ -105,7 +105,7 @@ The folder (`samples/`) is not committed. It splits into `open/` (CC0 / CC BY, s
 
 Outputs go to `outputs/`: a PNG and a JSON record of label values, level names, metadata and any warnings. Use `--id` to pick a subject, case, scan or study (`--id DATASET=ID` with `compare`). With `show`, `--full-fov` turns off the default crop to the neck.
 
-For CSpineSeg, `--query-midrc` labels the mask expert (gold) or model-generated (silver) using MIDRC's public metadata. `--expert-list FILE` does the same from a saved list of expert mask names.
+For CSpineSeg, `--query-midrc` labels the mask expert (gold) or model-generated (silver) using MIDRC's public metadata. `--expert-list FILE` does the same from a saved list of expert mask names. Without either, the demo uses `CSpineSeg_mask_provenance.csv` if it sits under `--root`.
 
 How far each dataset was checked:
 
@@ -147,7 +147,7 @@ tar -xJf /kaggle/input/openneuro-ds005616-whole-spine/ds005616.tar.xz -C /kaggle
 tar -xJf /kaggle/input/spine-generic-multi-subject/data-multi-subject.tar.xz -C /kaggle/temp
 ```
 
-The other copies were uploaded as zips, which Kaggle unpacks. It stores their `.nii.gz` files as uncompressed `.nii`, sometimes inside a folder named after the original file. The demo reads all of these forms. In a notebook without internet access, mark CSpineSeg's expert masks with `--expert-list /kaggle/input/duke-cspineseg-private/CSpineSeg_mask_provenance.csv` instead of `--query-midrc`.
+The other copies were uploaded as zips, which Kaggle unpacks. It stores their `.nii.gz` files as uncompressed `.nii`, sometimes inside a folder named after the original file. The demo reads all of these forms. In a notebook without internet access, point `--root` at `/kaggle/input/duke-cspineseg-private` and the demo finds `CSpineSeg_mask_provenance.csv` there, so `--query-midrc` is not needed. If `--root` is a subfolder, pass `--expert-list /kaggle/input/duke-cspineseg-private/CSpineSeg_mask_provenance.csv`.
 
 The whole-spine copy is OpenNeuro snapshot 1.1.6 (2026-10-21), the complete dataset: 62 participant rows, 59 of them with images. Do not use snapshot 1.1.5, which lost 9 subjects and the label folder by mistake. Version 1 of the Kaggle dataset held only the 50 subjects that 1.1.5 kept; a notebook that attached it keeps that version until you switch it to the latest. Each Kaggle dataset's card lists its sources, checksums and citations.
 

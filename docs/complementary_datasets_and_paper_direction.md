@@ -45,7 +45,7 @@ These points correct or extend `docs/literature_review.md` and `docs/dataset_gui
 
 - MIDRC's data dictionary has an `annotation_method` field with the values `Clinically_derived`, `Retrospective_expert`, `Retrospective_general` and `Retrospective_auto` ([midrc_dictionary](https://github.com/uc-cdis/midrc_dictionary), `annotation_file.yaml`).
 - The False Confidence code fetches this field from MIDRC's public GraphQL API without a login. It uses project `Open-Duke-CSpineSeg`, where `Retrospective_expert` marks the 491 expert masks ([provenance.py](https://github.com/linusjuni/false-confidence/blob/main/src/false_confidence/splits/provenance.py)). Repo-verified.
-- The demo currently hard-codes provenance as unknown (`demo/cspineseg_demo.py:392`, `:421`). That can now be replaced with this field.
+- Both demos now read this field (since 2026-10-30): from the Kaggle copy's `CSpineSeg_mask_provenance.csv`, a saved list of expert masks, or MIDRC's API.
 - Official repo issue #1 (2026-09-15, unanswered) asks the authors for the 491 expert IDs. So this is not widely known yet.
 
 ### 1.2 The official Dice metric is non-standard (repo-verified)
@@ -555,8 +555,7 @@ If the project ends in December, A alone is the deliverable, and B and D become 
 - CSpineSeg was downloaded with provenance on 2026-10-09, and the public datasets on 2026-10-16. All are on Kaggle (Section 3.4), and whole-spine was updated to snapshot 1.1.6 on 2026-10-23.
 - [The literature review](literature_review.md) covers every dataset with a Kaggle copy (2026-10-23), and [the tool training-data audit](tool_training_data.md) is done (2026-10-30).
 - The multi-scanner lumbar set is still not downloaded, and it stays out of B until its licence is confirmed.
-
-**Open repository edit:** replace "provenance unknown" in `demo/cspineseg_demo.py` with the MIDRC field.
+- Both demos report each CSpineSeg mask as expert or model-generated from the MIDRC field (2026-10-30).
 
 ## 7. Items still to verify
 
