@@ -76,7 +76,7 @@ Each person who runs stages needs:
 - **Stage 3:**
   - A run covers the 490 usable expert exams, the 76 test exams first.
   - It uses both T4s: one exam per GPU at once, after a first exam alone so the models download once. Add `"gpus": 1` to run one exam at a time.
-  - Check the log for two lines: `label values not in the label map: none`, and `seconds per exam`. Any other value of the first line means a tool wrote labels its map does not know: stop and report it. The second gives the median, the fastest and the slowest exam; a session's first exam is slower, since it also downloads and loads the models.
+  - Check the log for two lines: `label values not in the label map: none`, and `seconds per exam`. For TotalSpineSeg, SPINEPS and `vertebrae_mr`, whose full label lists are known, any other value of the first line means the tool wrote a label its map does not know: stop and report it. The other three also label organs, which scoring ignores, so for them the line always reads `none`. The second gives the median, the fastest and the slowest exam; a session's first exam is slower, since it also downloads and loads the models.
   - If a run reports `N exams left`, run it again with its previous output attached.
   - Each run also writes `provenance/<time>/`, beside the outputs: `environment.txt` lists every installed package's version, and `weights.csv` the SHA-256 of every model file. `weights.csv` also lists a few models Kaggle preinstalls, such as EasyOCR's. The paper's methods need these records; keep them with the outputs.
 - **Stage 4:**
