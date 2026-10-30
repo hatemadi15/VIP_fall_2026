@@ -109,14 +109,14 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
 
 | Tool | Output | Level IDs? | License | Year · venue | GitHub stars (2026-09-30) | Quality verdict |
 |---|---|---|---|---|---:|---|
-| [TotalSpineSeg](https://github.com/neuropoly/totalspineseg) | Whole vertebrae C1–sacrum, discs, cord, canal | Yes, anatomical | LGPL-3.0; also inside SCT | 2025 · ISMRM abstract + preprint | 117 | Keep: NeuroPoly; not peer reviewed. Its ISMRM abstracts report validation Dice 0.928, averaged over contrasts, classes and datasets (2024), and Dice 0.84 with labeling accuracy 0.99 (2025), on unnamed test sets (VERIFIED). The preprint's Dice 0.88 vertebrae / 0.80 discs and its lack of a cervical evaluation remain UNVERIFIED, because the preprint cannot be reached. SCT 7.2's `spine` task runs only step 1 by default, which gives one label for all vertebrae, so run both steps |
-| [SPINEPS](https://github.com/Hendrik-code/spineps) + VERIDAH | Vertebra instances, discs (100+X), endplates (200+X); subregions including the **vertebral body (corpus)** | Yes, handles T13/L6 | Apache-2.0 | 2024 · Eur Radiol; VERIDAH arXiv 2601.14066 | 65 | Keep: TUM group. **Its body subregion maps closest to CSpineSeg's body-only protocol** |
-| [TotalSegmentator MRI](https://github.com/wasserth/TotalSegmentator) | `total_mr`: one vertebra class + one disc class; `vertebrae_mr`: per-level vertebrae, no per-level discs | Vertebrae only | Apache-2.0 | 2025 · Radiology | 3,030 | Keep: top venue. Whole vertebrae, not bodies |
+| [TotalSpineSeg](https://github.com/neuropoly/totalspineseg) | Whole vertebrae C1–sacrum, discs, cord, canal | Yes, anatomical | LGPL-3.0; also inside SCT | 2025 · ISMRM abstract + preprint | 117 | Keep: NeuroPoly; not peer reviewed. Its ISMRM abstracts report validation Dice 0.928, averaged over contrasts, classes and datasets (2024), and Dice 0.84 with labeling accuracy 0.99 (2025), on unnamed test sets (VERIFIED). The preprint's Dice 0.88 vertebrae / 0.80 discs and its lack of a cervical evaluation remain UNVERIFIED, because the preprint cannot be reached. SCT's `spine` task (SCT 7.3; 7.2 was withdrawn) runs only step 1 unless `-label-vert 1` is passed, which gives one label for all vertebrae, so run both steps. The newest weights, r20260730, kept the same training data, and no release used CSpineSeg ([audit](tool_training_data.md)) |
+| [SPINEPS](https://github.com/Hendrik-code/spineps) + VERIDAH | Vertebra instances, discs (100+X), endplates (200+X); subregions including the **vertebral body (corpus)** | Yes, handles T13/L6 | Apache-2.0 | 2024 · Eur Radiol; VERIDAH arXiv 2601.14066 | 65 | Keep: TUM group. **Its body subregion maps closest to CSpineSeg's body-only protocol.** It trained on a random 179 of SPIDER's 218 public studies, so all public SPIDER counts as seen |
+| [TotalSegmentator MRI](https://github.com/wasserth/TotalSegmentator) | `total_mr`: one vertebra class + one disc class; `vertebrae_mr`: per-level vertebrae, no per-level discs | Vertebrae only | Apache-2.0 | 2025 · Radiology | 3,030 | Keep: top venue. Whole vertebrae, not bodies. `total_mr`'s training data touch none of our datasets; `vertebrae_mr`'s are undocumented, so it is clean only on CSpineSeg, by date ([audit](tool_training_data.md)) |
 | [nnU-Net](https://github.com/MIC-DKFZ/nnUNet) ResEnc (M/L) | Framework | — | Apache-2.0 | 2021 Nat Methods; "Revisited" MICCAI 2024 | 8,921 | Keep: the in-domain baseline to match |
 | [SpineNetV2](https://github.com/rwindsor1/SpineNet) | Detects and labels vertebral bodies; lumbar grading | Yes | Non-commercial | 2022 tech report (V1 MICCAI 2020) | 59 | Older, established Oxford VGG group; optional |
-| [nnInteractive](https://github.com/MIC-DKFZ/nnInteractive), MedSAM2, SAM-Med3D | Promptable segmentation | No | CC BY-NC-SA (nnInteractive weights) / open | 2024–25 | 502 / 725 / 963 | Useful for annotation and QC, not level-aware |
-| MRSegmentator, VIBESegmentator | Torso MRI; one "spine" class or VIBE-specific | No (VIBE instances moved to SPINEPS) | Apache-2.0 / open | 2025 · Radiol AI / Eur Radiol | 164 / 96 | Not relevant for cervical T2 |
-| VISTA3D / NV-Segment-CTMR | Per-level vertebrae | CT (MR support for levels UNVERIFIED) | NVIDIA license | 2025 · CVPR | 298 | Optional check |
+| [nnInteractive](https://github.com/MIC-DKFZ/nnInteractive), MedSAM2, SAM-Med3D | Promptable segmentation | No | nnInteractive CC BY-NC-SA 4.0; MedSAM2 research and education use only; SAM-Med3D Apache-2.0 | 2024–25 | 502 / 725 / 963 | Useful for annotation and QC, not level-aware. nnInteractive trained on SPIDER, and MedSAM2's training list is unpublished |
+| MRSegmentator, VIBESegmentator | MRSegmentator: one "spine" class, probably bodies only. VIBESegmentator: separate vertebral-body, posterior-element, disc, cord and canal classes | No (VIBE instances moved to SPINEPS) | Apache-2.0 / Apache-2.0 | 2025 · Radiol AI / Eur Radiol | 164 / 96 | MRSegmentator: a bodies-only check at most. **VIBESegmentator is worth adding to A**: its body and disc classes match CSpineSeg's protocol, it saw sagittal T2 spine images in training, and it has a sagittal model (ID 99). Both are clean on all our datasets |
+| VISTA3D / NV-Segment-CTMR | Per-level vertebrae on CT; on MR only single vertebra and disc classes, learned from TotalSegmentator MR | CT only | NVIDIA non-commercial (NV-Segment-CTMR) | 2025 · CVPR | 298 | Low priority: on MR its errors will track `total_mr`'s |
 
 ---
 
@@ -165,7 +165,17 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
 - **SPIDER** grades for patients 107 and 152 count discs from 0 instead of 1. Their grades must be shifted by one level to line up with the masks, or every grade lands on the wrong disc. The demo does this and flags it. All four Zenodo versions carry the same grades (checked 2026-10-30): the newest record, 10159290, only renames the last column from `Pfirrman` to `Pfirrman grade`, so the shift is still needed, and the demo accepts either header.
 
 **Leakage and circularity rules:**
-- TotalSpineSeg was trained on spine-generic, whole-spine and SPIDER. SPINEPS was trained on SPIDER's training split. SCT's cord, canal and rootlet models also trained on spine-generic, its canal model on 7 whole-spine cases, and its rootlet models on the neck-positions set. nnInteractive, SLIP, CoM3eT and Gu et al.'s SAM fine-tunes trained on public SPIDER. Never score a tool on data it was trained on. Section 7 of the [literature review](literature_review.md) has the full tool-by-dataset table.
+- Never score a tool on data it was trained on. The checks below cover each tool's current weights, as of 2026-10-30; [tool_training_data.md](tool_training_data.md) has the full table, sources and version pins.
+- **TotalSpineSeg** trained on all of spine-generic, 55 of whole-spine's 59 imaged subjects, and 176 public SPIDER studies, including 30 of the 39 in SPIDER's official validation split.
+- **SPINEPS** trained on a random 179 of SPIDER's 218 public studies, with unpublished IDs, so all public SPIDER counts as seen.
+- **SPIDER's hidden test** (39 studies, scored on grand-challenge) is therefore the only clean SPIDER test for these tools.
+- **SCT:**
+  - the cord, canal and rootlet models trained on spine-generic, and the rootlet models on the neck-positions set;
+  - SCT 7.3's canal model (r20241126) trained on 7 whole-spine cases and never saw SPIDER, so public SPIDER canal masks are a clean test for it;
+  - SCT master's canal model (r20260406) trained on all 218 public SPIDER studies.
+  - Pin SCT 7.3.
+- **Trained on public SPIDER:** nnInteractive, SLIP, CoM3eT, Gu et al.'s SAM fine-tunes, and every model trained on the CVPR 2025 BiomedSegFM challenge data (BiomedParse v2, SAM-Med3D's CVPR checkpoints, SegVol-for-SegFM).
+- **Trained on CSpineSeg:** the descriptor's nnU-Net, False Confidence's models, a course project's public checkpoint (`vdorn5/aai-521-final-project`) and any model trained on MedSegMNIST's cubes. No general-purpose tool did.
 - spine-generic masks were **produced by TotalSpineSeg**, so scoring TotalSpineSeg against them is circular. Their T2w vertebra and disc masks were also refined with SPINEPS 1.3.0 output (TotalSpineSeg's active-learning notes), so scoring SPINEPS against them is partly circular too. For spine-generic, use only its manual T2w and T1w disc points for level accuracy (the T2\*w and MT points are warped from T2w), and only for tools not trained on spine-generic.
 
 ### 3.3 Evaluated and dropped
@@ -190,7 +200,7 @@ Level-aware vertebra and disc segmentation on sagittal T2 MRI is **already avail
   - SPINEPS/VERIDAH training labels
   - RSNA hidden test labels
 - **No public cervical MRI dataset with per-level degeneration or stenosis grades was found.** Large cervical cohorts exist (e.g., Rhee et al. 2025, 7,645 patients, Kang grades), but their data are private. That scarcity is the case for D.
-- **Nearest public cervical set (found 2026-10-23):** [MMCSD](https://doi.org/10.1038/s41597-025-05403-z), Sci Data 2025. It has 250 surgical cervical spondylosis patients with sagittal T1w and T2w and axial T2w MRI, plus CT. Its labels are neck-pain VAS scores before and one year after surgery, diagnosis type and operated segments. It has no per-level grades or masks, so D's benchmark would still be the first, but D should cite MMCSD; its operated segments could serve as another weak external check. Its data licence is unchecked.
+- **Nearest public cervical set (found 2026-10-23):** [MMCSD](https://doi.org/10.1038/s41597-025-05403-z), Sci Data 2025. It has 250 surgical cervical spondylosis patients with sagittal T1w and T2w and axial T2w MRI, plus CT. Its labels are neck-pain VAS scores before and one year after surgery, diagnosis type and operated segments. It has no per-level grades or masks, so D's benchmark would still be the first, but D should cite MMCSD; its operated segments could serve as another weak external check. Its data are CC BY 4.0 on Synapse (syn63903115).
 - **Other portals:** no other spine MRI collection on MIDRC; TCIA spine collections are CT only.
 
 ### 3.4 Data on Kaggle
@@ -225,7 +235,7 @@ CSpineSeg and five of the datasets above have private copies on Kaggle, so a not
 | **A.** Benchmark public spine tools on CSpineSeg expert masks | Medium–High | Very high | None on cervical expert labels. TotalSpineSeg reportedly left cervical segmentation unevaluated; SPINEPS found cervical weakest (NAKO internal test only) | **Recommended** |
 | **B.** Level-aware model trained across datasets with conflicting label protocols | Medium | High | MultiTalent (MICCAI 2023, DKFZ; CT organs); annotation-style conditioning (MELBA 2022); TotalSpineSeg harmonizes by registration and correction, not conditioning. Nothing spine-specific for body-only vs whole-vertebra | **Recommended** |
 | C. Provenance-aware training + anatomical QC of silver masks | Low–Medium | High | DTU group: False Confidence (2607.07852) on CSpineSeg, and a label-error method on other data (2605.06891, NeurIPS 2026); SegAE (JHU, 2026) | Optional add-on to B, not the headline |
-| **D.** Lumbar → cervical degeneration grading | **High** | Medium (needs radiologist grades) | Lumbar only: Monzon, Zisserman, Jamaludin et al., arXiv 2608.04810 (2026). Private-data cervical models: Hallinan (BMC Med Imaging 2024), Spine J 2024. No lumbar → cervical transfer study and no public cervical grading benchmark found (MMCSD has cervical spondylosis MRI with neck-pain scores but no grades; Section 3.3) | **Recommended** |
+| **D.** Lumbar → cervical degeneration grading | **High** | Medium (needs radiologist grades) | Lumbar only: Monzon, Zisserman, Jamaludin et al., arXiv 2608.04810 (2026). Private-data cervical models: Hallinan (BMC Med Imaging 2024), Spine J 2024, and Rhee et al. (Skeletal Radiology 2025), whose Kang-grade weights are public. No lumbar → cervical transfer study and no public cervical grading benchmark found (MMCSD has cervical spondylosis MRI with neck-pain scores but no grades; Section 3.3) | **Recommended** |
 | E. Unsupervised CT → MRI transfer of level labels | Low–Medium | Medium | MRI level labeling already solved (TotalSpineSeg, SPINEPS, TotalSegmentator); Graf et al. 2023 (MRI → CT translation) | Not now; revisit to link with fracture work |
 | F. Cervical morphometry by age/sex | Low–Medium | High | Streckenbach et al. 2022 (10,215 NAKO spine MRIs); CSpineSeg is a clinical, not healthy, cohort | Not now; possible side analysis |
 | G. Metric inflation from silver reference masks | Low | — | Done by False Confidence | Drop |
@@ -257,10 +267,13 @@ This mirrors the pipeline pattern of the earlier AUBMC CT paper: localize anatom
 - spine-generic: the manual T2w and T1w disc points only, for level accuracy, and only for tools not trained on spine-generic (not TotalSpineSeg or SCT's models).
 
 **Tools.**
-- TotalSpineSeg, run in both steps (SCT 7.2's `spine` task runs only step 1 by default)
+- TotalSpineSeg, run in both steps (`sct_deepseg spine -label-vert 1` in SCT 7.3, or the standalone CLI)
 - SPINEPS + VERIDAH
-- TotalSegmentator (`total_mr`, `vertebrae_mr`)
+- TotalSegmentator (`total_mr`; `vertebrae_mr` on CSpineSeg only, because its training data are undocumented)
+- VIBESegmentator (vertebral-body and disc classes; sagittal model ID 99)
 - In-domain reference: nnU-Net ResEnc-L trained on the False Confidence gold split
+- Never a CSpineSeg-trained model, such as the public course-project checkpoint, except as an in-domain reference on held-out exams
+- Pin every version and record weight hashes ([version pins](tool_training_data.md#version-pins-for-a))
 
 **Label mapping.**
 - Map each tool's output to {vertebral body, disc} over C2–T1.
@@ -332,7 +345,7 @@ This mirrors the pipeline pattern of the earlier AUBMC CT paper: localize anatom
 **Model.** Use B's level-identified disc and canal masks to crop per-level regions. Train a per-level grader on SPIDER (sagittal T2) and on RSNA LumbarDISC (sagittal T2 series only, to match cervical input). RSNA's sagittal "T2-like" series can be conventional T2, fat-saturated T2, STIR or Dixon. Keep only the non-fat-suppressed T2 series, identified from the images because the released headers may not say, and report how many studies remain.
 
 **Experiments.**
-- **D1, zero-shot transfer:** apply the lumbar-trained grader directly to cervical levels.
+- **D1, zero-shot transfer:** apply the lumbar-trained grader directly to cervical levels. Run Rhee et al.'s public cervical Kang-grade model ([Hugging Face](https://huggingface.co/rhee1998/snuh_c_spine_mr_t2sag_ccs)) zero-shot beside it, as a cervical-trained baseline for canal stenosis.
 - **D2, learning curve:** fine-tune with k = 0 / 10 / 25 / 50 / 100 graded cervical exams. Compare against training from scratch on cervical data and against self-supervised pretraining on all 1,255 CSpineSeg exams.
 - **D3, segmentation guidance:** compare level crops and shape features from B's masks with whole-image grading.
 - **D4, agreement:** compare model vs each radiologist with inter-rater weighted kappa as the ceiling. This matches the earlier paper's point about "moderate" categories being ambiguous.
@@ -397,9 +410,14 @@ A + B is the core paper. D can be folded into the same paper, or it can become t
 - **Unconfirmed tool claims:**
   - TotalSpineSeg's preprint metrics (Dice 0.88 / 0.80) and its lack of a cervical evaluation. Its ISMRM figures are verified (Section 2)
   - VERIDAH's labeling accuracy
+- **Undocumented training data** ([audit](tool_training_data.md)):
+  - TotalSegmentator's `vertebrae_mr`;
+  - MedSAM2;
+  - SPINEPS's T1w model and its SPIDER study IDs;
+  - whether MRI-CORE's Duke pre-training overlaps CSpineSeg, which only its Duke authors can check.
 - **Descriptor's supplement:** its explanation for the 13 excluded per-level cases.
 - **RSNA 2022 cervical CT:** the number of studies with segmentation masks.
-- **Dataset licenses:** the multi-scanner lumbar set, TotalSegmentator MRI data (reported CC BY-NC-SA), HaN-Seg, MMCSD.
+- **Dataset licenses:** the multi-scanner lumbar set and HaN-Seg. TotalSegmentator MRI's data are CC BY-NC-SA 2.0, and MMCSD's are CC BY 4.0 (both checked).
 - **Grading-scale citations:** Pfirrmann, Kang, Miyazaki.
 
 ---

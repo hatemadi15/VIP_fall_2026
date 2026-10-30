@@ -12,6 +12,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 ## Read first
 
 - [Literature review: what has been done with each dataset on Kaggle](docs/literature_review.md)
+- [Which tools trained on which datasets (checked 2026-10-30)](docs/tool_training_data.md)
 - [Dataset structure, labels, metadata, and linkage](docs/dataset_guide.md)
 - [How the previous AUBMC CT paper connects](docs/previous_paper_notes.md)
 - [Complementary datasets and suggested paper direction](docs/complementary_datasets_and_paper_direction.md)
