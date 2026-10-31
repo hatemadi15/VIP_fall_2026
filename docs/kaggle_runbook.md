@@ -4,6 +4,28 @@
 **Written:** 2026-10-30. The stages are in `spinebench/kaggle.py`; [spinebench.md](spinebench.md) explains the metrics and the commands underneath.
 **Covers:** all of direction A, and B's first two baselines (M_gold and M_mix, plan Section 5.3). B's own model and its other datasets' loaders are not written yet; their stages will be added here.
 
+## Start here
+
+1. **Set up once** (Section 1):
+   - verify your phone number on Kaggle;
+   - ask Hatem to add you to `hatemmadi/spinebench-code`;
+   - accept the CSpineSeg Data Use Agreement on your own MIDRC account;
+   - import the notebook.
+2. **Start the first two GPU runs.** Choose GPU T4 x2, and give each run its own notebook copy (Section 2). An account runs at most two GPU runs at once.
+   - `STAGE = "tool"`, `OPTIONS = {"tool": "totalspineseg"}`. It goes first, because `vertebrae_mr` and MRSegmentator borrow its canal when they are tuned and scored. About 6 GPU-hours, one session.
+   - `STAGE = "tool"`, `OPTIONS = {"tool": "spineps"}`. The longest tool, about 21 GPU-hours: two sessions.
+3. **Meanwhile, start these on CPU,** which costs no quota (Accelerator: None):
+   - `STAGE = "nnunet-prepare"`, `OPTIONS = {"subset": "gold", "dataset_id": 101}`;
+   - the same with `{"subset": "mix", "dataset_id": 102}`;
+   - `STAGE = "annotation"` with the two annotators' initials, once Hatem has chosen them (stage 2 in Section 3).
+4. **Check each log** as it finishes (the notes under Section 3). If a run reports exams left, run it again with its own output attached (Section 4).
+5. **Then work down Section 3's table** as GPU time allows:
+   - the other four tools;
+   - `nnunet-train` for 101 and for 102, folds `(0, 1)` first;
+   - `tune` for each tool except VIBESegmentator, once its run has finished.
+
+   Spread the GPU runs across the team's accounts; Section 8 gives the hours each needs.
+
 ## 1. One-time setup
 
 Each person who runs stages needs:
