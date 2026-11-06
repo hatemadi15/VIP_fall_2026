@@ -193,15 +193,22 @@ SPINEPS_ENDPLATES = (52, 53)  # vertebral-body endplates; in the instance mask t
 SPINEPS_DISCS = {**{100 + x: f"{_C[x - 1]}-{([*_C, 'T1'])[x]}" for x in range(2, 8)},
                   **{107 + i: f"T{i}-T{i + 1}" for i in range(1, 12)}, 119: "T12-L1",
                   **{119 + i: f"L{i}-L{i + 1}" for i in range(1, 5)}, 124: "L5-S1"}
+# Discs SPINEPS can write that no level name fits. spineps/phase_post.py (add_ivd_ep_vert_label) numbers each
+# disc after the vertebra whose body centre lies just above it, and a disc above every vertebra's centre after
+# the top vertebra minus one: with no C1 instance, a disc-labelled piece above C2's body centre becomes 101,
+# "below C1", though there is no C1-C2 disc. 125, 126 and 128 follow vertebrae it names L6, S1 and T13. On
+# CSpineSeg (2026-11-06) it wrote 101, and endplates 225 and 226 beside vertebrae it named L6 and S1. They score
+# as discs without a level: disc voxels for Dice, "no level" at a level point.
+SPINEPS_UNNAMED_DISCS = (101, 125, 126, 128)
 SPINEPS = LabelMap(
     "spineps",
     {60: Structure("cord"), 61: Structure("canal"),
      **{1000 + x: Structure("body", name) for x, name in SPINEPS_VERTEBRAE.items()},
      **{2000 + x: Structure("posterior", name) for x, name in SPINEPS_VERTEBRAE.items()},
-     **_named("disc", SPINEPS_DISCS)},
+     **_named("disc", SPINEPS_DISCS), **{value: Structure("disc") for value in SPINEPS_UNNAMED_DISCS}},
     "github.com/Hendrik-code/spineps@201f35f (v2.1.3) with TPTBox 1.x core/vert_constants.py; combine_spineps "
     "folds its seg-vert and seg-spine masks into one array. With T13 or L6 present, 119 and 124 name the discs "
-    "above them (lumbar only).",
+    "above them (lumbar only). 101, 125, 126 and 128 are discs without a level.",
 )
 
 
@@ -210,7 +217,9 @@ def combine_spineps(instance: np.ndarray, semantic: np.ndarray, endplates: str =
 
     Endplates: CSpineSeg's disc label includes the adjacent endplates, so by default SPINEPS's endplates
     (200 + X in the instance mask) join the disc 100 + X they bound; "background" drops them. Fix the choice
-    on development exams."""
+    on development exams. On MRI, SPINEPS gives both endplates around disc 100 + X the number 200 + X (the
+    FIXME in add_ivd_ep_vert_label), so each joins the disc it touches. Its sacrum (subregion 26) has no body
+    subregion, so it counts as background."""
 
     out = np.zeros(instance.shape, dtype=np.uint16)
     for x in SPINEPS_VERTEBRAE:
@@ -218,7 +227,7 @@ def combine_spineps(instance: np.ndarray, semantic: np.ndarray, endplates: str =
         if vertebra.any():
             out[vertebra & np.isin(semantic, SPINEPS_BODY)] = 1000 + x
             out[vertebra & np.isin(semantic, SPINEPS_POSTERIOR)] = 2000 + x
-    for value in SPINEPS_DISCS:
+    for value in (*SPINEPS_DISCS, *SPINEPS_UNNAMED_DISCS):
         out[instance == value] = value
         if endplates == "disc":
             out[instance == value + 100] = value

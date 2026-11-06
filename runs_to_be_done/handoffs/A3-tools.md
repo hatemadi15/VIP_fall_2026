@@ -1,6 +1,6 @@
 # A3: four tool runs (suggested: Hadi)
 
-**What:** run four public segmentation tools on CSpineSeg's 490 usable expert exams, the 76 test exams first, and save their masks. These are benchmark A's last tool runs (plan, Section 5.2). TotalSpineSeg is done, and SPINEPS is running.
+**What:** run four public segmentation tools on CSpineSeg's 490 usable expert exams, the 76 test exams first, and save their masks. These are benchmark A's last tool runs (plan, Section 5.2). TotalSpineSeg and SPINEPS are done.
 **Board rows:** A3-total_mr, A3-mrsegmentator, A3-vertebrae_mr, A3-vibesegmentator.
 **Quota:** about 12 GPU-hours in all. An account runs at most two GPU sessions at once, so start the two longest, then the other two when those finish.
 
@@ -21,7 +21,7 @@ STAGE = "tool"
 OPTIONS = {"tool": "totalsegmentator-total_mr"}
 ```
 
-- **Attach, each:** `hatemmadi/spinebench-code` (version 16 or later) and `hatemmadi/duke-cspineseg-private`. Nothing else.
+- **Attach, each:** `hatemmadi/spinebench-code` (version 17 or later) and `hatemmadi/duke-cspineseg-private`. Nothing else.
 - **Settings:** GPU T4 x2; Internet on; Persistence off.
 
 ## What the log should say

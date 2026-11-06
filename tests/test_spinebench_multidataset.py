@@ -294,6 +294,27 @@ def test_b_collect_gathers_each_folds_validation_predictions(tmp_path: Path, mon
     assert "whole-spine,sub-ws01,1" in (out / "folds.csv").read_text()
 
 
+def test_b_collect_merges_folds_trained_in_separate_notebooks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    raw = tmp_path / "input" / "prep" / "nnUNet_raw" / "Dataset201_SpineB"
+    raw.mkdir(parents=True)
+    (raw / "case_id_mapping.json").write_text(json.dumps([
+        {"case_id": "B_0001", "dataset": "spine-generic", "output_name": "sub-amu01", "split": "train", "fold": 0},
+        {"case_id": "B_0002", "dataset": "whole-spine", "output_name": "sub-ws01", "split": "train", "fold": 1}]))
+    for notebook, case, fold in (("b-f0", "B_0001", 0), ("b-f1", "B_0002", 1)):
+        model = (tmp_path / "input" / notebook / "nnUNet_results" / "Dataset201_SpineB" /
+                 f"{kaggle.B_TRAINER}__{kaggle.PLANS}__{kaggle.CONFIGURATION}")
+        (model / f"fold_{fold}" / "validation").mkdir(parents=True)
+        (model / f"fold_{fold}" / "validation" / f"{case}.nii.gz").write_text(case)
+        (model / f"fold_{fold}" / "checkpoint_final.pth").write_text("done")
+    kaggle.stage_b_collect()
+    out = tmp_path / "working" / "predictions" / "spinebench-b-oof"
+    assert (out / "spine-generic" / "sub-amu01.nii.gz").read_text() == "B_0001"
+    assert (out / "whole-spine" / "sub-ws01.nii.gz").read_text() == "B_0002"
+
+
 def test_every_b_trainer_arm_exists_and_differs_as_named() -> None:
     pytest.importorskip("torch")
     pytest.importorskip("nnunetv2")

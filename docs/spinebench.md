@@ -175,6 +175,7 @@ On Kaggle, the `tool` stage installs each tool and runs it for you through `pyth
 Label maps live in `spinebench/labelmaps.py`, each with the file and commit its values come from. Points worth knowing:
 - TotalSpineSeg can write L6 (46) and an L5-L6 disc (96), which its README table omits.
 - SPINEPS's endplates join the disc they bound, as in CSpineSeg's protocol, unless `--spineps-endplates background`.
+- SPINEPS's 101 (a disc-labelled piece above C2's body, which it numbers "below C1"), and its 125, 126 and 128, are discs without a level, as are their endplates (100 higher).
 - SPIDER's numbers count from the bottom of the image, and its masks have no sacrum.
 - whole-spine uses the legacy TotalSegMRI r20240220 map.
 

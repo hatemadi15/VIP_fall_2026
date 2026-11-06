@@ -22,7 +22,7 @@ STAGE = "b-prepare"
 OPTIONS = {"naive": True, "part": 2, "parts": 2}
 ```
 
-- **Attach, each:** the same six datasets as B0 (a): `hatemmadi/spinebench-code` (version 16 or later), `hatemmadi/duke-cspineseg-private`, `hatemmadi/openneuro-ds005616-whole-spine`, `hatemmadi/spine-generic-multi-subject`, `hatemmadi/spider-lumbar-spine-mri` and `hatemmadi/openneuro-ds004507-neck-positions`. No notebook outputs.
+- **Attach, each:** the same six datasets as B0 (a): `hatemmadi/spinebench-code` (version 17 or later), `hatemmadi/duke-cspineseg-private`, `hatemmadi/openneuro-ds005616-whole-spine`, `hatemmadi/spine-generic-multi-subject`, `hatemmadi/spider-lumbar-spine-mri` and `hatemmadi/openneuro-ds004507-neck-positions`. No notebook outputs.
 - **Settings:** Accelerator None; Internet on; Persistence off.
 
 ## What the log should say

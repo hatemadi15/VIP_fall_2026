@@ -87,8 +87,8 @@ Each person who runs stages needs:
 | 3 | Tool runs, one notebook each, TotalSpineSeg first | GPU T4 x2 | To resume: this notebook's previous output | `"tool"`, `{"tool": "totalspineseg"}`; then `"spineps"`, `"totalsegmentator-vertebrae_mr"`, `"totalsegmentator-total_mr"`, `"mrsegmentator"`, `"vibesegmentator"` | `predictions/<tool>/` and `run_log.csv` |
 | 4 | Body-rule tuning, one per tool except VIBESegmentator | None | That tool's run (stage 3). `vertebrae_mr` and MRSegmentator also need the TotalSpineSeg run, whose canal they borrow | `"tune"`, `{"tool": "totalspineseg"}` | `tuning/<tool>.json` |
 | 5 | nnU-Net data, once per model | None | — | `"nnunet-prepare"`, `{"subset": "gold", "dataset_id": 101}`; for M_mix, `{"subset": "mix", "dataset_id": 102}` | `nnUNet_preprocessed/`, `nnUNet_raw/` |
-| 6 | nnU-Net training, repeated until every fold reports finished | GPU T4 x2 | Stage 5's run; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` until both report finished, about two sessions; then `(2, 3)`, then `(4,)` | `nnUNet_results/` |
-| 7 | nnU-Net test predictions | GPU T4 x2 | Stage 5's and stage 6's runs | `"nnunet-predict"`, `{"dataset_id": 101, "folds": (0, 1, 2, 3, 4)}` | `predictions/nnunet-cspineseggold/` |
+| 6 | nnU-Net training, repeated until every fold reports finished | GPU T4 x2 | Stage 5's run; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` until both report finished, about two sessions. Folds `(2, 3)` in another notebook at the same time, and fold 4 of both models together: `{"dataset_id": (101, 102), "folds": (4,)}` | `nnUNet_results/` |
+| 7 | nnU-Net test predictions | GPU T4 x2 | Stage 5's run and every stage-6 notebook that holds one of the model's folds | `"nnunet-predict"`, `{"dataset_id": 101, "folds": (0, 1, 2, 3, 4)}` | `predictions/nnunet-cspineseggold/` |
 | 8 | Points review, after both annotators upload | None | The points dataset (Section 5) | `"points-review"`, `{"annotators": ("ha", "rk")}`; for the practice round add `"role": "practice"` | `points_review/<role>/issues.csv`, `agreement.csv`, `adjudication.csv` |
 | 9 | Final points, after adjudication | None | The points dataset, including its `adj/` folder | `"points-finalize"`, `{"annotators": ("ha", "rk")}` | `points_final/`, `points_still_open_test.csv` |
 | 10 | Scores | None | Every stage-3, stage-4 and stage-7 run, and stage 9's run | `"score"`, `{}`; for the secondary table, `{"role": "development"}` as well | `results/<model>/exams.csv`, `points.csv`, `levels.csv` and `results/summary.csv`; `results_development/` |
@@ -101,7 +101,7 @@ Each person who runs stages needs:
 - **Stage 3:**
   - A run covers the 490 usable expert exams, the 76 test exams first.
   - It uses both T4s: one exam per GPU at once, after a first exam alone so the models download once. Add `"gpus": 1` to run one exam at a time.
-  - Check the log for two lines: `label values not in the label map: none`, and `seconds per exam`. For TotalSpineSeg, SPINEPS and `vertebrae_mr`, whose full label lists are known, any other value of the first line means the tool wrote a label its map does not know: stop and report it. The other three also label organs, which scoring ignores, so for them the line always reads `none`. The second gives the median, the fastest and the slowest exam; a session's first exam is slower, since it also downloads and loads the models.
+  - Check the log for two lines: `label values not in the label map: none`, and `seconds per exam`. For TotalSpineSeg, SPINEPS and `vertebrae_mr`, whose full label lists are known, any other value of the first line means the tool wrote a label its map does not know: stop and report it. SPINEPS's 101, 225 and 226, first seen on 2026-11-06, are in its map from code version 17: they score as discs without a level ([review](../runs_to_be_done/reports/2026-11-07_A3-spineps-2_review.md)). The other three also label organs, which scoring ignores, so for them the line always reads `none`. The second gives the median, the fastest and the slowest exam; a session's first exam is slower, since it also downloads and loads the models.
   - If a run reports `N exams left`, run it again with its previous output attached.
   - Each run also writes `provenance/<time>/`, beside the outputs: `environment.txt` lists every installed package's version, and `weights.csv` the SHA-256 of every model file. `weights.csv` also lists a few models Kaggle preinstalls, such as EasyOCR's. The paper's methods need these records; keep them with the outputs.
 - **Stage 4:**
@@ -112,6 +112,8 @@ Each person who runs stages needs:
   - A mask that is missing, has another shape, or is off its image's grid by a quarter of a voxel or more stops the stage. They are listed in `nnunet_problems.csv` in the version's output. None did on 2026-10-30.
 - **Stage 6:**
   - Two folds per T4 x2 session, one per GPU.
+  - From code version 17, a model's folds can train in separate notebooks at the same time, on different accounts: stage 7 merges every attached training output. Never train one fold in two notebooks.
+  - `"dataset_id"` can name two datasets. `{"dataset_id": (101, 102), "folds": (4,)}` trains fold 4 of both models, one per T4, attaching both stage-5 runs; the log names the dataset on each fold's lines.
   - Every model trains for 250 epochs, nnU-Net's `nnUNetTrainer_250epochs`, the plan's shorter schedule. On a T4 an epoch takes about 5 minutes, so nnU-Net's usual 1,000 epochs would take about 85 hours per fold (Section 8). At 250 epochs a fold takes about 21 hours: two sessions.
   - For the full schedule, add `"base_trainer": "nnUNetTrainer"`, in every session of that model.
   - A session stops at 11 hours, with a checkpoint at most 10 epochs old.
@@ -119,6 +121,7 @@ Each person who runs stages needs:
   - Every 15 minutes the log prints each GPU's use and memory and the CPU load. Both GPUs should read near 100%.
   - At the end the log prints each fold's epochs this session and its last epoch's time.
 - **Stage 7:**
+  - Attach every training notebook that holds one of the model's folds. With more than one attached, the log lists each model's folds and which of them finished.
   - Name the folds that finished.
   - With `"checkpoint": "checkpoint_latest.pth"` it can also predict from an unfinished fold, for a first look only.
 - **Stage 10:**
@@ -133,8 +136,8 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
 |---|---|---|---|---|---|
 | B1 | B's data, in two parts | None | CSpineSeg, whole-spine, spine-generic, SPIDER and neck positions | `"b-prepare"`, `{"part": 1, "parts": 2}`; then, in a second notebook, `{"part": 2, "parts": 2}`. Smoke test: `{"limit": 3}` | `nnUNet_preprocessed/`; part 1 also `nnUNet_raw/` (test images and case mapping); `b_problems.csv` if any case was left out |
 | B2 | B's training. The first session is the sampling ablation: `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`, fold 0 of both arms, one per T4 | GPU T4 x2 | Both B1 outputs; to resume, also this notebook's previous output | `"nnunet-train"`, then, for the arm that wins, `{"dataset_id": 201, "trainer": "b", "folds": (1, 2)}` and so on. Smoke test: add `"smoke": True` | `nnUNet_results/` |
-| B3 | B's test predictions | GPU T4 x2 | B1's part 1 and B2 | `"nnunet-predict"`, `{"dataset_id": 201, "trainer": "b", "folds": (0, 1, 2, 3, 4)}` for the ensemble, and `{"dataset_id": 201, "trainer": "b", "folds": (k,), "name": "spinebench-b-fold<k>"}` for each fold k | `predictions/spinebench-b/`: CSpineSeg's test exams, and `neck-positions/` |
-| B4 | B's out-of-fold predictions | None | B2's output, every fold, and B1's part 1 | `"b-collect"`, `{}` | `predictions/spinebench-b-oof/<dataset>/` and `folds.csv` |
+| B3 | B's test predictions | GPU T4 x2 | B1's part 1 and every B2 notebook that holds one of the folds | `"nnunet-predict"`, `{"dataset_id": 201, "trainer": "b", "folds": (0, 1, 2, 3, 4)}` for the ensemble, and `{"dataset_id": 201, "trainer": "b", "folds": (k,), "name": "spinebench-b-fold<k>"}` for each fold k | `predictions/spinebench-b/`: CSpineSeg's test exams, and `neck-positions/` |
+| B4 | B's out-of-fold predictions | None | Every B2 notebook that holds one of the folds, and B1's part 1 | `"b-collect"`, `{}` | `predictions/spinebench-b-oof/<dataset>/` and `folds.csv` |
 | B5 | B on whole-spine; once B is final, on spine-generic and neck positions | None | B4's and B3's outputs, whole-spine, spine-generic, neck positions | `"score-external"`, `{}`; once every choice about B is made, `{"frozen": True}` | `results_external/spinebench-b/`: `whole_spine_dice.csv`; then `spine-generic/` and `neck-positions/`, each with `points.csv` and `summary.csv` |
 | B6 | Baseline 3, two-stage | None | M_mix's stage-7 predictions and TotalSpineSeg's tool run | `"baseline-two-stage"`, `{}` | `predictions/two-stage/` |
 | B7 | Baseline 4, naive pooling: data, then training and predictions as B's | None, then GPU T4 x2 | As B1; then as B2 and B3 | `"b-prepare"`, `{"naive": True, "part": 1, "parts": 2}` and part 2; then `"nnunet-train"` and `"nnunet-predict"` with `{"dataset_id": 202, "trainer": "b", ...}` | Dataset 202; `predictions/naive-pooling/` |

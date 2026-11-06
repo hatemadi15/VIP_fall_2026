@@ -18,7 +18,7 @@ OPTIONS = {"limit": 3}
 ```
 
 - **Attach these six datasets** (B's data):
-  - `hatemmadi/spinebench-code` (version 16 or later);
+  - `hatemmadi/spinebench-code` (version 17 or later);
   - `hatemmadi/duke-cspineseg-private` (CSpineSeg);
   - `hatemmadi/openneuro-ds005616-whole-spine` (whole-spine);
   - `hatemmadi/spine-generic-multi-subject` (spine-generic; not the `-sourcedata` one);

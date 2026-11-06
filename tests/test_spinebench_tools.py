@@ -55,6 +55,29 @@ def test_spineps_masks_fold_into_bodies_posterior_elements_and_discs() -> None:
     assert cspine[0, 12, 12] == 1 and cspine[0, 3, 12] == 0 and cspine[0, 12, 9] == 2
 
 
+def test_spineps_discs_without_a_level_score_as_discs_without_one() -> None:
+    from spinebench import tools
+    from spinebench.annotation import Point
+
+    instance = np.zeros((4, 20, 20), np.uint16)
+    semantic = np.zeros_like(instance)
+    instance[:, 2:4, 10:16], semantic[:, 2:4, 10:16] = 101, 100      # a disc above C2's body, numbered "below C1"
+    instance[:, 12:14, 10:16], semantic[:, 12:14, 10:16] = 225, 62   # an endplate beside a vertebra named L6
+    instance[:, 16:18, 10:16], semantic[:, 16:18, 10:16] = 226, 62   # and one beside a vertebra named S1
+    combined = labelmaps.combine_spineps(instance, semantic)
+    for voxel in ((0, 3, 12), (0, 13, 12), (0, 17, 12)):
+        assert labelmaps.SPINEPS.labels[int(combined[voxel])] == labelmaps.Structure("disc")
+    dropped = labelmaps.combine_spineps(instance, semantic, "background")
+    assert int(dropped[0, 3, 12]) == 101 and int(dropped[0, 13, 12]) == 0 and int(dropped[0, 17, 12]) == 0
+    cspine = labelmaps.to_cspineseg(combined, labelmaps.SPINEPS, AFFINE)
+    assert cspine[0, 3, 12] == 2 and cspine[0, 13, 12] == 2
+    rows = evaluate.identify_levels([Point("C2-C3", (0.0, 3.0, 24.0))], combined, labelmaps.SPINEPS, AFFINE)
+    assert rows[0]["outcome"] == "no level"
+    # Every value SPINEPS wrote on CSpineSeg's 490 exams (Kaggle, 2026-11-06) is now in its map.
+    written = {0, *range(2, 27), *range(101, 125), *range(202, 227)}
+    assert written <= tools.TOOL_RUNS["spineps"].known[""]
+
+
 def test_the_cord_stands_in_for_the_canal_when_a_tool_has_no_canal() -> None:
     labels = np.zeros((4, 30, 10), np.uint8)
     labels[:, 3:26, 2:8] = 19   # total_mr's single vertebra class: body (A 15-25) and arch (A 3-10)
