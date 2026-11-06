@@ -302,6 +302,7 @@ A is run in full, as below, and reported inside B's paper rather than as a paper
 **Label mapping.**
 - **Discs:** comparable across protocols; score them directly.
 - **Vertebral bodies:** use each tool's own body output where it has one (SPINEPS's corpus subregion, VIBESegmentator's `vertebra_body`). For whole-vertebra tools, fix the cut that removes posterior elements on development exams before any test score is read. Report their body Dice as descriptive, not ranked.
+- **Labels with no level name:** a tool's value whose level has no name in this scheme keeps its class but not a level. It counts toward Dice and scores "no level" at a level point. For SPINEPS this covers 101, a disc-labelled piece above C2's body that it numbers "below C1", and the endplates beside vertebrae it named L6 and S1 on cervical exams (225, 226). This was fixed from SPINEPS's source on 2026-11-07, before any of its scores was read.
 - **Extent:** score the full annotated extent of each exam rather than cropping to C2–T1. One declared rule removes predictions outside the reference's craniocaudal extent, the same for every tool, and the exams where the rule fails are reported.
 
 **Metrics.**

@@ -90,6 +90,69 @@ def test_fold_folders_follow_nnunets_naming(tmp_path: Path) -> None:
     assert kaggle.fold_dir(tmp_path, 101, 0) == fold and kaggle.fold_dir(tmp_path, 101, 1) is None
 
 
+MODEL = f"Dataset102_CSpineSegMix/{kaggle.TRAINER}__{kaggle.PLANS}__{kaggle.CONFIGURATION}"
+
+
+def test_folds_trained_in_separate_notebooks_are_merged_for_prediction(tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    one = tmp_path / "input" / "mix-f01" / "nnUNet_results" / MODEL
+    touch(one / "plans.json", "plans")
+    touch(one / "fold_0" / "checkpoint_final.pth", "f01")
+    touch(one / "fold_1" / "checkpoint_final.pth", "f01")
+    touch(one / "fold_2" / "checkpoint_latest.pth", "a stray, unfinished fold 2")
+    two = tmp_path / "input" / "mix-f23" / "nnUNet_results" / MODEL
+    touch(two / "plans.json", "plans")
+    touch(two / "fold_2" / "checkpoint_final.pth", "f23")
+    touch(two / "fold_3" / "checkpoint_final.pth", "f23")
+    assert kaggle.merged_results() is not None
+    merged = kaggle.merged_results() / MODEL  # a second call in the same session reuses the links
+    assert sorted(p.name for p in merged.glob("fold_*")) == ["fold_0", "fold_1", "fold_2", "fold_3"]
+    assert (merged / "fold_2" / "checkpoint_final.pth").read_text() == "f23"  # the finished copy wins
+    assert (merged / "fold_0" / "checkpoint_final.pth").read_text() == "f01"
+    touch(two / "plans.json", "other plans")
+    with pytest.raises(SystemExit, match="different plans"):
+        kaggle.merged_results()
+
+
+def test_one_attached_training_output_is_used_as_it_is(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    assert kaggle.merged_results() is None
+    touch(tmp_path / "input" / "run" / "nnUNet_results" / MODEL / "fold_0" / "checkpoint_final.pth")
+    assert kaggle.merged_results() == tmp_path / "input" / "run" / "nnUNet_results"
+
+
+def test_two_datasets_train_side_by_side_and_finished_folds_are_skipped(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch,
+                                                                        capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(kaggle, "pip", lambda *requirements: None)
+    monkeypatch.setattr(kaggle, "nnunet_trainer", lambda trainer, base="": kaggle.TRAINER)
+    monkeypatch.setattr(kaggle, "merge_preprocessed", lambda destination: 2)
+    monkeypatch.setattr(kaggle, "has_gpu", lambda: 2)
+    launched = []
+
+    def run_until(commands, stop_at, **options):
+        launched.extend((command, env["CUDA_VISIBLE_DEVICES"]) for command, env in commands)
+        return [0] * len(commands)
+
+    monkeypatch.setattr(kaggle, "run_until", run_until)
+    previous = tmp_path / "input" / "own-earlier-version" / "nnUNet_results" / MODEL / "fold_4"
+    touch(previous / "checkpoint_latest.pth")
+    kaggle.stage_nnunet_train(dataset_id=(101, 102), folds=(4,))
+    assert [(c[1], c[3], c[-1], gpu) for c, gpu in launched] == [("101", "4", kaggle.TRAINER, "0"),
+                                                                 ("102", "4", "--c", "1")]
+    printed = capsys.readouterr().out
+    assert "resuming: copied 1 files" in printed and "dataset 102 fold 4: finished" in printed
+    touch(tmp_path / "working" / "nnUNet_results" / MODEL / "fold_4" / "checkpoint_final.pth")
+    launched.clear()
+    kaggle.stage_nnunet_train(dataset_id=102, folds=(4,))
+    assert not launched and "fold 4 already finished" in capsys.readouterr().out
+
+
 def test_an_attached_manifest_is_used_only_if_its_hash_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(kaggle, "INPUT", tmp_path)
     rows = [{"series_submitter_id": "S1", "patient_id": "P1", "image_file": "a.nii.gz", "mask_file": "a_SEG.nii.gz",

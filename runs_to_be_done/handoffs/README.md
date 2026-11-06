@@ -5,10 +5,12 @@ Each sheet here holds everything needed to start one run, or one set of runs, co
 | Sheet | Runs (board IDs) | Suggested owner | Accelerator |
 |---|---|---|---|
 | [A3-tools.md](A3-tools.md) | A3-vertebrae_mr, A3-total_mr, A3-mrsegmentator, A3-vibesegmentator | Hadi | GPU |
-| [A4-tss.md](A4-tss.md) | A4-tss | Youssuf | None |
+| [A4-spineps.md](A4-spineps.md) | A4-spineps | Youssuf | None |
 | [A6-train-f01.md](A6-train-f01.md) | A6-mix-f01, A6-gold-f01 | Fawzi, Ranim | GPU |
+| [A6-train-f234.md](A6-train-f234.md) | A6-mix-f23, A6-gold-f23, A6-f4 | Omar, Youssuf, Hadi | GPU |
 | [B0-smoke.md](B0-smoke.md) | B0-smoke (a) and (b) | Omar | None, then GPU |
 | [B-data.md](B-data.md) | B1-p1, B1-p2, B7-p1, B7-p2 | Omar | None |
+| [A4-tss.md](A4-tss.md) | A4-tss (done; kept for reference) | Youssuf | None |
 
 ## Once per person
 
@@ -22,7 +24,7 @@ Each sheet here holds everything needed to start one run, or one set of runs, co
 1. **Make the notebook,** one per run. On kaggle.com choose Create, then New Notebook, then File, then Import Notebook, and upload `kaggle/spinebench_on_kaggle.ipynb` from the repository (on GitHub, open the file and choose Download raw file). Before saving it the first time, rename it (click the title, top left) to the name your sheet gives. Other runs and the board find it by that name.
 2. **Type the two lines.** In the second cell, replace `STAGE` and `OPTIONS` with your sheet's two lines. Change nothing else.
 3. **Attach the inputs** (right panel, Add Input):
-   - **Datasets:** search for each by name and add it. For `spinebench-code`, check that the version is 16 or later.
+   - **Datasets:** search for each by name and add it. For `spinebench-code`, check that it is the latest version, 17 or later.
    - **Another notebook's output:** choose Notebooks, find the notebook by its owner and name, and add its latest version. Someone else's notebook shows up only once they have shared it with you (below).
 4. **Settings** (the Settings menu, or the right panel's session options):
    - Accelerator: what the sheet says, GPU T4 x2 or None;

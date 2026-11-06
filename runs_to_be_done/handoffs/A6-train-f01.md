@@ -27,7 +27,7 @@ STAGE = "nnunet-train"
 OPTIONS = {"dataset_id": 102, "folds": (0, 1)}
 ```
 
-- **Attach, each:** `hatemmadi/spinebench-code` (version 16 or later), `hatemmadi/duke-cspineseg-private`, and the data notebook in the table.
+- **Attach, each:** `hatemmadi/spinebench-code` (version 17 or later), `hatemmadi/duke-cspineseg-private`, and the data notebook in the table.
 - **Settings:** GPU T4 x2; Internet on; Persistence off.
 
 **The log should show:**
@@ -50,4 +50,4 @@ Start it as soon as session 1 ends, if your quota allows (Kaggle settings show w
 
 1. Report it ([REPORTING.md](../REPORTING.md)): each fold's state line, its epochs per session, and the last epoch's time. nnU-Net's "Mean Validation Dice", printed when a fold finishes, is on that fold's development exams, not a test score: it can go in the report as a check that training worked.
 2. Share the notebook with Hatem (`hatemmadi`).
-3. **Keep this notebook for folds 2 to 4** (board: A6-mix-f234, A6-gold-f234). Prediction reads one training output, so all five folds must end up in one notebook's latest version. For each later session, change `"folds"` to `(2, 3)`, then `(4,)`, and attach this notebook's own latest version as in session 2: it copies the finished folds forward.
+3. **Folds 2 to 4 train in other notebooks,** at the same time as these ([A6-train-f234.md](A6-train-f234.md)): from code version 17, prediction merges every training notebook of a model. Do not train them in this notebook. Share this one with whoever predicts the model's test exams (A7 on the board).

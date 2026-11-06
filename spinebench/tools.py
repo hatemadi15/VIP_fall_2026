@@ -23,8 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .labelmaps import (SPINEPS_BODY, SPINEPS_DISCS, SPINEPS_ENDPLATES, SPINEPS_POSTERIOR, SPINEPS_VERTEBRAE,
-                        TOTALSEGMENTATOR_VERTEBRAE_MR, TOTALSPINESEG)
+from .labelmaps import (SPINEPS_BODY, SPINEPS_DISCS, SPINEPS_ENDPLATES, SPINEPS_POSTERIOR, SPINEPS_UNNAMED_DISCS,
+                        SPINEPS_VERTEBRAE, TOTALSEGMENTATOR_VERTEBRAE_MR, TOTALSPINESEG)
 from .nnunet import copy_as_nii_gz, nifti_index
 
 LOG_COLUMNS = ("series_submitter_id", "stem", "role", "status", "seconds", "values", "unknown_values", "message")
@@ -42,7 +42,8 @@ class Tool:
     known: dict[str, frozenset[int]] = field(default_factory=dict)  # every value a complete map allows
 
 
-_SPINEPS_INSTANCE = frozenset({0, *SPINEPS_VERTEBRAE, *SPINEPS_DISCS, *(v + 100 for v in SPINEPS_DISCS)})
+_SPINEPS_DISC_VALUES = (*SPINEPS_DISCS, *SPINEPS_UNNAMED_DISCS)  # and their endplates, 100 higher
+_SPINEPS_INSTANCE = frozenset({0, *SPINEPS_VERTEBRAE, *_SPINEPS_DISC_VALUES, *(v + 100 for v in _SPINEPS_DISC_VALUES)})
 _SPINEPS_SEMANTIC = frozenset({0, *SPINEPS_BODY, *SPINEPS_POSTERIOR, *SPINEPS_ENDPLATES, 26, 60, 61, 62, 100})
 
 TOOL_RUNS: dict[str, Tool] = {
