@@ -21,7 +21,12 @@ Every run here can start today. Click its ID for its start sheet, then move its 
 | [B0-smoke](handoffs/B0-smoke.md) | B's smoke test | CPU, then GPU ~0.5 h | — | Omar |
 | [B1-p1, B1-p2](handoffs/B-data.md), [B7-p1, B7-p2](handoffs/B-data.md) | B's and baseline 4's data, two halves each | CPU, 2 to 5 h each (estimate) | B0 passed | Omar |
 
-**Shares to do first (Youssuf):** `spinebench-prepare-mix` with Fawzi, Omar and Hadi; `spinebench-prepare-gold` with Ranim and Hadi; `spinebench-tune-totalspineseg` with `hatemmadi`. Kaggle: the notebook's Share button, the person's Kaggle username, Can view.
+**Shares to do first (Youssuf):**
+- `spinebench-prepare-mix` with Fawzi (`fawziaabed`), Omar (`omarelkaderi9`) and Hadi (`hadihasan`);
+- `spinebench-prepare-gold` with Ranim (`ranimtahmoush`) and Hadi (`hadihasan`);
+- `spinebench-tune-totalspineseg` with Hatem (`hatemmadi`).
+
+On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs/README.md](handoffs/README.md#sharing-a-notebooks-output) lists everyone's username.
 
 ## How to use it
 
