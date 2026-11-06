@@ -3,7 +3,7 @@
 **For:** whoever runs the plan's computing steps. Everything runs on Kaggle, in one private notebook, `kaggle/spinebench_on_kaggle.ipynb`, with one **stage** per run. The only step off Kaggle is annotation in 3D Slicer ([protocol](level_point_protocol.md)).
 **Written:** 2026-10-30. The stages are in `spinebench/kaggle.py`; [spinebench.md](spinebench.md) explains the metrics and the commands underneath.
 **Covers:** all of direction A, and B with its baselines (plan, Section 5.3; B's stages are at the end of Section 3).
-**Which run is yours:** the team's board, [runs_to_be_done/README.md](../runs_to_be_done/README.md), lists every run as done, running, ready or waiting, with its options and owner. Update it when you start or finish a run.
+**Which run is yours:** the team's board, [runs_to_be_done/README.md](../runs_to_be_done/README.md), lists every run as done, running, ready or waiting, with its options and owner. Each ready run has a start sheet in [runs_to_be_done/handoffs/](../runs_to_be_done/handoffs/README.md), and [REPORTING.md](../runs_to_be_done/REPORTING.md) says how to report back. Update the board when you start or finish a run.
 
 ## Start here
 
