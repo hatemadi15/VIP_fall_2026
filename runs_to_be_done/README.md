@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. Check it before starting a run and update it as soon as a run starts or finishes. The [runbook](../docs/kaggle_runbook.md) says how to run a stage; this board says which runs to do, in what order, and who is doing them.
 
-**Last updated:** 2026-11-06, after Youssuf's first batch ([report](../kaggle/VIP_KAGGLE_RESULTS.md)); handoffs added for every run in "Ready now".
+**Last updated:** 2026-11-07. [Done Report](reports/done_report.md) records SPINEPS continuation and TotalSpineSeg tuning.
 
 ## How to use it
 
@@ -25,7 +25,7 @@ The team's board for every Kaggle run. Check it before starting a run and update
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| A3-spineps-2 | SPINEPS tool run, second session: the 236 exams left | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | About 10.5 GPU-hours. The log should start with `resuming: copied … files` and end with no exams left. `main:101` will show again; it is known, so do not stop for it |
+| A3-spineps-2 | SPINEPS tool run, second session: the 236 exams left | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | Processing finished: 490/490, zero failures. Blocked on label review for `main:225` and `main:226`. [Done Report](reports/done_report.md) |
 
 ## Ready now
 
@@ -39,7 +39,6 @@ Nothing here waits on another run. GPU runs use T4 x2.
 | [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-total_mr"}` | CSpineSeg | ~4 | Hadi |
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU | `"tool"`, `{"tool": "mrsegmentator"}` | CSpineSeg | ~4 | Hadi |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU | `"tool"`, `{"tool": "vibesegmentator"}` | CSpineSeg | ~1 | Hadi |
-| [A4-tss](handoffs/A4-tss.md) | TotalSpineSeg's body rule, tuned on development exams | None | `"tune"`, `{"tool": "totalspineseg"}` | CSpineSeg; TotalSpineSeg run (`youssufkarake/spinebench-tool-totalspineseg`) | 0 | Youssuf |
 | [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1 (the non-inferiority comparator) | GPU | `"nnunet-train"`, `{"dataset_id": 102, "folds": (0, 1)}` | CSpineSeg; mix data (`youssufkarake/spinebench-prepare-mix`); in session 2, also this notebook's output | ~22, two sessions | Fawzi |
 | [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold training, folds 0 and 1 | GPU | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` | CSpineSeg; gold data (`youssufkarake/spinebench-prepare-gold`); in session 2, also this notebook's output | ~22, two sessions | Ranim |
 
@@ -96,3 +95,4 @@ The four tools are about 12 GPU-hours together, two at a time on one account. Yo
 | A3-spineps-1 | SPINEPS tool run, first session | Youssuf | 2026-11-05 | `youssufkarake/spinebench-tool-spineps`, version 1 | 254 of 490 exams, none failed; stopped at 11 hours as designed; label 101 not in the map (a disc above C2's body) |
 | A5-gold | nnU-Net data, gold (dataset 101) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-gold`, version 1 | 332 training exams (all expert) and 76 test exams; integrity check passed; 4.37 GB |
 | A5-mix | nnU-Net data, mixed (dataset 102) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-mix`, version 1 | 914 training exams (365 expert) and 76 test exams; integrity check passed; 11.56 GB |
+| A4-tss | TotalSpineSeg development tuning | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | CPU run completed; 307.73 kB saved. [Done Report](reports/done_report.md) |
