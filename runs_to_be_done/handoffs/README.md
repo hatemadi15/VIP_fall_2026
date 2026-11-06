@@ -40,6 +40,17 @@ A run that attaches another person's notebook needs that notebook shared with it
 
 When a run finishes, share its notebook the same way with Hatem (`hatemmadi`), so he can check the log, and with whoever attaches it next (your sheet says who).
 
+The team's Kaggle usernames:
+
+| Name | Kaggle username |
+|---|---|
+| Hatem | `hatemmadi` |
+| Youssuf | `youssufkarake` |
+| Hadi | `hadihasan` |
+| Omar | `omarelkaderi9` |
+| Fawzi | `fawziaabed` |
+| Ranim | `ranimtahmoush` |
+
 ## Continuing a run that stopped at 11 hours
 
 Tool runs and training stop starting new work after 11 hours and save what they have; at 12 hours Kaggle stops a session itself and may save nothing. The log then says `N exams left` (a tool run) or `stopped at the time budget` (training). To continue:
