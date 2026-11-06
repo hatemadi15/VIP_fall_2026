@@ -9,15 +9,19 @@ What it changes, and why:
 - Level identity depends on which way is up. nnU-Net mirrors on every axis by default and, for thick-slice data
   such as CSpineSeg, rotates in the sagittal plane by up to 180 degrees, which would turn C2 into a lower level.
   Here mirroring is left-right only, in training and at inference, and rotations stay within 15 degrees.
-- Cases are drawn so that each dataset's share of the batches grows with the square root of its size
-  (SPINEBENCH_B_SAMPLING_POWER, default 0.5; 1.0 is nnU-Net's uniform draw over cases). The small sets that carry
-  level labels are seen more often.
+- Cases are drawn so that each protocol's share of the draws grows with the square root of its size: CSpineSeg's
+  expert and silver exams are two protocols, so the expert exams keep about a quarter of the draws, and the small
+  sets that carry level labels are seen more often than in nnU-Net's uniform draw over cases.
 - The running validation Dice (nnU-Net's green line) is over two groups, bone and disc, counted only where a
   voxel's label says which. After training, validation/summary_b.json gives each protocol's label Dice
-  (multidataset.validation_summary). nnU-Net's own summary compares label IDs with fine classes, so it is renamed
-  summary_nnunet_label_ids.json; it means nothing.
+  (multidataset.validation_summary); judge model choices on its for_selection part only. nnU-Net's own summary
+  compares label IDs with fine classes, so it is renamed summary_nnunet_label_ids.json; it means nothing.
 - 250 epochs, a checkpoint every SPINEBENCH_SAVE_EVERY epochs (default 10), and SPINEBENCH_EPOCHS,
   SPINEBENCH_ITERATIONS and SPINEBENCH_VAL_ITERATIONS for smoke tests, as spinebench's other trainer.
+
+Each ablation arm is a subclass, so it gets its own model folder and can train beside the main arm, one per GPU:
+_uniform (nnU-Net's uniform draw), _perdataset (square-root sampling over datasets, not protocols) and
+_equalweights (every protocol's loss weight 1).
 """
 
 from __future__ import annotations
@@ -42,6 +46,10 @@ ROTATION_DEGREES = 15.0
 
 
 class nnUNetTrainer_spinebenchB(nnUNetTrainer):
+    sampling_by = "protocol"  # or "dataset": the groups whose shares of the draws are set by sampling_power
+    sampling_power = 0.5  # square-root sampling; 1.0 is nnU-Net's uniform draw over cases
+    equal_weights = False  # True gives every protocol loss weight 1
+
     # nnU-Net records a trainer's arguments by reading this signature, so it must be nnUNetTrainer's own.
     def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
                  device: torch.device = torch.device("cuda")):
@@ -57,6 +65,9 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
         if not sets_file.is_file():
             raise RuntimeError(f"B's trainer needs {sets_file}: copy label_sets.json from the raw dataset folder")
         self.label_sets = json.loads(sets_file.read_text(encoding="utf-8"))
+        if self.equal_weights:
+            for protocol in self.label_sets["protocols"].values():
+                protocol["weight"] = 1.0
         fine = {name: value for value, name in enumerate(self.label_sets["fine_classes"])}
         self.dataset_json = {**self.dataset_json, "labels": fine}  # also what the model folder's dataset.json says
         self.label_manager = self.plans_manager.get_label_manager(self.dataset_json)
@@ -87,8 +98,11 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
         return rotation, do_dummy_2d_data_aug, initial_patch_size, mirror_axes
 
     def get_dataloaders(self):
-        power = float(os.environ.get("SPINEBENCH_B_SAMPLING_POWER", "0.5"))
-        weights = sampling_weights(self.label_sets.get("case_datasets", {}), power)
+        power = self.sampling_power
+        groups = self.label_sets.get("case_protocols" if self.sampling_by == "protocol" else "case_datasets") or {}
+        weights = sampling_weights(groups, power)
+        loss_weights = {p: v["weight"] for p, v in self.label_sets["protocols"].items()}
+        self.print_to_log_file(f"B: sampling by {self.sampling_by}, power {power:g}; loss weights {loss_weights}")
         module = importlib.import_module("nnunetv2.training.nnUNetTrainer.nnUNetTrainer")
         original = module.nnUNetDataLoader
         built = []
@@ -131,5 +145,23 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
                                      self.label_sets)
         (folder / "summary_b.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         self.print_to_log_file("B: nnU-Net's 'Mean Validation Dice' above compares label IDs with fine classes and "
-                               f"means nothing. Marginal Dice per protocol: {summary['protocols']} "
-                               f"({summary['cases']} cases; validation/summary_b.json)")
+                               f"means nothing. For model choices: {summary['for_selection']}; every protocol: "
+                               f"{summary['protocols']} ({summary['cases']} cases; validation/summary_b.json)")
+
+
+class nnUNetTrainer_spinebenchB_uniform(nnUNetTrainer_spinebenchB):
+    """Ablation arm: nnU-Net's uniform draw over cases."""
+
+    sampling_power = 1.0
+
+
+class nnUNetTrainer_spinebenchB_perdataset(nnUNetTrainer_spinebenchB):
+    """Ablation arm: square-root sampling over datasets, so CSpineSeg's expert and silver exams share one share."""
+
+    sampling_by = "dataset"
+
+
+class nnUNetTrainer_spinebenchB_equalweights(nnUNetTrainer_spinebenchB):
+    """Ablation arm: every protocol's loss weight is 1."""
+
+    equal_weights = True

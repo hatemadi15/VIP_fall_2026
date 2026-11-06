@@ -106,29 +106,38 @@ B is one nnU-Net model trained on four datasets whose labels conflict (plan, Sec
   - A value a map does not list, such as TotalSpineSeg's L6 in spine-generic, may be any class.
 - **Protocols and weights:** each protocol (a dataset, and for CSpineSeg a provenance) has its own label IDs, 109 in all, and a weight. The weights follow the plan's order of label quality: expert 1.0; manually corrected or expert-supervised 0.75 (whole-spine, SPIDER); silver 0.5 (spine-generic, CSpineSeg silver). They are starting values, to fix by ablation on development data.
 - **One voxel order:** every image and label is written in RAS voxel order. nnU-Net keeps each file's own order, so otherwise head-to-foot, which levels depend on, would differ between datasets.
-- **Splits:**
-  - CSpineSeg trains on its development and silver exams; its 76 test exams are test images only.
-  - whole-spine holds out a fifth of its subjects, by a hash of the ID, as an internal test.
-  - spine-generic's folds are grouped by site, so each subject's validation prediction comes from a model that never saw that site: the out-of-fold predictions are its 43-site test.
+- **Splits (decided 2026-11-06; plan, Section 5.3):**
+  - CSpineSeg trains on its development and silver exams; its 76 test exams are test images only. Its folds are balanced over expert and silver exams.
+  - whole-spine holds nothing out. B is scored on it out of fold: each subject by the fold model that never saw it. The `heldout` option of `b-prepare` keeps a fraction out instead.
+  - spine-generic's folds are grouped by site: participants.tsv's 43 `institution_id` sites, joined where one person was scanned at several sites under different subject IDs (same sex, age, height and weight). That makes 36 groups. The folds are balanced over scanner vendors. Each subject's validation prediction comes from a fold model that never saw its site group: those out-of-fold predictions are B's 43-site test.
   - SPIDER trains on all its public T2 studies; its hidden test is the clean one.
   - The neck-positions images are test images only.
-  - Folds never split a patient, a subject or a spine-generic site.
+  - Folds never split a patient, a subject or a site group.
+- **Model choices:** judge every ablation and rule only on `multidataset.SELECTION_PROTOCOLS`, CSpineSeg expert exams and whole-spine. Never use anything measured on spine-generic or neck positions, which are B's tests. `summary_b.json` puts those numbers under `for_selection`.
 
 **`spinebench/marginal.py`: the loss.**
 - **Cross-entropy:** on the probability of the voxel's set (marginal cross-entropy).
 - **Dice:** per protocol and label, nnU-Net style. A false positive counts only where a voxel's own label rules the class out, so an unlabelled T3 body on a CSpineSeg exam is no error.
-- **Weighting:** voxels are weighted by their protocol.
+- **Weights are absolute:**
+  - cross-entropy is multiplied by the voxel's protocol weight and averaged over all labelled voxels;
+  - each protocol's Dice is multiplied by its weight and averaged over the protocols in the batch;
+  - so silver at 0.5 counts half even in a batch of silver only. Dividing by the weights, as the first version did, cancelled them.
 
-**`spinebench/b_trainer.py`: the nnU-Net 2.8.1 trainer `nnUNetTrainer_spinebenchB`.**
+**`spinebench/b_trainer.py`: the nnU-Net 2.8.1 trainer `nnUNetTrainer_spinebenchB` and its ablation arms.**
 - **Fine classes out:** the network outputs B's 73 classes, so `nnUNetv2_predict` writes them.
 - **Augmentation keeps up up:** mirroring is left-right only, in training and at inference, and rotations stay within 15 degrees. nnU-Net's defaults mirror on every axis and, for thick-slice data, rotate the sagittal plane by up to 180 degrees, which would turn C2 into another level.
-- **Sampling:** each dataset's share of the batches grows with the square root of its size (`SPINEBENCH_B_SAMPLING_POWER`), so the small level-labelled sets are seen often enough.
-- **Validation:** the running validation Dice is over bone and disc. After training, `validation/summary_b.json` gives B's Dice per protocol and label.
+- **Sampling:** each protocol's share of the draws grows with the square root of its size. CSpineSeg's expert exams then get about 24% of the draws and whole-spine about 9%; under nnU-Net's uniform draw over cases they would get 24% and 3%.
+- **Ablation arms:** each is a subclass with its own model folder, so two arms can train side by side, one per T4. The `trainer` option takes `b-uniform` (nnU-Net's uniform draw), `b-perdataset` (square-root sampling over datasets) or `b-equalweights` (all weights 1).
+- **Validation:** the running validation Dice is over bone and disc. After training, `validation/summary_b.json` gives B's Dice per protocol and label, and the `for_selection` numbers.
+
+**After training:**
+- `b-collect` gathers each fold's validation predictions: B's out-of-fold results on spine-generic, whole-spine and CSpineSeg's development exams.
+- `nnunet-predict` with `"folds": (k,)` predicts the test images with fold k alone; B is reported per fold beside the ensemble.
 
 **Not built yet:**
 - the dataset-token ablation;
 - baselines 3 and 4 (TotalSpineSeg levels on M_mix's masks, and naive pooling);
-- scoring the external tests against spine-generic's and neck positions' manual disc points.
+- scoring B's out-of-fold predictions against spine-generic's manual disc points, and the neck-positions predictions against theirs.
 
 ## Running the public tools (A)
 

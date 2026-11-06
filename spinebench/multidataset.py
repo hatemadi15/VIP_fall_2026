@@ -160,8 +160,10 @@ def to_label_ids(labels: np.ndarray, table: dict[int, int]) -> np.ndarray:
     return np.where(inside, lookup[np.clip(values, 0, top)], UNKNOWN).astype(np.uint8)
 
 
-def label_sets(ids: list[LabelID], protocols: dict[str, Protocol], case_datasets: dict[str, str]) -> dict:
-    """label_sets.json: what B's trainer and loss need, and nothing patient-level."""
+def label_sets(ids: list[LabelID], protocols: dict[str, Protocol], case_datasets: dict[str, str],
+               case_protocols: dict[str, str] | None = None) -> dict:
+    """label_sets.json: what B's trainer and loss need, and nothing patient-level. The trainer samples by
+    case_protocols (or, for that ablation, case_datasets)."""
 
     return {
         "fine_classes": list(FINE),
@@ -170,6 +172,7 @@ def label_sets(ids: list[LabelID], protocols: dict[str, Protocol], case_datasets
         "ids": [{"id": i.id, "name": i.name, "protocol": i.protocol, "background": i.background,
                  "fine": sorted(i.fine)} for i in ids],
         "case_datasets": case_datasets,
+        "case_protocols": case_protocols or {},
     }
 
 
@@ -181,13 +184,19 @@ def label_sets(ids: list[LabelID], protocols: dict[str, Protocol], case_datasets
 class Case:
     dataset: str
     source_id: str  # series, subject, session or scan
-    group: str  # folds never split a group: a patient, a subject or, for spine-generic, a site
+    group: str  # folds never split a group: a patient, a subject or, for spine-generic, a group of sites
     image: Path
     label: Path | None = None
     protocol: str | None = None  # None: B never trains on the case
     split: str = "train"  # "train", or "test" for cases B is only scored on
     test_set: str = ""
     output_name: str = ""  # the file name B's prediction gets; source_id if empty
+    stratum: str = ""  # folds are balanced over strata: scanner vendor for spine-generic, provenance for CSpineSeg
+
+
+# B's model choices (ablations, which checkpoint, any rule) are judged only on these protocols' out-of-fold numbers:
+# CSpineSeg's development exams and whole-spine. Never on spine-generic or neck positions, which are B's tests.
+SELECTION_PROTOCOLS = ("cspineseg-expert", "whole-spine")
 
 
 def fraction(key: str) -> float:
@@ -229,22 +238,71 @@ def cspineseg_cases(manifest: list[dict[str, str]], data_root: Path) -> tuple[li
             protocol = "cspineseg-expert" if row["provenance"] == "expert" else "cspineseg-silver"
             cases.append(Case("cspineseg", row["series_submitter_id"], f"patient:{row['patient_id']}", image,
                               label if split == "train" else None, protocol if split == "train" else None, split,
-                              "cspineseg-test" if split == "test" else "", image_stem))
+                              "cspineseg-test" if split == "test" else "", image_stem, row["provenance"]))
     return cases, problems
 
 
 def site_of(subject: str) -> str:
-    """spine-generic's site, from its subject ID: sub-amu01 -> amu."""
+    """spine-generic's scanner, from its subject ID: sub-amu01 -> amu. participants.tsv's institution_id is the
+    site where the table has one (it joins mniPilot and mniS into mni: 43 sites)."""
 
     return re.sub(r"\d+$", "", subject.removeprefix("sub-")) or subject
 
 
+def read_participants(root: Path) -> list[dict[str, str]]:
+    import csv
+
+    path = root / "participants.tsv"
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def site_groups(rows: list[dict[str, str]]) -> dict[str, tuple[str, str]]:
+    """spine-generic subject -> (fold group, vendor stratum).
+
+    Some people were scanned on several scanners, each its own site, under different subject IDs (Tokyo-01 is
+    sub-tokyo750w01, sub-tokyoIngenia01 and sub-tokyoSkyra01). Rows with the same sex, age, height and weight are
+    taken as one person, and the sites they join form one group, so no person is on both sides of a fold. A chance
+    match between two people only merges two sites into one fold. On data-multi-subject@1c7f204 this turns 43 sites
+    into 36 groups."""
+
+    site = {r["participant_id"]: r.get("institution_id") or site_of(r["participant_id"]) for r in rows}
+    parent = {s: s for s in site.values()}
+
+    def root_of(s: str) -> str:
+        while parent[s] != s:
+            parent[s] = parent[parent[s]]
+            s = parent[s]
+        return s
+
+    first_site: dict[tuple[str, ...], str] = {}
+    for r in rows:
+        person = tuple((r.get(k) or "").strip() for k in ("sex", "age", "height", "weight"))
+        if all(person) and "n/a" not in person:
+            other = first_site.setdefault(person, site[r["participant_id"]])
+            parent[root_of(site[r["participant_id"]])] = root_of(other)
+    members: dict[str, set[str]] = {}
+    vendors: dict[str, set[str]] = {}
+    for r in rows:
+        top = root_of(site[r["participant_id"]])
+        members.setdefault(top, set()).add(site[r["participant_id"]])
+        vendors.setdefault(top, set()).add((r.get("manufacturer") or "").strip() or "unknown")
+    return {subject: ("sites:" + "+".join(sorted(members[root_of(s)])), "+".join(sorted(vendors[root_of(s)])))
+            for subject, s in site.items()}
+
+
 def bids_spine_cases(root: Path, dataset: str, heldout: float = 0.0, by_site: bool = False
                      ) -> tuple[list[Case], list[str]]:
-    """whole-spine and spine-generic: each subject's T2w image and its label-spine_dseg mask. A fraction heldout
-    of the subjects, picked by a hash of the ID, is kept out of training as an internal test. by_site groups the
-    folds by site, so each subject's validation prediction comes from a model that never saw its site."""
+    """whole-spine and spine-generic: each subject's T2w image and its label-spine_dseg mask.
 
+    B is scored on both out of fold, so by default nothing is held out: each subject's validation prediction
+    comes from the fold model that never saw the subject. heldout keeps that fraction of subjects, picked by a
+    hash of the ID, out of training altogether. by_site (spine-generic) groups the folds by site, joining sites
+    that share a person (site_groups), and balances the folds over scanner vendors."""
+
+    groups = site_groups(read_participants(root)) if by_site else {}
     cases, problems = [], []
     for subject_dir in sorted(p for p in root.glob("sub-*") if p.is_dir()):
         subject = subject_dir.name
@@ -254,9 +312,9 @@ def bids_spine_cases(root: Path, dataset: str, heldout: float = 0.0, by_site: bo
             problems.append(f"{dataset} {subject}: no {'T2w image' if image is None else 'T2w spine labels'}")
             continue
         test = fraction(f"heldout:{dataset}:{subject}") < heldout
-        group = f"site:{site_of(subject)}" if by_site else f"subject:{subject}"
+        group, stratum = groups.get(subject, (f"sites:{site_of(subject)}", "")) if by_site else (f"subject:{subject}", "")
         cases.append(Case(dataset, subject, group, image, label, None if test else dataset,
-                          "test" if test else "train", f"{dataset}-heldout" if test else ""))
+                          "test" if test else "train", f"{dataset}-heldout" if test else "", stratum=stratum))
     return cases, problems
 
 
@@ -299,25 +357,36 @@ def neck_positions_cases(root: Path) -> list[Case]:
 
 
 def assign_folds(cases: list[Case], folds: int = 5) -> list[int | None]:
-    """Each case's fold (None for test cases). Within each dataset, groups are dealt to the folds in a fixed
-    pseudo-random order, so every fold holds about a fifth of every dataset and no group is split."""
+    """Each case's fold (None for test cases). Within each dataset, groups are dealt to the folds stratum by stratum
+    (a group's stratum joins its cases'), each in a fixed pseudo-random order and carrying on where the last one
+    stopped. So every fold holds about a fifth of every dataset and of every stratum, and no group is split."""
 
     fold_of: dict[tuple[str, str], int] = {}
     for dataset in sorted({c.dataset for c in cases if c.split == "train"}):
-        groups = sorted({c.group for c in cases if c.split == "train" and c.dataset == dataset},
-                        key=lambda g: hashlib.sha256(f"fold:{dataset}:{g}".encode()).hexdigest())
-        fold_of.update({(dataset, g): i % folds for i, g in enumerate(groups)})
+        strata: dict[str, set[str]] = {}
+        for c in cases:
+            if c.split == "train" and c.dataset == dataset:
+                strata.setdefault(c.group, set()).add(c.stratum)
+        by_stratum: dict[str, list[str]] = {}
+        for group, values in strata.items():
+            by_stratum.setdefault("+".join(sorted(values)), []).append(group)
+        dealt = 0
+        for stratum in sorted(by_stratum):
+            for group in sorted(by_stratum[stratum],
+                                key=lambda g: hashlib.sha256(f"fold:{dataset}:{g}".encode()).hexdigest()):
+                fold_of[(dataset, group)] = dealt % folds
+                dealt += 1
     return [fold_of[(c.dataset, c.group)] if c.split == "train" else None for c in cases]
 
 
-def sampling_weights(case_datasets: dict[str, str], power: float = 0.5) -> dict[str, float]:
-    """Per-case sampling weights that give each dataset a share of the batches proportional to its size to the
-    given power: 0.5 is square-root sampling, 1.0 nnU-Net's uniform draw over cases."""
+def sampling_weights(case_groups: dict[str, str], power: float = 0.5) -> dict[str, float]:
+    """Per-case sampling weights that give each group of cases (a protocol or a dataset) a share of the draws
+    proportional to its size to the given power: 0.5 is square-root sampling, 1.0 nnU-Net's uniform draw."""
 
     counts: dict[str, int] = {}
-    for dataset in case_datasets.values():
-        counts[dataset] = counts.get(dataset, 0) + 1
-    return {case: counts[dataset] ** (power - 1.0) for case, dataset in case_datasets.items()}
+    for group in case_groups.values():
+        counts[group] = counts.get(group, 0) + 1
+    return {case: counts[group] ** (power - 1.0) for case, group in case_groups.items()}
 
 
 def left_right_axis(transpose_forward: list[int]) -> int:
@@ -446,8 +515,8 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
     written = [(c, case_id) for c, case_id, outcome in zip(cases, case_ids, outcomes) if not outcome]
     fold_of = assign_folds([c for c, _ in written], folds)
     mapping = [{"case_id": case_id, "dataset": c.dataset, "source_id": c.source_id, "group": c.group,
-                "protocol": c.protocol or "", "split": c.split, "test_set": c.test_set, "fold": fold,
-                "output_name": c.output_name or c.source_id}
+                "stratum": c.stratum, "protocol": c.protocol or "", "split": c.split, "test_set": c.test_set,
+                "fold": fold, "output_name": c.output_name or c.source_id}
                for (c, case_id), fold in zip(written, fold_of)]
     training = [m for m in mapping if m["split"] == "train"]
     splits = [{"train": [m["case_id"] for m in training if m["fold"] != f],
@@ -460,8 +529,9 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
                                      "(label_sets.json); test = CSpineSeg's 76 test exams and held-out sets",
         "licence": "Mixed; CSpineSeg is under the MIDRC Data Use Agreement: do not redistribute",
     }, indent=2) + "\n", encoding="utf-8")
-    (folder / "label_sets.json").write_text(json.dumps(label_sets(ids, protocols, {
-        m["case_id"]: m["dataset"] for m in training}), indent=2) + "\n", encoding="utf-8")
+    (folder / "label_sets.json").write_text(json.dumps(label_sets(
+        ids, protocols, {m["case_id"]: m["dataset"] for m in training},
+        {m["case_id"]: m["protocol"] for m in training}), indent=2) + "\n", encoding="utf-8")
     (folder / "splits_final.json").write_text(json.dumps(splits, indent=2) + "\n", encoding="utf-8")
     (folder / "case_id_mapping.json").write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
     count: dict[str, int] = {}
@@ -529,5 +599,7 @@ def validation_summary(predictions: Path, references: Path, sets: dict) -> dict:
     protocols: dict[str, list[float]] = {}
     for label, value in labels.items():
         protocols.setdefault(label.split(":", 1)[0], []).append(value)
-    return {"cases": cases, "protocols": {p: float(np.mean(v)) for p, v in sorted(protocols.items())},
-            "labels": labels}
+    means = {p: float(np.mean(v)) for p, v in sorted(protocols.items())}
+    return {"cases": cases, "for_selection": {p: means[p] for p in SELECTION_PROTOCOLS if p in means},
+            "protocols": means, "labels": labels,
+            "note": "Judge model choices on for_selection only; spine-generic is a test (plan, Section 5.3)"}

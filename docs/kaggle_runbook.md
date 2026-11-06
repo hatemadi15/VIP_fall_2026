@@ -124,13 +124,14 @@ Each person who runs stages needs:
 
 ### B's stages (built 2026-11-06, not yet run on Kaggle)
 
-B, the paper's model, has three stages of its own (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed a full run with nnU-Net 2.8.1 on a CPU on synthetic data, but have not run on Kaggle yet. Smoke-test them first, as the rows say.
+B, the paper's model, has four stages of its own (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed a full run with nnU-Net 2.8.1 on a CPU on synthetic data, but have not run on Kaggle yet. Smoke-test them first, as the rows say.
 
 | # | Stage | Accelerator | Attach, besides the code | `STAGE` and `OPTIONS` | Output |
 |---|---|---|---|---|---|
 | B1 | B's data, in two parts | None | CSpineSeg, whole-spine, spine-generic, SPIDER and neck positions | `"b-prepare"`, `{"part": 1, "parts": 2}`; then, in a second notebook, `{"part": 2, "parts": 2}`. Smoke test: `{"limit": 3}` | `nnUNet_preprocessed/`; part 1 also `nnUNet_raw/` (test images and case mapping); `b_problems.csv` if any case was left out |
-| B2 | B's training | GPU T4 x2 | Both B1 outputs; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "folds": (0, 1)}`. Smoke test: add `"smoke": True` | `nnUNet_results/` |
-| B3 | B's test predictions | GPU T4 x2 | B1's part 1 and B2 | `"nnunet-predict"`, `{"dataset_id": 201, "trainer": "b", "folds": (0,)}` | `predictions/spinebench-b/`: CSpineSeg's test exams, and `whole-spine-heldout/` and `neck-positions/` |
+| B2 | B's training. The first session is the sampling ablation: `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`, fold 0 of both arms, one per T4 | GPU T4 x2 | Both B1 outputs; to resume, also this notebook's previous output | `"nnunet-train"`, then, for the arm that wins, `{"dataset_id": 201, "trainer": "b", "folds": (1, 2)}` and so on. Smoke test: add `"smoke": True` | `nnUNet_results/` |
+| B3 | B's test predictions | GPU T4 x2 | B1's part 1 and B2 | `"nnunet-predict"`, `{"dataset_id": 201, "trainer": "b", "folds": (0, 1, 2, 3, 4)}` for the ensemble, and `{"dataset_id": 201, "trainer": "b", "folds": (k,), "name": "spinebench-b-fold<k>"}` for each fold k | `predictions/spinebench-b/`: CSpineSeg's test exams, and `neck-positions/` |
+| B4 | B's out-of-fold predictions | None | B2's output, every fold, and B1's part 1 | `"b-collect"`, `{}` | `predictions/spinebench-b-oof/<dataset>/` and `folds.csv` |
 
 - **Stage B1:**
   - It unpacks whole-spine and spine-generic into `/kaggle/temp`, which takes a few minutes, and writes every dataset in one voxel order (RAS), so head-to-foot is the same everywhere.
@@ -138,8 +139,11 @@ B, the paper's model, has three stages of its own (plan, Section 5.3; [spinebenc
   - The log prints the cases per dataset and how many were left out. `b_problems.csv` names them; it is patient-level, so keep it on Kaggle.
 - **Stage B2:**
   - The log says `B: rotation within 15 degrees; mirroring on axes (0,) only (left-right)`. Any other axis list means the data's voxel order went wrong: stop and report it.
+  - It also says how cases are drawn, for example `B: sampling by protocol, power 0.5; loss weights {...}`. The `b-uniform` arm says `power 1`.
   - "Pseudo dice" holds two numbers, bone and disc. At the end, ignore nnU-Net's "Mean Validation Dice": it compares label IDs with classes. `validation/summary_b.json` holds B's own Dice per dataset.
+  - **Choosing between arms:** compare them only on `for_selection` in each arm's `fold_0/validation/summary_b.json`, which covers CSpineSeg's expert exams and whole-spine. Never use the spine-generic or neck-positions numbers for any choice: those are B's tests (plan, Section 5.1).
   - Like every model, B trains for 250 epochs and resumes from its last checkpoint.
+- **Stage B4:** run it once all five folds of the chosen arm have finished. It copies each fold's validation predictions under their dataset's names. Scoring them against spine-generic's manual disc points is not built yet.
 
 ## 4. Resuming after the 12-hour limit
 
