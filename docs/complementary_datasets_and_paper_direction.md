@@ -360,9 +360,20 @@ Each dataset's labels are read as unions over that set, through a marginal loss,
 **Baselines.**
 1. nnU-Net on CSpineSeg expert exams only (the M_gold reproduction).
 2. The same on expert plus silver exams (the M_mix reproduction).
-3. A two-stage pipeline: baseline 2's masks with levels from TotalSpineSeg.
-4. Naive pooling of all datasets after heuristic label mapping.
+3. A two-stage pipeline: baseline 2's masks with levels from TotalSpineSeg. Each body or disc of M_mix takes the TotalSpineSeg level covering most of its voxels, so its Dice is M_mix's and only level identification differs (`spinebench/baselines.py`).
+4. Naive pooling of all datasets after heuristic label mapping: B's cases and folds, but every label forced onto one class, trained as B is. The heuristics:
+   - CSpineSeg's bodies are counted down from C2, and its background, posterior elements included, stays background;
+   - whole-spine's and spine-generic's vertebrae are cut at the canal;
+   - SPIDER's lowest vertebra is taken as L5.
+
+   Against B, it shows what the label sets buy.
 5. The public tools from A.
+
+**Scoring the external level tests (fixed 2026-11-06, before any score).** Spine-generic's and neck positions' manual disc points are Spinal Cord Toolbox labels at each disc's posterior tip.
+- **Matching:** a point takes the level of the nearest voxel the model labels as disc, within 5 mm; with no predicted disc that close, the point is missed.
+- **Which points:** B is trained on T2 only, so it is scored on the T2w points.
+- **Intervals:** clustered Wilson intervals, by site group for spine-generic and by subject for neck positions (`spinebench/external.py`).
+- **The dataset-token ablation:** the network sees each image's dataset as one-hot input channels. The neck-positions images take spine-generic's token.
 
 **Evaluation.**
 
@@ -395,7 +406,7 @@ The multi-scanner lumbar set is dropped from B until its licence is confirmed an
   - whole-spine, with all 56 subjects, gets about one draw in twelve, against one in thirty under nnU-Net's uniform draw.
   - These shares use about 414 expert and 764 silver CSpineSeg exams, 267 spine-generic subjects and 218 SPIDER T2 series.
 - **The first GPU session is an ablation.** It trains fold 0 with square-root sampling on one T4 and nnU-Net's uniform draw on the other (trainers `b` and `b-uniform`). Both are judged on CSpineSeg development Dice only (Section 5.1). B sees about half as many CSpineSeg exams as M_mix, so this tests the Dice non-inferiority risk before five folds are spent.
-- **Later ablations:** sampling per dataset (`b-perdataset`), all weights 1 (`b-equalweights`), and the dataset token.
+- **Later ablations:** sampling per dataset (`b-perdataset`), all weights 1 (`b-equalweights`), and the dataset token (`b-token`).
 
 ### 5.4 Direction D (optional): degeneration grading on cervical MRI
 

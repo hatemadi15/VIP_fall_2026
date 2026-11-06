@@ -117,6 +117,12 @@ PROTOCOLS: dict[str, Protocol] = {p.name: p for p in (
     _spider(0.75),
 )}
 
+# Baseline 4, naive pooling (spinebench.baselines.naive_classes): one protocol whose labels are single classes,
+# every weight 1. With singleton sets the marginal loss is nnU-Net's own cross-entropy and Dice.
+NAIVE_PROTOCOLS: dict[str, Protocol] = {"naive": Protocol(
+    "naive", "all", 1.0, {name: frozenset({value}) for value, name in enumerate(FINE)}, {},
+    "baseline 4: every dataset's labels mapped to single classes by heuristics")}
+
 
 @dataclass(frozen=True)
 class LabelID:
@@ -455,9 +461,11 @@ def save_nifti(array: np.ndarray, affine: np.ndarray, path: Path) -> None:
     nib.save(image, str(path))
 
 
-def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None) -> str | None:
+def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None, naive: bool = False
+               ) -> str | None:
     """Write one case in RAS voxel order; returns why it could not be written, or None. Training labels become
-    label IDs; a test case's label keeps its own values, for scoring."""
+    label IDs (naive: baseline 4's single classes, as IDs of NAIVE_PROTOCOLS); a test case's label keeps its own
+    values, for scoring."""
 
     from .nnunet import same_grid
 
@@ -474,7 +482,12 @@ def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | N
     split = "Tr" if case.split == "train" else "Ts"
     save_nifti(data, affine, folder / f"images{split}" / f"{case_id}_0000.nii.gz")
     if labels is not None:
-        if case.split == "train":
+        if case.split == "train" and naive:
+            from .baselines import naive_classes
+
+            fine = naive_classes(labels, affine, case.protocol)
+            values = np.where(fine >= 0, fine + 2, UNKNOWN).astype(np.uint8)  # NAIVE IDs: 2 + class
+        elif case.split == "train":
             values = to_label_ids(labels, table)
         else:
             values = np.rint(np.asarray(labels, dtype=np.float64)).astype(np.int16)
@@ -489,23 +502,27 @@ def _write_job(job: tuple) -> str | None:
         return f"{type(error).__name__}: {error}"
 
 
-def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, name: str = B_DATASET_NAME,
-                    folds: int = 5, workers: int = 1, protocols: dict[str, Protocol] | None = None) -> dict:
+def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, name: str | None = None,
+                    folds: int = 5, workers: int = 1, protocols: dict[str, Protocol] | None = None,
+                    naive: bool = False) -> dict:
     """Write DatasetNNN_<name> under out_root (nnU-Net's nnUNet_raw) and return a summary. Training cases go to
     imagesTr and labelsTr with label IDs, test cases to imagesTs (and labelsTs, with their own values, when they
     have labels). Also writes label_sets.json, splits_final.json (copy both into the preprocessed folder) and
-    case_id_mapping.json (patient-level; keep it with the data)."""
+    case_id_mapping.json (patient-level; keep it with the data). naive writes baseline 4 instead: the same cases
+    and folds, every label forced onto one class (baselines.naive_classes), under one protocol."""
 
     protocols = PROTOCOLS if protocols is None else protocols
     unknown = sorted({c.protocol for c in cases if c.protocol and c.protocol not in protocols})
     if unknown:
         raise SystemExit(f"Cases name protocols that do not exist: {unknown}")
-    ids = label_ids(protocols)
-    tables = {p: value_table(protocol, ids) for p, protocol in protocols.items()}
+    id_protocols = NAIVE_PROTOCOLS if naive else protocols
+    name = name or ("SpineNaive" if naive else B_DATASET_NAME)
+    ids = label_ids(id_protocols)
+    tables = {p: value_table(protocol, ids) for p, protocol in protocols.items()} if not naive else {}
     folder = out_root / f"Dataset{dataset_id:03d}_{name}"
     cases = sorted(cases, key=lambda c: (c.split != "train", c.dataset, c.source_id))
     case_ids = [f"B_{n + 1:04d}" for n in range(len(cases))]
-    jobs = [(c, case_id, folder, tables.get(c.protocol)) for c, case_id in zip(cases, case_ids)]
+    jobs = [(c, case_id, folder, tables.get(c.protocol), naive) for c, case_id in zip(cases, case_ids)]
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
             outcomes = list(pool.map(_write_job, jobs, chunksize=4))
@@ -525,13 +542,14 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "dataset.json").write_text(json.dumps({
         "channel_names": {"0": "T2"}, "labels": labels, "numTraining": len(training), "file_ending": ".nii.gz",
-        "name": name, "description": "B: CSpineSeg, whole-spine, spine-generic and SPIDER, labels as label IDs "
+        "name": name, "description": ("Baseline 4, naive pooling: " if naive else "B: ") +
+                                     "CSpineSeg, whole-spine, spine-generic and SPIDER, labels as label IDs "
                                      "(label_sets.json); test = CSpineSeg's 76 test exams and held-out sets",
         "licence": "Mixed; CSpineSeg is under the MIDRC Data Use Agreement: do not redistribute",
     }, indent=2) + "\n", encoding="utf-8")
     (folder / "label_sets.json").write_text(json.dumps(label_sets(
-        ids, protocols, {m["case_id"]: m["dataset"] for m in training},
-        {m["case_id"]: m["protocol"] for m in training}), indent=2) + "\n", encoding="utf-8")
+        ids, id_protocols, {m["case_id"]: m["dataset"] for m in training},
+        {m["case_id"]: "naive" if naive else m["protocol"] for m in training}), indent=2) + "\n", encoding="utf-8")
     (folder / "splits_final.json").write_text(json.dumps(splits, indent=2) + "\n", encoding="utf-8")
     (folder / "case_id_mapping.json").write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
     count: dict[str, int] = {}

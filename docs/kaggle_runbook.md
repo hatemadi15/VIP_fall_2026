@@ -124,7 +124,7 @@ Each person who runs stages needs:
 
 ### B's stages (built 2026-11-06, not yet run on Kaggle)
 
-B, the paper's model, has four stages of its own (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed a full run with nnU-Net 2.8.1 on a CPU on synthetic data, but have not run on Kaggle yet. Smoke-test them first, as the rows say.
+B, the paper's model, has these stages, with its two extra baselines (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed full runs with nnU-Net 2.8.1 on a CPU on synthetic data, but have not run on Kaggle yet. Smoke-test them first, as the rows say.
 
 | # | Stage | Accelerator | Attach, besides the code | `STAGE` and `OPTIONS` | Output |
 |---|---|---|---|---|---|
@@ -132,6 +132,9 @@ B, the paper's model, has four stages of its own (plan, Section 5.3; [spinebench
 | B2 | B's training. The first session is the sampling ablation: `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`, fold 0 of both arms, one per T4 | GPU T4 x2 | Both B1 outputs; to resume, also this notebook's previous output | `"nnunet-train"`, then, for the arm that wins, `{"dataset_id": 201, "trainer": "b", "folds": (1, 2)}` and so on. Smoke test: add `"smoke": True` | `nnUNet_results/` |
 | B3 | B's test predictions | GPU T4 x2 | B1's part 1 and B2 | `"nnunet-predict"`, `{"dataset_id": 201, "trainer": "b", "folds": (0, 1, 2, 3, 4)}` for the ensemble, and `{"dataset_id": 201, "trainer": "b", "folds": (k,), "name": "spinebench-b-fold<k>"}` for each fold k | `predictions/spinebench-b/`: CSpineSeg's test exams, and `neck-positions/` |
 | B4 | B's out-of-fold predictions | None | B2's output, every fold, and B1's part 1 | `"b-collect"`, `{}` | `predictions/spinebench-b-oof/<dataset>/` and `folds.csv` |
+| B5 | B on whole-spine; once B is final, on spine-generic and neck positions | None | B4's and B3's outputs, whole-spine, spine-generic, neck positions | `"score-external"`, `{}`; once every choice about B is made, `{"frozen": True}` | `results_external/spinebench-b/`: `whole_spine_dice.csv`; then `spine-generic/` and `neck-positions/`, each with `points.csv` and `summary.csv` |
+| B6 | Baseline 3, two-stage | None | M_mix's stage-7 predictions and TotalSpineSeg's tool run | `"baseline-two-stage"`, `{}` | `predictions/two-stage/` |
+| B7 | Baseline 4, naive pooling: data, then training and predictions as B's | None, then GPU T4 x2 | As B1; then as B2 and B3 | `"b-prepare"`, `{"naive": True, "part": 1, "parts": 2}` and part 2; then `"nnunet-train"` and `"nnunet-predict"` with `{"dataset_id": 202, "trainer": "b", ...}` | Dataset 202; `predictions/naive-pooling/` |
 
 - **Stage B1:**
   - It unpacks whole-spine and spine-generic into `/kaggle/temp`, which takes a few minutes, and writes every dataset in one voxel order (RAS), so head-to-foot is the same everywhere.
@@ -143,7 +146,13 @@ B, the paper's model, has four stages of its own (plan, Section 5.3; [spinebench
   - "Pseudo dice" holds two numbers, bone and disc. At the end, ignore nnU-Net's "Mean Validation Dice": it compares label IDs with classes. `validation/summary_b.json` holds B's own Dice per dataset.
   - **Choosing between arms:** compare them only on `for_selection` in each arm's `fold_0/validation/summary_b.json`, which covers CSpineSeg's expert exams and whole-spine. Never use the spine-generic or neck-positions numbers for any choice: those are B's tests (plan, Section 5.1).
   - Like every model, B trains for 250 epochs and resumes from its last checkpoint.
-- **Stage B4:** run it once all five folds of the chosen arm have finished. It copies each fold's validation predictions under their dataset's names. Scoring them against spine-generic's manual disc points is not built yet.
+- **Stage B4:** run it once all five folds of the chosen arm have finished. It copies each fold's validation predictions under their dataset's names.
+- **Stage B5:**
+  - Without `frozen` it scores whole-spine only, which model choices may use.
+  - `{"frozen": True}` also scores B's tests: level accuracy against spine-generic's disc points (per vendor and site) and neck positions' (per posture). Run it only once nothing about B will change (plan, Section 5.1).
+  - A disc point counts for the nearest predicted disc within 5 mm, because SCT puts its points on the disc's posterior edge.
+- **Stages B6 and B7:** stage 10 (`score`) scores them with the other models, as `two-stage` and `naive-pooling`. It also scores B and each fold's predictions, `spinebench-b` and `spinebench-b-fold<k>`.
+- **The token arm** (`"trainer": "b-token"`) is an ablation like the others. To predict the neck-positions images with it, add `"token": "spine-generic"` to `nnunet-predict`.
 
 ## 4. Resuming after the 12-hour limit
 

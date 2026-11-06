@@ -303,6 +303,12 @@ SPINEBENCH_B = LabelMap(
      for value, name in enumerate(B_CLASSES) if name != "background"},
     "spinebench.labelmaps.B_CLASSES: B's own output classes",
 )
+# Baseline 3 (spinebench.baselines.two_stage): B's classes, plus a body and a disc TotalSpineSeg gave no level.
+TWO_STAGE = LabelMap(
+    "two-stage",
+    {**SPINEBENCH_B.labels, len(B_CLASSES): Structure("body"), len(B_CLASSES) + 1: Structure("disc")},
+    "spinebench.baselines.two_stage: B's classes, then a body and a disc without a level",
+)
 
 # Maps for the outputs A scores, keyed by the --tool name of python -m spinebench evaluate. Use cspineseg for
 # any model in CSpineSeg's protocol, such as the nnU-Net references; spinebench-b for B.
@@ -315,6 +321,7 @@ TOOLS: dict[str, LabelMap] = {
     "mrsegmentator": MRSEGMENTATOR,
     "vibesegmentator": VIBESEGMENTATOR,
     "spinebench-b": SPINEBENCH_B,
+    "two-stage": TWO_STAGE,
 }
 DATASETS: dict[str, LabelMap] = {"cspineseg": CSPINESEG, "spider": SPIDER, "whole-spine": WHOLE_SPINE,
                                  "spine-generic": SPINE_GENERIC}
