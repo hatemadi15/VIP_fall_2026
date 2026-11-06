@@ -18,6 +18,8 @@ Stages:
                    "trainer": "b" trains B
   nnunet-predict   predict the test images with trained folds; "trainer": "b" for B
   b-collect        gather B's out-of-fold predictions (spine-generic, whole-spine, CSpineSeg development)
+  baseline-two-stage  baseline 3: M_mix's test masks with TotalSpineSeg's levels
+  score-external   B on whole-spine, and, once B is final, spine-generic's and neck positions' disc points
   points-review    check every annotator's points and compare the two annotators
   points-finalize  merge the points with the adjudications into the final level reference
   score            score every tool and model on the test exams and summarize them
@@ -46,9 +48,11 @@ TRAINER = "nnUNetTrainer_spinebench"
 # B's trainer and its ablation arms (spinebench/b_trainer.py), by the name a stage's "trainer" option takes.
 B_TRAINERS = {"b": "nnUNetTrainer_spinebenchB", "b-uniform": "nnUNetTrainer_spinebenchB_uniform",
               "b-perdataset": "nnUNetTrainer_spinebenchB_perdataset",
-              "b-equalweights": "nnUNetTrainer_spinebenchB_equalweights"}
+              "b-equalweights": "nnUNetTrainer_spinebenchB_equalweights",
+              "b-token": "nnUNetTrainer_spinebenchB_token"}
 B_TRAINER = B_TRAINERS["b"]
 B_DATASET_ID = 201
+NAIVE_DATASET_ID = 202  # baseline 4, naive pooling: b-prepare with "naive": True
 SESSION_HOURS = 11.0  # stop starting work after this, inside Kaggle's 12-hour session, so the output is saved
 POINTS_DATASET = "cspineseg-level-points"
 
@@ -426,8 +430,9 @@ def b_cases(heldout: float = 0.0, spider_series: tuple[str, ...] = ("t2",), limi
     return cases, problems
 
 
-def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int = B_DATASET_ID, heldout: float = 0.0,
-                    spider_series: tuple[str, ...] = ("t2",), limit: int | None = None, workers: int = 4) -> None:
+def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None, heldout: float = 0.0,
+                    spider_series: tuple[str, ...] = ("t2",), limit: int | None = None, workers: int = 4,
+                    naive: bool = False) -> None:
     """B's nnU-Net data (plan, Section 5.3; spinebench.multidataset): CSpineSeg's development and silver exams,
     whole-spine (folds by subject), spine-generic (folds by site group, balanced over vendors) and SPIDER's public T2
     studies; CSpineSeg's 76 test exams and the neck-positions images as test images. B is scored on whole-spine and
@@ -436,16 +441,20 @@ def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int = B_DATASET_I
     Attach CSpineSeg, the code, whole-spine, spine-generic, SPIDER and neck positions. The preprocessed data may
     not fit one notebook's 20 GB output, so it can be made in parts: run this stage once per part, with
     {"part": 1, "parts": 2} and then {"part": 2, "parts": 2}. Each run writes the whole raw dataset and plans it,
-    which is deterministic, then preprocesses only its share of the training cases. Training attaches every part."""
+    which is deterministic, then preprocesses only its share of the training cases. Training attaches every part.
+
+    naive writes baseline 4 instead, naive pooling (spinebench.baselines), as dataset 202: the same cases and
+    folds, every label forced onto one of B's classes by heuristics. Train it with "trainer": "b"."""
 
     from . import multidataset as md
 
     if not 1 <= part <= parts:
         raise SystemExit(f"part must be between 1 and parts ({parts})")
+    dataset_id = dataset_id or (NAIVE_DATASET_ID if naive else B_DATASET_ID)
     pip(NNUNET)
     cases, problems = b_cases(heldout, tuple(spider_series), limit)
     raw = SCRATCH / "nnUNet_raw"
-    summary = md.write_b_dataset(cases, raw, dataset_id, workers=workers)
+    summary = md.write_b_dataset(cases, raw, dataset_id, workers=workers, naive=naive)
     problems += summary.pop("problems")
     if problems:  # they name exams and subjects; keep them out of the log
         write_csv([{"problem": p} for p in problems], WORKING / "b_problems.csv")
@@ -690,11 +699,13 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
 
 
 def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), name: str | None = None,
-                         checkpoint: str = "checkpoint_final.pth", trainer: str = "spinebench") -> None:
+                         checkpoint: str = "checkpoint_final.pth", trainer: str = "spinebench",
+                         token: str | None = None) -> None:
     """Predict the test images. For B (trainer "b", dataset 201), CSpineSeg's test exams go to predictions/<name>/
     as for every model, and the other test sets (neck positions; whole-spine's held-out subjects, if b-prepare held
     any out) to subfolders. B is reported per fold beside the ensemble, so for B run this once per fold,
-    {"folds": (k,), "name": "spinebench-b-fold<k>"}, and once with all five."""
+    {"folds": (k,), "name": "spinebench-b-fold<k>"}, and once with all five. token names the dataset token the
+    b-token arm gives the test images (default cspineseg)."""
 
     pip(NNUNET)
     trainer_name = nnunet_trainer(trainer)
@@ -704,9 +715,12 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
         raise SystemExit("Attach the nnunet-train output (nnUNet_results) and the nnunet-prepare output (nnUNet_raw).")
     mapping = json.loads((test_images.parent / "case_id_mapping.json").read_text())
     raw_name = test_images.parent.name
-    name = name or (f"spinebench-{trainer}" if trainer in B_TRAINERS else f"nnunet-{raw_name.split('_', 1)[1].lower()}")
+    name = name or ("naive-pooling" if dataset_id == NAIVE_DATASET_ID else f"spinebench-{trainer}"
+                    if trainer in B_TRAINERS else f"nnunet-{raw_name.split('_', 1)[1].lower()}")
     scratch_out = SCRATCH / "nnunet_predictions"
     env = nnunet_env(SCRATCH / "nnUNet_raw", SCRATCH / "nnUNet_preprocessed", results)
+    if token:
+        env["SPINEBENCH_B_TOKEN"] = token
     command = ["nnUNetv2_predict", "-i", str(test_images), "-o", str(scratch_out), "-d", str(dataset_id),
                "-c", CONFIGURATION, "-p", PLANS, "-tr", trainer_name, "-f", *map(str, folds), "-chk", checkpoint]
     if not has_gpu():
@@ -761,6 +775,86 @@ def stage_b_collect(dataset_id: int = B_DATASET_ID, trainer: str = "b") -> None:
     log(f"out-of-fold predictions in {out}:", dict(sorted(counts.items())))
 
 
+def stage_baseline_two_stage(masks: str = "nnunet-cspinesegmix", levels: str = "totalspineseg",
+                             name: str = "two-stage") -> None:
+    """Baseline 3 (plan, Section 5.3; spinebench.baselines.two_stage): M_mix's test masks with levels from
+    TotalSpineSeg. Attach M_mix's nnunet-predict output and TotalSpineSeg's tool run. Writes predictions/<name>/,
+    scored by the score stage with labelmaps.TWO_STAGE."""
+
+    import nibabel as nib
+    import numpy as np
+
+    from .baselines import two_stage
+    from .evaluate import on_grid
+
+    mask_dir, level_dir = first(f"predictions/{masks}", depth=6), first(f"predictions/{levels}", depth=6)
+    if mask_dir is None or level_dir is None:
+        raise SystemExit(f"Attach the {masks} predictions (nnunet-predict) and the {levels} tool run.")
+    out = WORKING / "predictions" / name
+    out.mkdir(parents=True, exist_ok=True)
+    done = missing = 0
+    for path in sorted(mask_dir.glob("*.nii.gz")):
+        level_path = level_dir / path.name
+        if not level_path.is_file():
+            missing += 1
+            continue
+        mask_image, level_image = nib.load(str(path)), nib.load(str(level_path))
+        levels_here, _ = on_grid(np.rint(np.asarray(level_image.dataobj)).astype(np.int64), level_image.affine,
+                                 mask_image.shape[:3], mask_image.affine)
+        result = nib.Nifti1Image(two_stage(np.asarray(mask_image.dataobj), levels_here), mask_image.affine,
+                                 mask_image.header)
+        result.set_data_dtype(np.uint8)
+        nib.save(result, str(out / path.name))
+        done += 1
+    log(f"baseline 3: {done} exams in {out}; {missing} without a {levels} output (score them with --tool two-stage)")
+
+
+def stage_score_external(frozen: bool = False, trainer: str = "b", radius_mm: float | None = None) -> None:
+    """B's tests beyond CSpineSeg (spinebench.external), from b-collect's out-of-fold predictions and
+    nnunet-predict's neck-positions predictions: whole-spine's agreement, and level accuracy against spine-generic's
+    and neck positions' manual disc points. whole-spine is scored always, since model choices may use it.
+    spine-generic and neck positions are B's tests: they are scored only with frozen=True, once every choice about
+    B is final (plan, Section 5.1). Attach those outputs, whole-spine, spine-generic and neck positions."""
+
+    from . import external
+    from .labelmaps import TOOLS
+
+    radius = external.RADIUS_MM if radius_mm is None else radius_mm
+    out = WORKING / "results_external" / f"spinebench-{trainer}"
+    oof = first(f"predictions/spinebench-{trainer}-oof", depth=6)
+    if oof is None:
+        raise SystemExit(f"Attach the b-collect output (predictions/spinebench-{trainer}-oof).")
+    if (oof / "whole-spine").is_dir():
+        rows = external.whole_spine_agreement(oof / "whole-spine", unpack("ds005616.tar.xz", "ds005616"))
+        write_csv(rows, out / "whole_spine_dice.csv")
+        by_label: dict[str, list[float]] = {}
+        for row in rows:
+            by_label.setdefault(row["label"], []).append(row["dice"])
+        means = {label: round(sum(v) / len(v), 3) for label, v in by_label.items()}
+        log(f"whole-spine, out of fold: {len({r['subject'] for r in rows})} subjects; mean Dice per label: {means}")
+    if not frozen:
+        log("spine-generic and neck positions are B's tests: score them with {\"frozen\": True} once B is final")
+        return
+    labelmap = TOOLS["spinebench-b"]
+    tests = []
+    if (oof / "spine-generic").is_dir():
+        root = unpack("data-multi-subject.tar.xz", "data-multi-subject")
+        tests.append(("spine-generic", external.spine_generic_cases(oof / "spine-generic", root), ("vendor", "site")))
+    predictions = first(f"predictions/spinebench-{trainer}/neck-positions", depth=6)
+    neck = first("ds004507", depth=5)
+    if predictions is not None and neck is not None:
+        tests.append(("neck-positions", external.neck_positions_cases(predictions, neck), ("posture",)))
+    for test, cases, by in tests:
+        rows = external.score_points(cases, labelmap, radius)
+        summary = external.summarize_points(rows, by)
+        write_csv(rows, out / test / "points.csv")
+        write_csv(summary, out / test / "summary.csv")
+        for row in summary:
+            if row["group"] in ("all", "vendor", "posture"):
+                log(f"{test} {row['group']} {row['value']}: level accuracy {row['estimate']:.3f} "
+                    f"[{row['low']:.3f}, {row['high']:.3f}], {row['points']} points, {row['clusters']} clusters")
+
+
 def points_root() -> Path:
     root = first(POINTS_DATASET, depth=3)
     if root is None:
@@ -792,6 +886,19 @@ SCORED_TOOLS = ("totalspineseg", "spineps", "totalsegmentator-vertebrae_mr", "to
                 "mrsegmentator", "vibesegmentator")
 
 
+def scored_labelmap(name: str) -> str:
+    """The label map that scores a predictions folder: a tool's own, B's (B, its arms and folds, and baseline 4),
+    baseline 3's, or CSpineSeg's for the nnU-Net references."""
+
+    if name in SCORED_TOOLS:
+        return name
+    if name.startswith(("spinebench-b", "naive-pooling")):
+        return "spinebench-b"
+    if name.startswith("two-stage"):
+        return "two-stage"
+    return "cspineseg"
+
+
 def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
     """Score every attached run on the test exams. role="development" scores the development exams, which with
     the test exams make the plan's secondary table (Section 5.2: tools only, Dice-type metrics only). With
@@ -810,12 +917,14 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
     out = WORKING / ("results" if role == "test" else f"results_{role}")
     summary: list[dict] = []
     runs = [(tool, first(f"predictions/{tool}", depth=6)) for tool in SCORED_TOOLS]
-    runs += [(path.name, path) for path in find_all("predictions/nnunet-*", depth=6)]
+    for pattern in ("predictions/nnunet-*", "predictions/spinebench-b*", "predictions/naive-pooling*",
+                    "predictions/two-stage*"):
+        runs += [(path.name, path) for path in find_all(pattern, depth=6) if not path.name.endswith("-oof")]
     for name, predictions in runs:
         if predictions is None:
             log(f"{name}: no predictions attached, skipped")
             continue
-        tool = name if name in SCORED_TOOLS else "cspineseg"
+        tool = scored_labelmap(name)
         options: dict = {}
         tuning = first(f"tuning/{tool}.json", depth=6)
         if tuning is not None:
@@ -848,7 +957,9 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "nnunet-train": stage_nnunet_train,
-    "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect, "points-review": stage_points_review,
+    "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect,
+    "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
+    "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score,
 }
 

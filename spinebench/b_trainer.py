@@ -20,8 +20,8 @@ What it changes, and why:
   SPINEBENCH_ITERATIONS and SPINEBENCH_VAL_ITERATIONS for smoke tests, as spinebench's other trainer.
 
 Each ablation arm is a subclass, so it gets its own model folder and can train beside the main arm, one per GPU:
-_uniform (nnU-Net's uniform draw), _perdataset (square-root sampling over datasets, not protocols) and
-_equalweights (every protocol's loss weight 1).
+_uniform (nnU-Net's uniform draw), _perdataset (square-root sampling over datasets, not protocols),
+_equalweights (every protocol's loss weight 1) and _token (the dataset token, TokenNetwork).
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from nnunetv2.training.data_augmentation.compute_initial_patch_size import get_p
 from nnunetv2.training.loss.deep_supervision import DeepSupervisionWrapper
 from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
 from nnunetv2.utilities.helpers import dummy_context
-from torch import autocast
+from torch import autocast, nn
 
 from .marginal import MarginalLoss
 from .multidataset import left_right_axis, sampling_weights, validation_summary
@@ -165,3 +165,88 @@ class nnUNetTrainer_spinebenchB_equalweights(nnUNetTrainer_spinebenchB):
     """Ablation arm: every protocol's loss weight is 1."""
 
     equal_weights = True
+
+
+# The dataset-token ablation (plan, Section 5.3): the network also sees which dataset an image comes from, as a
+# one-hot map in extra input channels. Images B was not trained on take SPINEBENCH_B_TOKEN's token.
+TOKEN_DATASETS = ("cspineseg", "whole-spine", "spine-generic", "spider")
+
+
+class TokenNetwork(nn.Module):
+    """Wraps nnU-Net's network: adds the dataset token's one-hot channels to the input. tokens holds one dataset
+    index per image of the next batch; when it is unset, every image takes default."""
+
+    def __init__(self, network: nn.Module, default: int):
+        super().__init__()
+        self.network = network
+        self.default = default
+        self.tokens: torch.Tensor | None = None
+
+    @property
+    def decoder(self):  # nnU-Net switches deep supervision on network.decoder
+        return self.network.decoder
+
+    def forward(self, x: torch.Tensor):
+        batch = x.shape[0]
+        tokens = self.tokens if self.tokens is not None and len(self.tokens) == batch else \
+            torch.full((batch,), self.default, dtype=torch.long)
+        onehot = torch.nn.functional.one_hot(tokens.to(x.device), len(TOKEN_DATASETS)).to(x.dtype)
+        maps = onehot.view(batch, len(TOKEN_DATASETS), *[1] * (x.ndim - 2)).expand(-1, -1, *x.shape[2:])
+        return self.network(torch.cat([x, maps], 1))
+
+
+class nnUNetTrainer_spinebenchB_token(nnUNetTrainer_spinebenchB):
+    """Ablation arm: B with a dataset token. Training images take their own dataset's token, and so does each
+    validation case. For prediction, SPINEBENCH_B_TOKEN names the token (default cspineseg): for the
+    neck-positions images, the plan uses spine-generic, the closest training set."""
+
+    def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
+                 device: torch.device = torch.device("cuda")):
+        super().__init__(plans, configuration, fold, dataset_json, device)
+        self.token_of = {case: TOKEN_DATASETS.index(dataset)
+                         for case, dataset in self.label_sets.get("case_datasets", {}).items()
+                         if dataset in TOKEN_DATASETS}
+
+    @staticmethod
+    def build_network_architecture(plans_manager, configuration_manager, num_input_channels, num_output_channels,
+                                   enable_deep_supervision: bool = True) -> nn.Module:
+        network = nnUNetTrainer.build_network_architecture(plans_manager, configuration_manager,
+                                                           num_input_channels + len(TOKEN_DATASETS),
+                                                           num_output_channels, enable_deep_supervision)
+        return TokenNetwork(network, TOKEN_DATASETS.index(os.environ.get("SPINEBENCH_B_TOKEN", "cspineseg")))
+
+    def _token_network(self) -> TokenNetwork:
+        network = self.network.module if self.is_ddp else self.network
+        return getattr(network, "_orig_mod", network)
+
+    def _set_tokens(self, batch: dict) -> None:
+        default = self._token_network().default
+        self._token_network().tokens = torch.tensor([self.token_of.get(k, default) for k in batch["keys"]],
+                                                    dtype=torch.long)
+
+    def train_step(self, batch: dict) -> dict:
+        self._set_tokens(batch)
+        return super().train_step(batch)
+
+    def validation_step(self, batch: dict) -> dict:
+        self._set_tokens(batch)
+        return super().validation_step(batch)
+
+    def perform_actual_validation(self, save_probabilities: bool = False):
+        # nnU-Net loads each validation case just before predicting it, so the case's token is set as it loads.
+        trainer, original = self, self.dataset_class
+        network = self._token_network()
+        fallback = network.default
+
+        class TokenDataset(original):
+            def load_case(self, identifier):
+                network.tokens = None
+                network.default = trainer.token_of.get(identifier, fallback)
+                return super().load_case(identifier)
+
+        self.dataset_class = TokenDataset
+        try:
+            super().perform_actual_validation(save_probabilities)
+        finally:
+            self.dataset_class = original
+            network.default, network.tokens = fallback, None

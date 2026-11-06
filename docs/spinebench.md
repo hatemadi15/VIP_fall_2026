@@ -127,17 +127,34 @@ B is one nnU-Net model trained on four datasets whose labels conflict (plan, Sec
 - **Fine classes out:** the network outputs B's 73 classes, so `nnUNetv2_predict` writes them.
 - **Augmentation keeps up up:** mirroring is left-right only, in training and at inference, and rotations stay within 15 degrees. nnU-Net's defaults mirror on every axis and, for thick-slice data, rotate the sagittal plane by up to 180 degrees, which would turn C2 into another level.
 - **Sampling:** each protocol's share of the draws grows with the square root of its size. CSpineSeg's expert exams then get about 24% of the draws and whole-spine about 9%; under nnU-Net's uniform draw over cases they would get 24% and 3%.
-- **Ablation arms:** each is a subclass with its own model folder, so two arms can train side by side, one per T4. The `trainer` option takes `b-uniform` (nnU-Net's uniform draw), `b-perdataset` (square-root sampling over datasets) or `b-equalweights` (all weights 1).
+- **Ablation arms:** each is a subclass with its own model folder, so two arms can train side by side, one per T4. The `trainer` option takes:
+  - `b-uniform`: nnU-Net's uniform draw;
+  - `b-perdataset`: square-root sampling over datasets;
+  - `b-equalweights`: all weights 1;
+  - `b-token`: the dataset token. The network also sees which dataset each image comes from, as one-hot input channels. Training and validation cases take their own dataset's token. For prediction, `nnunet-predict`'s `token` option names it; the default is `cspineseg`, and the neck-positions images take `spine-generic`.
 - **Validation:** the running validation Dice is over bone and disc. After training, `validation/summary_b.json` gives B's Dice per protocol and label, and the `for_selection` numbers.
 
 **After training:**
 - `b-collect` gathers each fold's validation predictions: B's out-of-fold results on spine-generic, whole-spine and CSpineSeg's development exams.
 - `nnunet-predict` with `"folds": (k,)` predicts the test images with fold k alone; B is reported per fold beside the ensemble.
+- `score` scores B, its folds and arms, and both baselines on the CSpineSeg test exams, with the other models.
 
-**Not built yet:**
-- the dataset-token ablation;
-- baselines 3 and 4 (TotalSpineSeg levels on M_mix's masks, and naive pooling);
-- scoring B's out-of-fold predictions against spine-generic's manual disc points, and the neck-positions predictions against theirs.
+**`spinebench/external.py`: B's tests beyond CSpineSeg (`score-external`).**
+- **Disc points:** spine-generic's and neck positions' manual disc points are Spinal Cord Toolbox label images, one voxel per disc at its posterior tip: 3 is C2-C3, 4 is C3-C4, and so on. A point sits on the disc's edge, not inside it, so it takes the level of the nearest voxel B labels as disc within 5 mm, a radius fixed before any score was read. With no predicted disc that close, the point is missed. B is a T2 model, so only the T2w points count.
+- **spine-generic:** level accuracy from the out-of-fold predictions, with Wilson intervals clustered by site group, so a person scanned at several sites counts once. Also given per vendor and per site.
+- **Neck positions:** level accuracy per posture, clustered by subject.
+- **whole-spine:** out-of-fold marginal Dice per vertebra and disc against its corrected labels.
+- **The guard:** model choices may use whole-spine. spine-generic and neck positions are B's tests, so the stage scores them only with `{"frozen": True}`, once B is final.
+
+**`spinebench/baselines.py`: baselines 3 and 4.**
+- **Baseline 3, two-stage (`baseline-two-stage`):** M_mix's masks with TotalSpineSeg's levels. Each body or disc of M_mix takes the TotalSpineSeg level covering most of its voxels; one it does not overlap keeps no level. The masks are M_mix's exactly, so only level identification differs. `evaluate --tool two-stage` scores it.
+- **Baseline 4, naive pooling (`b-prepare` with `"naive": True`, dataset 202):** the same cases and folds as B, but every label is forced onto one of B's classes by heuristics, and the model trains with B's trainer. With single classes, the marginal loss is nnU-Net's own.
+  - CSpineSeg's bodies are counted down from C2. Its background stays background, posterior elements included: exactly the conflict B's label sets avoid.
+  - whole-spine's and spine-generic's vertebrae are cut into body and posterior elements by A's canal rule.
+  - SPIDER's lowest vertebra is taken as L5.
+  - Unnamed voxels carry no loss.
+
+**Not built:** the optional SPIDER grand-challenge container. Everything else in B's plan has code.
 
 ## Running the public tools (A)
 
