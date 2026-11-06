@@ -8,8 +8,12 @@ the sets of fine classes they may stand for (spinebench.multidataset), never con
   whose own set rules them out, so a CSpineSeg background voxel, which may be an unlabelled T3 body, is no false
   positive for T3. Each protocol's background label is left out, as nnU-Net leaves out background.
 
-Voxels are weighted by their protocol's weight. The two shared labels (outside the image, unknown values) enter
-the cross-entropy only. Needs PyTorch; label_sets is the parsed label_sets.json.
+Weights are absolute: a voxel's cross-entropy is multiplied by its protocol's weight and averaged over every
+labelled voxel, and each protocol's Dice is multiplied by its weight and averaged over the protocols in the batch.
+So silver labels at 0.5 count half, whatever else is in the batch; dividing by the weights instead, as nnU-Net's
+class weights do, would cancel them in every batch of one protocol. The two shared labels (outside the image,
+unknown values) enter the cross-entropy only, outside the image at weight 1. Needs PyTorch; label_sets is the
+parsed label_sets.json.
 """
 
 from __future__ import annotations
@@ -65,20 +69,21 @@ class MarginalLoss(nn.Module):
     def _forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         members = torch.movedim(self.members[target], -1, 1)  # B x fine x ...: the classes each voxel's set allows
         nll = torch.logsumexp(logits, 1) - torch.logsumexp(logits.masked_fill(~members, float("-inf")), 1)
-        weight = self.weight_of[target] * (target != UNKNOWN)  # an unknown voxel allows every class: no information
-        ce = (nll * weight).sum() / weight.sum().clamp_min(1e-8)
+        known = target != UNKNOWN  # an unknown voxel allows every class: no information
+        ce = (nll * self.weight_of[target] * known).sum() / known.sum().clamp_min(1)
         if not self.weight_dice:
             return self.weight_ce * ce
         return self.weight_ce * ce - self.weight_dice * self.dice(torch.softmax(logits, 1), target, members)
 
     def dice(self, probabilities: torch.Tensor, target: torch.Tensor, members: torch.Tensor) -> torch.Tensor:
-        """Mean marginal Dice, weighted by protocol. All labelled voxels of a sample follow one protocol."""
+        """Each protocol's mean marginal Dice times its weight, averaged over the protocols in the batch. All
+        labelled voxels of a sample follow one protocol."""
 
         ruled_out = probabilities * ~members  # probability on classes the voxel's own set rules out
         sample_protocol = self.protocol_of[target].flatten(1).max(1).values
         axes = tuple(range(2, probabilities.ndim))
         total = probabilities.new_zeros(())
-        weights = probabilities.new_zeros(())
+        present = 0
         for protocol in sample_protocol.unique().tolist():
             labels = self.dice_ids[protocol].to(target.device) if protocol >= 0 else None
             if labels is None or labels.numel() == 0:
@@ -95,8 +100,8 @@ class MarginalLoss(nn.Module):
                 tp, fp, fn = tp.sum(0), fp.sum(0), fn.sum(0)
             dc = (2 * tp + self.smooth) / (2 * tp + fp + fn + self.smooth).clamp_min(1e-8)
             total = total + self.protocol_weight[protocol] * dc.mean()
-            weights = weights + self.protocol_weight[protocol]
-        return total / weights if weights > 0 else total
+            present += 1
+        return total / present if present else total
 
     @torch.no_grad()
     def group_counts(self, logits: torch.Tensor, target: torch.Tensor) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

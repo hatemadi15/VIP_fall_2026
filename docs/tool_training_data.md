@@ -83,6 +83,7 @@ This updates the 2026-10-23 matrix in Section 7 of the [literature review](liter
 | MRI-CORE (Duke-110K pre-training) | **U** (exam overlap unlikely) | N | N | E | N | N | N | All but CSpineSeg; CSpineSeg only once the authors rule out overlap. It needs fine-tuning anyway | README claims Apache-2.0; no LICENSE file |
 | SegmentAnyBone (Duke, 2018 data) | N | N | N | E | N | N | N | All seven | CC BY-NC 4.0 |
 | CSpineSeg's descriptor nnU-Net; False Confidence M_mix and M_gold | T | N | N | N | N | N | N | Only held-out expert exams, as in-domain references | On request; not released |
+| B, the team's model (plan, Section 5.3) | T (development and silver exams; never a test patient's) | T, by site group: 5 folds over 36 groups of the 43 sites, joined where one person was scanned at several | T, by subject: 5 folds | T (public T2) | N | N | N | CSpineSeg test exams (ensemble and each fold model); spine-generic and whole-spine only out of fold, each subject by the fold model that never saw its site group or itself; neck positions; SPIDER hidden test | The team's |
 | AAI-521 course 3D U-Net v1.7.2 (public since 2025-11-24) | T (gold and silver mixed) | N | N | N | N | N | N | Never CSpineSeg | MIT |
 | Any model trained on MedSegMNIST `spine3d` (Zenodo or Hugging Face copy) | T | N | N | N | N | N | N | Never CSpineSeg | Data CC-BY-SA-4.0 |
 | RSNA solutions pretrained on the Lumbar Coordinate Dataset (from the review) | — | — | — | T (keypoints on 209 T2 scans) | — | T | — | Not public SPIDER | See each solution |

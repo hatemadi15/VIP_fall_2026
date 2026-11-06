@@ -17,6 +17,7 @@ Stages:
   nnunet-train     train folds, stopping inside the session and resuming from the last checkpoint;
                    "trainer": "b" trains B
   nnunet-predict   predict the test images with trained folds; "trainer": "b" for B
+  b-collect        gather B's out-of-fold predictions (spine-generic, whole-spine, CSpineSeg development)
   points-review    check every annotator's points and compare the two annotators
   points-finalize  merge the points with the adjudications into the final level reference
   score            score every tool and model on the test exams and summarize them
@@ -42,7 +43,11 @@ MANIFEST_SHA256 = "bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d
 NNUNET = "nnunetv2==2.8.1"
 PLANS, PLANNER, CONFIGURATION = "nnUNetResEncUNetMPlans", "nnUNetPlannerResEncM", "3d_fullres"
 TRAINER = "nnUNetTrainer_spinebench"
-B_TRAINER = "nnUNetTrainer_spinebenchB"  # spinebench/b_trainer.py
+# B's trainer and its ablation arms (spinebench/b_trainer.py), by the name a stage's "trainer" option takes.
+B_TRAINERS = {"b": "nnUNetTrainer_spinebenchB", "b-uniform": "nnUNetTrainer_spinebenchB_uniform",
+              "b-perdataset": "nnUNetTrainer_spinebenchB_perdataset",
+              "b-equalweights": "nnUNetTrainer_spinebenchB_equalweights"}
+B_TRAINER = B_TRAINERS["b"]
 B_DATASET_ID = 201
 SESSION_HOURS = 11.0  # stop starting work after this, inside Kaggle's 12-hour session, so the output is saved
 POINTS_DATASET = "cspineseg-level-points"
@@ -395,7 +400,7 @@ def spider_root() -> Path:
     return match.parent.parent
 
 
-def b_cases(heldout: float = 0.2, spider_series: tuple[str, ...] = ("t2",), limit: int | None = None):
+def b_cases(heldout: float = 0.0, spider_series: tuple[str, ...] = ("t2",), limit: int | None = None):
     """Every case B trains or is tested on, from the attached datasets, and the problems met finding them."""
 
     from . import multidataset as md
@@ -421,11 +426,12 @@ def b_cases(heldout: float = 0.2, spider_series: tuple[str, ...] = ("t2",), limi
     return cases, problems
 
 
-def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int = B_DATASET_ID, heldout: float = 0.2,
+def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int = B_DATASET_ID, heldout: float = 0.0,
                     spider_series: tuple[str, ...] = ("t2",), limit: int | None = None, workers: int = 4) -> None:
     """B's nnU-Net data (plan, Section 5.3; spinebench.multidataset): CSpineSeg's development and silver exams,
-    whole-spine (a fifth of its subjects held out as an internal test), spine-generic (folds grouped by site) and
-    SPIDER's public T2 studies; CSpineSeg's 76 test exams and the neck-positions images as test images.
+    whole-spine (folds by subject), spine-generic (folds by site group, balanced over vendors) and SPIDER's public T2
+    studies; CSpineSeg's 76 test exams and the neck-positions images as test images. B is scored on whole-spine and
+    spine-generic out of fold (b-collect), so nothing is held out unless heldout says so.
 
     Attach CSpineSeg, the code, whole-spine, spine-generic, SPIDER and neck positions. The preprocessed data may
     not fit one notebook's 20 GB output, so it can be made in parts: run this stage once per part, with
@@ -521,10 +527,10 @@ def b_trainer_shim(package_parent: Path) -> str:
     in fresh processes, so it puts the folder holding spinebench on the path first."""
 
     folder = str(package_parent)
-    return (f'"""Written by spinebench.kaggle: {B_TRAINER} lives in spinebench.b_trainer."""\n'
+    return (f'"""Written by spinebench.kaggle: B\'s trainers live in spinebench.b_trainer."""\n'
             "import sys\n\n"
             f"if {folder!r} not in sys.path:\n    sys.path.insert(0, {folder!r})\n\n"
-            f"from spinebench.b_trainer import {B_TRAINER}  # noqa: E402,F401\n")
+            f"from spinebench.b_trainer import {', '.join(B_TRAINERS.values())}  # noqa: E402,F401\n")
 
 
 def install_b_trainer() -> Path:
@@ -536,15 +542,16 @@ def install_b_trainer() -> Path:
 
 
 def nnunet_trainer(trainer: str, base_trainer: str = "nnUNetTrainer") -> str:
-    """Install a trainer and return its class name: "spinebench" for the in-domain references, "b" for B."""
+    """Install a trainer and return its class name: "spinebench" for the in-domain references, "b" for B, or one
+    of B's ablation arms (B_TRAINERS)."""
 
-    if trainer == "b":
+    if trainer in B_TRAINERS:
         install_b_trainer()
-        return B_TRAINER
+        return B_TRAINERS[trainer]
     if trainer == "spinebench":
         install_trainer(base_trainer)
         return TRAINER
-    raise SystemExit(f"Unknown trainer {trainer!r}; choose spinebench or b")
+    raise SystemExit(f"Unknown trainer {trainer!r}; choose spinebench, {', '.join(B_TRAINERS)}")
 
 
 def fold_dir(results: Path, dataset_id: int, fold: int, trainer: str = TRAINER) -> Path | None:
@@ -617,9 +624,10 @@ def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, 
 
 def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), base_trainer: str = "nnUNetTrainer_250epochs",
                        hours: float = SESSION_HOURS, smoke: bool = False, torch_compile: bool = False, tries: int = 3,
-                       report_minutes: float = 15.0, trainer: str = "spinebench") -> None:
+                       report_minutes: float = 15.0, trainer: str | tuple[str, ...] = "spinebench") -> None:
     """Train the folds side by side, one per GPU. A fold that fails is started again from its last checkpoint,
-    up to tries times in all.
+    up to tries times in all. trainer may name several trainers, which train side by side too: every trainer
+    with every fold, at most one run per GPU.
 
     Every model trains for 250 epochs unless base_trainer says otherwise (plan, Section 5.7): on a T4, ResEnc-M
     takes about 1.2 s per iteration, so nnU-Net's 1,000 epochs of 250 would take about 85 hours per fold. Use the
@@ -628,11 +636,12 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
     crashed at start-up; with it off, both folds trained with the GPUs at 100%.
 
     trainer "b" trains B (spinebench/b_trainer.py, which sets its own 250 epochs) on the b-prepare data, dataset 201:
-    attach every part of that run."""
+    attach every part of that run. Its ablation arms ("b-uniform", "b-perdataset", "b-equalweights") have their
+    own model folders, so ("b", "b-uniform") with folds (0,) trains both arms of fold 0, one per T4."""
 
     started = time.time()
     pip(NNUNET)
-    name = nnunet_trainer(trainer, base_trainer)
+    names = [nnunet_trainer(t, base_trainer) for t in ((trainer,) if isinstance(trainer, str) else trainer)]
     preprocessed = SCRATCH / "nnUNet_preprocessed"  # nnU-Net unpacks the data next to it, so it must be writable
     merge_preprocessed(preprocessed)
     results = WORKING / "nnUNet_results"
@@ -643,16 +652,17 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
     if smoke:
         os.environ.update({"SPINEBENCH_EPOCHS": "2", "SPINEBENCH_ITERATIONS": "2", "SPINEBENCH_VAL_ITERATIONS": "1",
                            "SPINEBENCH_SAVE_EVERY": "1"})
-    commands, restarts = [], []
-    for slot, fold in enumerate(folds):
+    commands, restarts, launched = [], [], []
+    runs = [(name, fold) for name in names for fold in folds]
+    for slot, (name, fold) in enumerate(runs):
         existing = fold_dir(results, dataset_id, fold, name)
         if existing is not None and (existing / "checkpoint_final.pth").exists():
-            log(f"fold {fold} already finished")
+            log(f"{name} fold {fold} already finished")
             continue
         command = ["nnUNetv2_train", str(dataset_id), CONFIGURATION, str(fold), "-p", PLANS, "-tr", name]
         if not gpus:
             command += ["-device", "cpu"]
-        env = nnunet_env(SCRATCH / "nnUNet_raw", preprocessed, results, processes=2 if len(folds) > 1 else None)
+        env = nnunet_env(SCRATCH / "nnUNet_raw", preprocessed, results, processes=2 if len(runs) > 1 else None)
         env["nnUNet_compile"] = "t" if torch_compile else "f"
         if gpus:
             env["CUDA_VISIBLE_DEVICES"] = str(slot % gpus)
@@ -660,28 +670,31 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
         resume = existing is not None and (existing / "checkpoint_latest.pth").exists()
         commands.append((command + ["--c"] if resume else command, env))
         restarts.append((command + ["--c"], env))
+        launched.append((name, fold))
         log("training:", " ".join(commands[-1][0]), f"on {'GPU ' + env['CUDA_VISIBLE_DEVICES'] if gpus else 'CPU'}")
     if len(commands) > max(gpus, 1):
-        raise SystemExit(f"{len(commands)} folds but {max(gpus, 1)} device(s): train at most one fold per GPU at once.")
+        raise SystemExit(f"{len(commands)} runs but {max(gpus, 1)} device(s): train at most one fold per GPU at once.")
     codes = run_until(commands, started + hours * 3600, restarts=restarts, tries=tries,
                       report_every=report_minutes * 60 if gpus else None)
-    for (command, _), code in zip(commands, codes):
-        fold = command[3]
+    for (name, fold), code in zip(launched, codes):
+        label = f"fold {fold}" if len(names) == 1 else f"{name} fold {fold}"
         state = ("stopped at the time budget; attach this version's output and run again to continue" if code is None
                  else "finished" if code == 0 else f"failed with exit code {code}")
-        log(f"fold {fold}: {state}")
-        progress = fold_dir(results, dataset_id, int(fold), name)
+        log(f"{label}: {state}")
+        progress = fold_dir(results, dataset_id, fold, name)
         if progress is not None:
             logs = sorted(progress.glob("training_log_*.txt"))
             if logs:
                 epochs = [line for line in logs[-1].read_text(errors="ignore").splitlines() if "Epoch time" in line]
-                log(f"fold {fold}: {len(epochs)} epochs this session; last: {epochs[-1].strip() if epochs else 'none'}")
+                log(f"{label}: {len(epochs)} epochs this session; last: {epochs[-1].strip() if epochs else 'none'}")
 
 
 def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), name: str | None = None,
                          checkpoint: str = "checkpoint_final.pth", trainer: str = "spinebench") -> None:
     """Predict the test images. For B (trainer "b", dataset 201), CSpineSeg's test exams go to predictions/<name>/
-    as for every model, and the other test sets (whole-spine's held-out subjects, neck positions) to subfolders."""
+    as for every model, and the other test sets (neck positions; whole-spine's held-out subjects, if b-prepare held
+    any out) to subfolders. B is reported per fold beside the ensemble, so for B run this once per fold,
+    {"folds": (k,), "name": "spinebench-b-fold<k>"}, and once with all five."""
 
     pip(NNUNET)
     trainer_name = nnunet_trainer(trainer)
@@ -691,7 +704,7 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
         raise SystemExit("Attach the nnunet-train output (nnUNet_results) and the nnunet-prepare output (nnUNet_raw).")
     mapping = json.loads((test_images.parent / "case_id_mapping.json").read_text())
     raw_name = test_images.parent.name
-    name = name or ("spinebench-b" if trainer == "b" else f"nnunet-{raw_name.split('_', 1)[1].lower()}")
+    name = name or (f"spinebench-{trainer}" if trainer in B_TRAINERS else f"nnunet-{raw_name.split('_', 1)[1].lower()}")
     scratch_out = SCRATCH / "nnunet_predictions"
     env = nnunet_env(SCRATCH / "nnUNet_raw", SCRATCH / "nnUNet_preprocessed", results)
     command = ["nnUNetv2_predict", "-i", str(test_images), "-o", str(scratch_out), "-d", str(dataset_id),
@@ -713,8 +726,39 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, folder / f"{stem}.nii.gz")
         moved[test_set or "cspineseg-test"] = moved.get(test_set or "cspineseg-test", 0) + 1
-    tool = "spinebench-b" if trainer == "b" else "cspineseg"
+    tool = "spinebench-b" if trainer in B_TRAINERS else "cspineseg"
     log(f"test predictions in {out}: {moved} (score them with --tool {tool})")
+
+
+def stage_b_collect(dataset_id: int = B_DATASET_ID, trainer: str = "b") -> None:
+    """Gather B's out-of-fold predictions: each fold's validation cases, predicted by the fold model that never saw
+    them (nor, for spine-generic, their site group), from nnU-Net's fold_<k>/validation exports. They go to
+    predictions/spinebench-<trainer>-oof/<dataset>/<name>.nii.gz, with folds.csv giving each case's fold. These
+    are B's spine-generic and whole-spine results, and its CSpineSeg development predictions. Attach the training
+    output (every fold) and the part-1 output of b-prepare (for the case mapping)."""
+
+    results = first("nnUNet_results", depth=5)
+    raw = first(f"nnUNet_raw/Dataset{dataset_id:03d}_*/case_id_mapping.json", depth=6)
+    if results is None or raw is None:
+        raise SystemExit("Attach the training output (nnUNet_results) and b-prepare's part 1 (nnUNet_raw).")
+    entries = {m["case_id"]: m for m in json.loads(raw.read_text(encoding="utf-8"))}
+    model = f"{B_TRAINERS[trainer]}__{PLANS}__{CONFIGURATION}"
+    out = WORKING / "predictions" / f"spinebench-{trainer}-oof"
+    rows, counts = [], {}
+    for prediction in sorted(results.glob(f"Dataset{dataset_id:03d}_*/{model}/fold_*/validation/*.nii.gz")):
+        entry = entries.get(prediction.name.removesuffix(".nii.gz"))
+        if entry is None:
+            continue
+        fold = prediction.parent.parent.name.removeprefix("fold_")
+        target = out / entry["dataset"] / f"{entry['output_name']}.nii.gz"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(prediction, target)
+        rows.append({"dataset": entry["dataset"], "name": entry["output_name"], "fold": fold})
+        counts[f"{entry['dataset']} fold {fold}"] = counts.get(f"{entry['dataset']} fold {fold}", 0) + 1
+    if not rows:
+        raise SystemExit(f"No validation predictions of {model} found: did every fold finish training?")
+    write_csv(rows, out / "folds.csv")
+    log(f"out-of-fold predictions in {out}:", dict(sorted(counts.items())))
 
 
 def points_root() -> Path:
@@ -804,7 +848,7 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "nnunet-train": stage_nnunet_train,
-    "nnunet-predict": stage_nnunet_predict, "points-review": stage_points_review,
+    "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect, "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score,
 }
 

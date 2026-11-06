@@ -270,6 +270,7 @@ B is the paper, and A is the internal benchmark it reports in full: A's numbers 
 - **Test set:** the 76 expert exams of the False Confidence gold test split. All headline numbers in A, B and D come from these exams.
 - **Test patients:** every exam of a test patient stays out of all training, tuning, pretraining and rule development. That would include any of the 83 expert exams outside the False Confidence files, and any silver exam. The split manifest found none: no test patient has another exam in CSpineSeg.
 - **Development set:** all other expert exams, 414 of them, including the 10 practice exams for the annotators. Every rule (the body-only mapping, thresholds, post-processing) is fixed on these before any test score is read.
+- **B's model choices (decided 2026-11-06):** ablations, the checkpoint and any rule of B's are judged only on CSpineSeg development exams (fold validation Dice, and the points on the 10 practice exams once placed) and on whole-spine's out-of-fold agreement. Nothing measured on spine-generic or the neck-positions set enters a choice, because those are B's tests (Section 5.3).
 - **Silver pool:** the model-generated masks of non-test patients, all 764 of them, for B's semi-supervision only. They are never test truth.
 - **Excluded:** the one localizer series, which leaves 1,254 usable exams. It is one of the 491 expert exams, so 490 expert exams are usable.
 - **Manifest:** written by `python -m spinebench splits` on 2026-10-30, in the private Kaggle notebook `hatemmadi/spinebench-cspineseg-splits`, with every input check passing. It covers 1,255 exams from 1,232 patients, and its SHA-256 is `bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d8db`. It lists patient-level IDs, so it stays in that notebook's output.
@@ -354,6 +355,8 @@ Each dataset's labels are read as unions over that set, through a marginal loss,
 - spine-generic's manual T2w and T1w disc points;
 - the neck-positions set's manual disc points.
 
+**B learns from TotalSpineSeg's levels.** spine-generic's level masks are TotalSpineSeg output, and whole-spine's were corrected from an early TotalSpineSeg model. So on CSpineSeg, B against TotalSpineSeg is partly a student against its teacher, and B can inherit TotalSpineSeg's systematic naming errors. The paper says so, and the failure analysis checks for errors the two share.
+
 **Baselines.**
 1. nnU-Net on CSpineSeg expert exams only (the M_gold reproduction).
 2. The same on expert plus silver exams (the M_mix reproduction).
@@ -365,27 +368,34 @@ Each dataset's labels are read as unions over that set, through a marginal loss,
 
 | Test set | Role | What it measures |
 |---|---|---|
-| CSpineSeg test (76 exams) | Primary | Disc and body Dice and normalized surface Dice; level accuracy against the team's points |
-| spine-generic (43 sites, three vendors) | External | Level accuracy against the manual disc points, by vendor and site |
+| CSpineSeg test (76 exams) | Primary | Disc and body Dice and normalized surface Dice; level accuracy against the team's points. Reported for the 5-fold ensemble and for each fold model |
+| spine-generic (43 sites, three vendors) | Held-out sites, out of fold: B trains on spine-generic, so each subject is scored by the fold model that never saw its site group | B's level accuracy against the manual disc points, by vendor and site, with a site-clustered bootstrap. B's robustness only, not a comparison with the tools: every site follows one harmonised protocol, so B is in-domain there and the tools are not |
 | Neck positions (10 people, 3 postures) | External, small | Level stability across posture, against the manual disc points |
-| whole-spine 1.1.6 | Internal held-out, by subject | Agreement with manually corrected TotalSpineSeg-pipeline labels; not an external test |
+| whole-spine 1.1.6 | Internal, out of fold by subject: all 56 subjects | Agreement with manually corrected TotalSpineSeg-pipeline labels; an internal consistency check, not an external test |
 | SPIDER hidden test (39 studies) | Optional | Lumbar performance. Needs lumbar output, a canal class and a Docker submission, limited to one a month and five in total |
 
 The multi-scanner lumbar set is dropped from B until its licence is confirmed and a copy exists.
 
-**Claim to aim for.** On the 76 expert-labelled test exams, B identifies cervical levels more accurately than every public tool, against references no tool produced. Its disc and body Dice is non-inferior to the in-domain nnU-Net, with a margin of 0.01 macro Dice (Section 5.6). Its level accuracy holds across spine-generic's 43 sites. Dice against the public tools is reported but not used for a "beats" claim, because they were built for other label protocols.
+**Claim to aim for.** On the 76 expert-labelled test exams, B identifies cervical levels more accurately than every public tool, against references no tool produced. Its disc and body Dice is non-inferior to the in-domain nnU-Net, M_mix (the comparator, fixed on 2026-11-06), with a margin of 0.01 macro Dice (Section 5.6). Its level accuracy holds across spine-generic's 43 sites. That claim is about B's fold models, scored out of fold; the final ensemble has seen every site, so it is not scored on spine-generic. Dice against the public tools is reported but not used for a "beats" claim, because they were built for other label protocols.
 
 **Compute.**
 - ResEnc-M 3d_fullres, which fits Kaggle's 16 GB T4s. ResEnc-L, which needs about 24 GB, is out because all compute runs on Kaggle.
 - Ablations run single-fold; only the final model gets five folds (Section 5.7).
 
-**Implementation (2026-11-06).** `spinebench/multidataset.py`, `marginal.py` and `b_trainer.py` build B as described above; [spinebench.md](spinebench.md#bs-model) has the details. A full run with nnU-Net 2.8.1 on a CPU, on synthetic data, covered every step: planning, preprocessing, training, validation and prediction. It has not run on Kaggle yet. Three choices were made in the code and need the team's agreement before the first real training run:
-- **spine-generic is both training data and the 43-site test.** Its folds are grouped by site, so every subject's level accuracy comes from the fold model that never saw that subject's site. The alternative is to hold some sites out of training entirely.
-- **whole-spine's internal test:** a fifth of its subjects, picked by a hash of the subject ID.
-- **Loss weights and sampling:**
-  - loss weights 1.0 for expert labels, 0.75 for manually corrected or expert-supervised ones, 0.5 for silver;
-  - square-root sampling across datasets, so whole-spine, the smallest level-labelled set (about 45 training subjects), supplies about one training case in ten rather than one in forty;
-  - both are starting values, to fix by ablation on development data.
+**Implementation (2026-11-06).** `spinebench/multidataset.py`, `marginal.py` and `b_trainer.py` build B as described above; [spinebench.md](spinebench.md#bs-model) has the details. A full run with nnU-Net 2.8.1 on a CPU, on synthetic data, covered every step: planning, preprocessing, training, validation and prediction. It has not run on Kaggle yet.
+
+**Decided 2026-11-06, after an independent review of the code.**
+- **spine-generic stays training data and is the 43-site test, scored out of fold.** Holding whole sites out instead would leave about 6 to 10 sites, too few for a claim about sites.
+  - Fold groups are participants.tsv's 43 `institution_id` sites, joined where one person was scanned at several sites under different subject IDs (same sex, age, height and weight; Tokyo-01, for example, has three IDs). That makes 36 groups.
+  - Folds are balanced over scanner vendors: on data-multi-subject@1c7f204, every fold holds GE, Philips and Siemens subjects, 44 to 60 subjects in all.
+- **whole-spine holds nothing out.** All 56 subjects are scored out of fold, each by the fold model that never saw the subject. A fixed hold-out would have taken a fifth of B's only manually corrected level labels for a test on about 11 subjects, and a hash gives anywhere from about 6 to 17.
+- **Loss weights are absolute.** The first version divided by the weights it applied, so in any batch of one protocol they cancelled. Now a voxel's cross-entropy is multiplied by its protocol's weight and averaged over all labelled voxels, and each protocol's Dice by its weight, averaged over the protocols present. The values stay at 1.0 for expert labels, 0.75 for manually corrected or expert-supervised ones and 0.5 for silver.
+- **Sampling is square-root per protocol, not per dataset.**
+  - CSpineSeg's expert exams then get about 24% of the draws rather than 17%.
+  - whole-spine, with all 56 subjects, gets about one draw in twelve, against one in thirty under nnU-Net's uniform draw.
+  - These shares use about 414 expert and 764 silver CSpineSeg exams, 267 spine-generic subjects and 218 SPIDER T2 series.
+- **The first GPU session is an ablation.** It trains fold 0 with square-root sampling on one T4 and nnU-Net's uniform draw on the other (trainers `b` and `b-uniform`). Both are judged on CSpineSeg development Dice only (Section 5.1). B sees about half as many CSpineSeg exams as M_mix, so this tests the Dice non-inferiority risk before five folds are spent.
+- **Later ablations:** sampling per dataset (`b-perdataset`), all weights 1 (`b-equalweights`), and the dataset token.
 
 ### 5.4 Direction D (optional): degeneration grading on cervical MRI
 
@@ -480,7 +490,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 - **Unit and intervals:** the unit is the patient. Every metric gets a 95% confidence interval from a patient-level bootstrap with 2,000 resamples.
 - **Primary comparisons, named in advance:**
   1. B's level-identification accuracy against each public tool on the 76 test exams, paired by exam.
-  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net, with a margin of 0.01. On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
+  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net M_mix (fixed as the comparator on 2026-11-06), with a margin of 0.01. On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
 
   Holm's correction applies within this primary family. Everything else is exploratory.
 - **Level accuracy:** per level and per exam, with Wilson intervals clustered by patient.
