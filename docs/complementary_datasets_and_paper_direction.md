@@ -2,17 +2,17 @@
 
 **Step 3 of the CSpineSeg project.** Search date: 2026-09-30.
 **Anchor dataset:** Duke CSpineSeg, MIDRC DOI [10.60701/H6K0-A61V](https://doi.org/10.60701/H6K0-A61V).
-**Assumptions agreed with the team (revised 2026-10-30):** we have MIDRC access; all compute runs on Kaggle; radiologist time is optional, and only D depends on it.
+**Assumptions agreed with the team (revised 2026-11-06):** we have MIDRC access; all compute runs on Kaggle; radiologist time is optional, and only D depends on it; there is one paper, B, and A is its internal benchmark.
 
 ## Recommendation in one paragraph
 
-Pursue two core directions, with a third as an option:
+Pursue one paper, B, built on an internal benchmark A, with a third direction as an option:
 
-- **A. Benchmark.** Test public spine-MRI segmentation tools against CSpineSeg's expert masks.
-- **B. Multi-dataset model.** Build a level-aware cervical model trained across datasets that use conflicting label protocols.
+- **B. Multi-dataset model: the paper.** Build a level-aware cervical model trained across datasets that use conflicting label protocols.
+- **A. Benchmark: inside B.** Test public spine-MRI segmentation tools against CSpineSeg's expert masks. A is not a paper of its own: it is B's internal benchmark, and B documents it in full, with its own methods and results sections (decided 2026-11-06).
 - **D, optional. Degeneration grading.** Grade cervical degeneration on CSpineSeg against new radiologist grades, comparing a grader trained on lumbar MRI with one trained on cervical MRI.
 
-A and B together make the core paper, and neither needs a radiologist. They use public data plus level points that two trained team members place on the 76 test exams (Section 5.5), and they run on Kaggle (Section 5.7). The claim to aim for is that B identifies cervical levels more accurately than every public tool, with Dice non-inferior to an in-domain nnU-Net; it is not that B beats the tools' Dice (Section 5.3). D has the highest novelty: it would turn CSpineSeg from an anatomy-only resource into the first public cervical degeneration benchmark. It runs only if two radiologists commit the reading time and MIDRC says derived grades may be shared (Section 5.4).
+A and B together make the paper, and neither needs a radiologist. They use public data plus level points that two trained team members place on the 76 test exams (Section 5.5), and they run on Kaggle (Section 5.7). The claim to aim for is that B identifies cervical levels more accurately than every public tool, with Dice non-inferior to an in-domain nnU-Net; it is not that B beats the tools' Dice (Section 5.3). D has the highest novelty: it would turn CSpineSeg from an anatomy-only resource into the first public cervical degeneration benchmark. It runs only if two radiologists commit the reading time and MIDRC says derived grades may be shared (Section 5.4).
 
 Beating the published CSpineSeg Dice by itself is **not** recommended as a paper goal (see Section 1). We also advise against making silver-label quality control the headline contribution. Nobody has yet detected or corrected CSpineSeg's silver masks, but the DTU group behind False Confidence has the provenance pipeline and a label-error method (Section 1.5), so it could get there first.
 
@@ -242,7 +242,9 @@ CSpineSeg and five of the datasets above have private copies on Kaggle, so a not
 
 ---
 
-## 5. Recommended direction: A + B, with D optional
+## 5. Recommended direction: one paper, B, with A inside it and D optional
+
+**Revised 2026-11-06: one paper.** B is the paper and the goal of the work. A is no longer a separate paper: it is B's internal benchmark, run exactly as Section 5.2 describes and documented in full in B, with its own methods, results and failure analysis. The MIDL 2027 submission of A is dropped, and with it A's 13 November go/no-go and its 30 November and 4 December deadlines (Section 5.8).
 
 **Revised 2026-10-30.** This section changed after an independent review of the plan and two team decisions: radiologist involvement is optional, and all compute runs on Kaggle.
 - A and B no longer need a radiologist. Their level references are points placed by two trained team members (Section 5.5).
@@ -262,7 +264,7 @@ flowchart LR
     B -.->|"ablation D3"| D
 ```
 
-A and B are the core paper. D runs only if two radiologists commit the reading time in Section 5.5. D takes its crops from a public tool that never saw CSpineSeg, so it does not have to wait for B. The pattern still follows the earlier AUBMC CT paper: localize anatomy, assign levels, then make per-level predictions.
+B is the paper, and A is the internal benchmark it reports in full: A's numbers are the baselines B must beat on level identification. D runs only if two radiologists commit the reading time in Section 5.5. D takes its crops from a public tool that never saw CSpineSeg, so it does not have to wait for B. The pattern still follows the earlier AUBMC CT paper: localize anatomy, assign levels, then make per-level predictions.
 
 **Shared data and splits.** Every CSpineSeg subset is defined by patient ID, never by exam.
 - **Test set:** the 76 expert exams of the False Confidence gold test split. All headline numbers in A, B and D come from these exams.
@@ -273,7 +275,9 @@ A and B are the core paper. D runs only if two radiologists commit the reading t
 - **Manifest:** written by `python -m spinebench splits` on 2026-10-30, in the private Kaggle notebook `hatemmadi/spinebench-cspineseg-splits`, with every input check passing. It covers 1,255 exams from 1,232 patients, and its SHA-256 is `bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d8db`. It lists patient-level IDs, so it stays in that notebook's output.
 - **Descriptive set:** all 491 expert exams, for a secondary table that covers the public tools only.
 
-### 5.2 Direction A: benchmark public tools on CSpineSeg expert masks
+### 5.2 A, B's internal benchmark: public tools on CSpineSeg expert masks
+
+A is run in full, as below, and reported inside B's paper rather than as a paper of its own (Section 5). Nothing in its protocol changes: the same exams, tools, rules and metrics, fixed on development exams before any test score is read.
 
 **Question.** How well do public spine-MRI tools segment the cervical spine and identify its levels on expert-labelled clinical MRI, and where do they fail?
 
@@ -312,8 +316,8 @@ A and B are the core paper. D runs only if two radiologists commit the reading t
   - On the 76 test exams: the fusion, hardware and field-of-view flags from the annotation pass, plus scanner, field strength, age and sex from the metadata.
   - On the 491 exams: metadata subgroups only, since nobody flags the other 415.
 
-**Output.**
-- The first cervical expert-label benchmark of these tools, with a reproducible evaluation script.
+**What B's paper reports from A.**
+- The first cervical expert-label benchmark of these tools, with a reproducible evaluation script: its own methods and results sections in B, not a short baseline table.
 - The contamination account in [tool_training_data.md](tool_training_data.md).
 - A table that reports the official and the 3D Dice for every model on the public split, so the two published baselines can finally be compared.
 - The baselines B must beat.
@@ -374,6 +378,14 @@ The multi-scanner lumbar set is dropped from B until its licence is confirmed an
 **Compute.**
 - ResEnc-M 3d_fullres, which fits Kaggle's 16 GB T4s. ResEnc-L, which needs about 24 GB, is out because all compute runs on Kaggle.
 - Ablations run single-fold; only the final model gets five folds (Section 5.7).
+
+**Implementation (2026-11-06).** `spinebench/multidataset.py`, `marginal.py` and `b_trainer.py` build B as described above; [spinebench.md](spinebench.md#bs-model) has the details. A full run with nnU-Net 2.8.1 on a CPU, on synthetic data, covered every step: planning, preprocessing, training, validation and prediction. It has not run on Kaggle yet. Three choices were made in the code and need the team's agreement before the first real training run:
+- **spine-generic is both training data and the 43-site test.** Its folds are grouped by site, so every subject's level accuracy comes from the fold model that never saw that subject's site. The alternative is to hold some sites out of training entirely.
+- **whole-spine's internal test:** a fifth of its subjects, picked by a hash of the subject ID.
+- **Loss weights and sampling:**
+  - loss weights 1.0 for expert labels, 0.75 for manually corrected or expert-supervised ones, 0.5 for silver;
+  - square-root sampling across datasets, so whole-spine, the smallest level-labelled set (about 45 training subjects), supplies about one training case in ten rather than one in forty;
+  - both are starting values, to fix by ablation on development data.
 
 ### 5.4 Direction D (optional): degeneration grading on cervical MRI
 
@@ -515,36 +527,29 @@ All compute runs on Kaggle (decided 2026-10-30). The [Kaggle runbook](kaggle_run
 
 The schedule assumes the semester ends in mid-December (confirm the date) and that the project continues into Spring 2027. MICCAI 2027's deadline is expected in late February 2027 but is not yet announced.
 
-**Decided on 2026-10-30: A targets MIDL 2027.**
-- **The venue:** MIDL's full-paper deadline is 4 December 2026, with abstract registration on 30 November (Appendix A). Its Special Track for clinical translation and validation takes rigorous evaluation studies of up to 14 pages without requiring methodological novelty, which suits A.
-- **Why early:** an early paper protects A against the groups one step away from it (Section 5.9).
-- **Dual submission:** MIDL publishes full papers in PMLR and bars substantially similar work from simultaneous submission ([author instructions](https://2027.midl.io/author-instructions)). Its decisions arrive on 12 February 2027, before MICCAI's expected deadline. If A is accepted, the MICCAI paper centres on B and cites A; if not, A folds back into A + B.
+**Decided on 2026-11-06: one paper, B, at MICCAI 2027, with A inside it.** This replaces the decision of 2026-10-30 to send A to MIDL 2027 on its own. B is the goal of the work, so A's benchmark goes into B's paper in full instead of a separate MIDL paper.
+- **No MIDL deadlines:** the 13 November go/no-go, the 30 November abstract and the 4 December paper are dropped.
+- **A still freezes first:** A's protocol and results are frozen on 11 December, before B's final numbers. B's comparison against the tools then cannot shape A's rules.
+- **Before the test-exam points:** the IRB determination is recorded, every annotator has a MIDRC account with the Data Use Agreement accepted, and the practice round is done.
+- **The cost:** A appears only when B does, so a cervical evaluation published by TotalSpineSeg's or SPINEPS's authors first would take some of A's novelty (Section 5.9).
 
-**Go/no-go on 13 November.** MIDL stays the target only if, by then:
-- the IRB determination is recorded and every annotator has a MIDRC account with the Data Use Agreement accepted;
-- the practice round is done;
-- the tools are running on the 491 expert exams.
-
-Otherwise A returns to the original timeline: adjudication and metrics through 11 December, the freeze on 11 December, and A + B at MICCAI 2027.
-
-| Dates | A | B | D (optional) |
+| Dates | A (internal benchmark) | B (the paper) | D (optional) |
 |---|---|---|---|
 | Week 0: Oct 30 – Nov 6 | The week-0 actions in Section 6, above all the IRB determination and the annotators' MIDRC accounts; install and pin the tools on Kaggle; the practice round on the manifest's 10 practice exams | Data loaders and the label-space table; measure the time per epoch | Ask the radiologists; if they agree, write the protocol and start the IRB question |
-| Nov 9 – Nov 20 | Run every tool on the 491 expert exams; fix the body-only rule on development exams; two annotators place points on the 76 test exams; **go/no-go for MIDL on Nov 13** | Baselines 1–2, single fold | Pilot 10 exams, if the radiologists agreed |
-| Nov 23 – Nov 30 | Adjudicate the points; compute the metrics; failure analysis; **freeze A and register the MIDL abstract by Nov 30** | Marginal-loss model; single-fold ablations; baselines 3–4 | Reading of the 76 test exams begins |
-| Dec 1 – Dec 4 | Write A; **submit it to MIDL by Dec 4** | As above | Reading continues |
-| Dec 7 – semester end | A is the semester deliverable | Start the final five-fold runs on Kaggle, spread across the team's accounts | Reading continues |
-| January 2027 | MIDL rebuttal, 18–24 January | External tests (spine-generic, neck positions); whole-spine internal test; optional SPIDER container dry run | Finish the double reads and adjudication; D1 |
-| February 2027 | MIDL decision on Feb 12 | Submit to MICCAI 2027: B if A was accepted at MIDL, otherwise A + B; optional single SPIDER submission | D2–D4; a companion paper later (Radiology: AI or Medical Image Analysis) |
+| Nov 9 – Nov 20 | Run every tool on the 490 usable expert exams; fix the body-only rule on development exams; two annotators place points on the 76 test exams | Baselines 1–2, single fold; B's data on Kaggle | Pilot 10 exams, if the radiologists agreed |
+| Nov 23 – Dec 11 | Adjudicate the points; compute the metrics; failure analysis; **freeze A on Dec 11** | Marginal-loss model; single-fold ablations; baselines 3–4 | Reading of the 76 test exams begins |
+| Dec 11 – semester end | Write A's methods and results as B's benchmark sections: with B's code and single-fold results, the semester deliverable | Start the final five-fold runs on Kaggle, spread across the team's accounts | Reading continues |
+| January 2027 | Done; revise only if a reviewer-style read finds a problem | External tests (spine-generic, neck positions); whole-spine internal test; optional SPIDER container dry run | Finish the double reads and adjudication; D1 |
+| February 2027 | — | Submit A + B to MICCAI 2027; optional single SPIDER submission | D2–D4; a companion paper later (Radiology: AI or Medical Image Analysis) |
 
-If the project ends in December, A alone is the deliverable, and B and D become hand-over notes.
+If the project ends in December, A's frozen benchmark and B's code and single-fold results are the hand-over; no paper goes out without B.
 
 ### 5.9 Risks and mitigations
 
 | Risk | Mitigation |
 |---|---|
-| TotalSpineSeg or SPINEPS publish their own cervical evaluation | Speed on A: submit it to MIDL 2027 (freeze by Nov 30), or freeze it by Dec 11 if the go/no-go fails. The unique assets are CSpineSeg's expert masks and the team's level points |
-| The IRB determination or the annotators' MIDRC accounts come late | The 13 November go/no-go returns A to the 11 December freeze, with A + B at MICCAI 2027 (Section 5.8) |
+| TotalSpineSeg or SPINEPS publish their own cervical evaluation | Accepted with the one-paper decision (Section 5.8): A is no longer rushed out alone. B's contribution, one model across conflicting protocols, does not depend on A being first, and A's unique assets stay CSpineSeg's expert masks and the team's level points |
+| The IRB determination or the annotators' MIDRC accounts come late | The points move later, but A still freezes before B's final numbers; if the 11 December freeze slips, B's January external tests absorb the time before the February deadline (Section 5.8) |
 | Reviewers object that the public tools follow other label protocols | The claim rests on level accuracy and on Dice non-inferiority to the in-domain model, not on beating the tools' Dice (Section 5.3) |
 | Errors in the team's level points | Two independent annotators and a third adjudicator, with agreement reported; radiologist review if available |
 | Radiologists unavailable | D stays optional; A and B do not depend on radiologists |
@@ -579,7 +584,7 @@ If the project ends in December, A alone is the deliverable, and B and D become 
 6. **Kaggle:** make a second team member an admin on every copy, and have every collaborator on the RSNA copy confirm they accepted the competition rules.
 7. **Outside groups:** ask Rhee et al. about their weights' licence, and contact the AUB MRI-ReportGenerator authors.
 8. **D:** decide whether it runs, by asking the radiologists for the hours in Section 5.5.
-9. **MIDL:** take the go/no-go on 13 November, and if it is a go, register A's abstract by 30 November (Section 5.8).
+9. **The paper:** B, with A's benchmark inside it, targets MICCAI 2027; A freezes on 11 December (Section 5.8). The MIDL plan for A is dropped (2026-11-06).
 
 **Done:**
 - CSpineSeg was downloaded with provenance on 2026-10-09, and the public datasets on 2026-10-16. All are on Kaggle (Section 3.4), and whole-spine was updated to snapshot 1.1.6 on 2026-10-23.
@@ -601,7 +606,7 @@ If the project ends in December, A alone is the deliverable, and B and D become 
 - **Descriptor's supplement:** its explanation for the 13 excluded per-level cases.
 - **RSNA 2022 cervical CT:** the number of studies with segmentation masks.
 - **Dataset licences:** the multi-scanner lumbar set. TotalSegmentator MRI's data are CC BY-NC-SA 2.0, and MMCSD's are CC BY 4.0 (both checked).
-- **Venue dates:** MICCAI 2027's deadline, which is not yet announced. MIDL 2027's are posted (Appendix A).
+- **Venue dates:** MICCAI 2027's deadline, which is not yet announced; it sets the date of the one paper (Appendix A).
 
 ---
 
@@ -611,10 +616,10 @@ Checked 2026-10-30 ([MIDL 2027 dates](https://2027.midl.io/important-dates), [MI
 
 | Venue | Deadline | Fit |
 |---|---|---|
-| ISBI 2027 | 4-page papers closed 26 Oct 2026; one-page abstracts 1 Feb 2027 | Abstract only; an early public stake on A only if A does not go to MIDL |
-| IPMI 2027 | 7 Dec 2026 | A methods venue; not a fit for A, and too soon for B |
-| MIDL 2027 | Abstract registration 30 Nov 2026; full papers 4 Dec 2026 (AoE). Porto, 14–16 July 2027 | **Target for A** (decided 2026-10-30), in the Special Track for clinical translation and validation (14 pages; no methodological novelty required), subject to the 13 November go/no-go (Section 5.8) |
-| MICCAI 2027 | Not announced; expected late February 2027 (2026's was 26 Feb). Auckland, 27 Sep – 1 Oct 2027 | **Main target for B**, with A folded in if A is not accepted at MIDL or the go/no-go fails |
+| ISBI 2027 | 4-page papers closed 26 Oct 2026; one-page abstracts 1 Feb 2027 | Not used: A is not published on its own (decided 2026-11-06) |
+| IPMI 2027 | 7 Dec 2026 | A methods venue; too soon for B |
+| MIDL 2027 | Abstract registration 30 Nov 2026; full papers 4 Dec 2026 (AoE). Porto, 14–16 July 2027 | Not used. It was A's target from 2026-10-30 until 2026-11-06, when A was folded into B |
+| MICCAI 2027 | Not announced; expected late February 2027 (2026's was 26 Feb). Auckland, 27 Sep – 1 Oct 2027 | **Target for the paper:** B, with A's benchmark reported in full (Section 5.8) |
 | SPIE Medical Imaging 2027 | Closed | — |
 
 Journal options include Radiology: AI (≤3,000 words; suits D as a companion paper), Medical Image Analysis, European Radiology and Scientific Reports.
