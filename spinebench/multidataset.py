@@ -1,0 +1,533 @@
+"""Direction B's data (plan, Section 5.3): one fine label set, every training dataset's labels read as sets of
+it, and one nnU-Net dataset that mixes the datasets.
+
+B predicts labelmaps.B_CLASSES: background; C1, which has no body; and for each vertebra from C2 to S1 its body,
+its posterior elements and the disc below it. A dataset's label is read as the set of fine classes it may stand
+for, so no protocol is converted into another; the marginal loss (spinebench.marginal) only asks the model to
+put its probability inside that set.
+
+- CSpineSeg labels bodies (1) and discs (2) of any level. Its background (0) may also be C1, posterior elements,
+  or a body or disc below T1: annotation was expected from C2 through T1 only (docs/dataset_guide.md), so lower
+  levels may be left unlabelled.
+- whole-spine and spine-generic label each vertebra and disc by level. A vertebra is its body or its posterior
+  elements. Cord and canal are background, which B does not split.
+- SPIDER numbers vertebrae and discs from the bottom of the image, so its labels are "a vertebra" and "a disc",
+  with no level. Its background may also be the sacrum, which SPIDER leaves unlabelled.
+
+Each protocol (a dataset and, for CSpineSeg, a provenance) has its own label IDs, so the loss knows which protocol
+a voxel follows and how much to trust it (Protocol.weight, in the plan's order: expert, then manually corrected,
+then silver). Two IDs are shared: 0, outside the image (nnU-Net pads and crops with it), is background; 1, a value
+its protocol does not list, may be any class. The table is written to label_sets.json beside dataset.json.
+
+Images and labels are put in RAS voxel order first. nnU-Net keeps each file's voxel order, so without this the
+head-to-foot direction, which level identity depends on, would differ between datasets.
+
+The written dataset holds CSpineSeg images, and case_id_mapping.json holds patient-level IDs, so the dataset stays
+where the data may live (for example /kaggle/temp) and is never committed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from .labelmaps import B_CLASSES, SPIDER, SPINE_GENERIC, WHOLE_SPINE, LabelMap
+from .levels import DISCS, VERTEBRAE
+
+FINE = B_CLASSES
+INDEX = {name: value for value, name in enumerate(FINE)}
+BACKGROUND, C1 = INDEX["background"], INDEX["C1"]
+BODY = {v: INDEX[f"body_{v}"] for v in VERTEBRAE[1:]}
+POSTERIOR = {v: INDEX[f"posterior_{v}"] for v in VERTEBRAE[1:]}
+DISC = {d: INDEX[f"disc_{d}"] for d in DISCS}
+BONE = frozenset({C1, *BODY.values(), *POSTERIOR.values()})
+ALL_DISCS = frozenset(DISC.values())
+
+OUTSIDE, UNKNOWN = 0, 1  # label IDs shared by every protocol
+B_DATASET_NAME = "SpineB"
+
+
+def vertebra(name: str) -> frozenset[int]:
+    """A whole vertebra: its body or its posterior elements. C1 is one class."""
+
+    return frozenset({C1}) if name == "C1" else frozenset({BODY[name], POSTERIOR[name]})
+
+
+@dataclass(frozen=True)
+class Protocol:
+    name: str
+    dataset: str
+    weight: float  # loss weight, for how far the labels can be trusted
+    sets: dict[str, frozenset[int]]  # label -> the fine classes it may stand for; the first is the background
+    values: dict[int, str]  # the dataset's label value -> label; values not listed are unknown
+    source: str = ""
+
+    @property
+    def background(self) -> str:
+        return next(iter(self.sets))
+
+
+def _cspineseg(name: str, weight: float) -> Protocol:
+    below_t1 = VERTEBRAE[VERTEBRAE.index("T2"):]
+    discs_below_t1 = DISCS[DISCS.index("T1-T2"):]
+    background = frozenset({BACKGROUND, C1, *POSTERIOR.values(), *(BODY[v] for v in below_t1),
+                            *(DISC[d] for d in discs_below_t1)})
+    return Protocol(name, "cspineseg", weight,
+                    {"background": background, "body": frozenset(BODY.values()), "disc": ALL_DISCS},
+                    {0: "background", 1: "body", 2: "disc"},
+                    "CSpineSeg descriptor: 1 body, 2 disc; annotation expected from C2 through T1, C1 excluded")
+
+
+def _per_level(name: str, weight: float, labelmap: LabelMap) -> Protocol:
+    sets = {"background": frozenset({BACKGROUND}), **{v: vertebra(v) for v in VERTEBRAE},
+            **{f"disc {d}": frozenset({DISC[d]}) for d in DISCS}}
+    values = {0: "background"}
+    for value, structure in labelmap.labels.items():
+        if structure.kind in ("cord", "canal"):
+            values[value] = "background"
+        elif structure.kind == "vertebra" and structure.level in VERTEBRAE:
+            values[value] = structure.level
+        elif structure.kind == "disc" and structure.level in DISCS:
+            values[value] = f"disc {structure.level}"
+        # Anything else, such as TotalSpineSeg's L6 and L5-L6, stays unknown: it may be any class.
+    return Protocol(name, name, weight, sets, values, labelmap.source)
+
+
+def _spider(weight: float) -> Protocol:
+    sets = {"background": frozenset({BACKGROUND}) | vertebra("S1"),
+            "vertebra": frozenset().union(*(vertebra(v) for v in VERTEBRAE[:-1])), "disc": ALL_DISCS}
+    kinds = {"vertebra": "vertebra", "disc": "disc", "canal": "background"}
+    values = {0: "background", **{value: kinds[s.kind] for value, s in SPIDER.labels.items()}}
+    return Protocol("spider", "spider", weight, sets, values, SPIDER.source)
+
+
+# Weights follow the plan's order of label quality: expert, then manually corrected (whole-spine) or semi-automatic
+# and expert-supervised (SPIDER), then silver. They are starting values; fix them by ablation on development data.
+PROTOCOLS: dict[str, Protocol] = {p.name: p for p in (
+    _cspineseg("cspineseg-expert", 1.0),
+    _cspineseg("cspineseg-silver", 0.5),
+    _per_level("whole-spine", 0.75, WHOLE_SPINE),
+    _per_level("spine-generic", 0.5, SPINE_GENERIC),
+    _spider(0.75),
+)}
+
+
+@dataclass(frozen=True)
+class LabelID:
+    id: int
+    name: str
+    protocol: str | None
+    fine: frozenset[int]
+    background: bool = False
+
+
+def label_ids(protocols: dict[str, Protocol] | None = None) -> list[LabelID]:
+    """The label IDs nnU-Net sees: the two shared ones, then each protocol's labels in order."""
+
+    protocols = PROTOCOLS if protocols is None else protocols
+    ids = [LabelID(OUTSIDE, "outside", None, frozenset({BACKGROUND})),
+           LabelID(UNKNOWN, "unknown", None, frozenset(range(len(FINE))))]
+    for protocol in protocols.values():
+        for label, fine in protocol.sets.items():
+            ids.append(LabelID(len(ids), f"{protocol.name}:{label}", protocol.name, fine,
+                               label == protocol.background))
+    if len(ids) > 255:
+        raise ValueError(f"{len(ids)} label IDs do not fit the uint8 label files")
+    return ids
+
+
+def value_table(protocol: Protocol, ids: list[LabelID]) -> dict[int, int]:
+    """The protocol's label value -> label ID."""
+
+    id_of = {i.name: i.id for i in ids}
+    return {value: id_of[f"{protocol.name}:{label}"] for value, label in protocol.values.items()}
+
+
+def to_label_ids(labels: np.ndarray, table: dict[int, int]) -> np.ndarray:
+    """A dataset's label array as label IDs; a value the table does not list becomes UNKNOWN."""
+
+    values = np.rint(np.asarray(labels, dtype=np.float64)).astype(np.int64)
+    top = max(table)
+    lookup = np.full(top + 1, UNKNOWN, dtype=np.uint8)
+    lookup[list(table)] = list(table.values())
+    inside = (values >= 0) & (values <= top)
+    return np.where(inside, lookup[np.clip(values, 0, top)], UNKNOWN).astype(np.uint8)
+
+
+def label_sets(ids: list[LabelID], protocols: dict[str, Protocol], case_datasets: dict[str, str]) -> dict:
+    """label_sets.json: what B's trainer and loss need, and nothing patient-level."""
+
+    return {
+        "fine_classes": list(FINE),
+        "protocols": {p.name: {"dataset": p.dataset, "weight": p.weight, "source": p.source}
+                      for p in protocols.values()},
+        "ids": [{"id": i.id, "name": i.name, "protocol": i.protocol, "background": i.background,
+                 "fine": sorted(i.fine)} for i in ids],
+        "case_datasets": case_datasets,
+    }
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Cases: where each dataset keeps its images and labels
+# ---------------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Case:
+    dataset: str
+    source_id: str  # series, subject, session or scan
+    group: str  # folds never split a group: a patient, a subject or, for spine-generic, a site
+    image: Path
+    label: Path | None = None
+    protocol: str | None = None  # None: B never trains on the case
+    split: str = "train"  # "train", or "test" for cases B is only scored on
+    test_set: str = ""
+    output_name: str = ""  # the file name B's prediction gets; source_id if empty
+
+
+def fraction(key: str) -> float:
+    """A fixed pseudo-random number in [0, 1) for a key."""
+
+    return int(hashlib.sha256(key.encode()).hexdigest()[:12], 16) / 16 ** 12
+
+
+def existing_nifti(path: Path) -> Path | None:
+    """A .nii.gz file, or Kaggle's copy of it: Kaggle stores uploaded .nii.gz files as .nii, sometimes inside a
+    folder named after the original file."""
+
+    for candidate in (path, path.with_name(path.name.removesuffix(".gz"))):
+        if candidate.is_file():
+            return candidate
+        if candidate.is_dir():
+            inner = sorted(candidate.glob("*.nii"))
+            if len(inner) == 1:
+                return inner[0]
+    return None
+
+
+def cspineseg_cases(manifest: list[dict[str, str]], data_root: Path) -> tuple[list[Case], list[str]]:
+    """Training: every development and silver exam (never a test patient's); test: the 76 test exams."""
+
+    from .nnunet import nifti_index, select
+
+    train, test = select(manifest, "development+silver")
+    index = nifti_index(data_root)
+    cases, problems = [], []
+    for split, rows in (("train", train), ("test", test)):
+        for row in rows:
+            mask_stem = Path(row["mask_file"]).name.split(".nii")[0]
+            image_stem = Path(row["image_file"]).name.split(".nii")[0] or mask_stem.removesuffix("_SEG")
+            image, label = index.get(image_stem), index.get(mask_stem)
+            if image is None or (split == "train" and label is None):
+                problems.append(f"cspineseg {row['series_submitter_id']}: {'image' if image is None else 'mask'} not found")
+                continue
+            protocol = "cspineseg-expert" if row["provenance"] == "expert" else "cspineseg-silver"
+            cases.append(Case("cspineseg", row["series_submitter_id"], f"patient:{row['patient_id']}", image,
+                              label if split == "train" else None, protocol if split == "train" else None, split,
+                              "cspineseg-test" if split == "test" else "", image_stem))
+    return cases, problems
+
+
+def site_of(subject: str) -> str:
+    """spine-generic's site, from its subject ID: sub-amu01 -> amu."""
+
+    return re.sub(r"\d+$", "", subject.removeprefix("sub-")) or subject
+
+
+def bids_spine_cases(root: Path, dataset: str, heldout: float = 0.0, by_site: bool = False
+                     ) -> tuple[list[Case], list[str]]:
+    """whole-spine and spine-generic: each subject's T2w image and its label-spine_dseg mask. A fraction heldout
+    of the subjects, picked by a hash of the ID, is kept out of training as an internal test. by_site groups the
+    folds by site, so each subject's validation prediction comes from a model that never saw its site."""
+
+    cases, problems = [], []
+    for subject_dir in sorted(p for p in root.glob("sub-*") if p.is_dir()):
+        subject = subject_dir.name
+        image = existing_nifti(subject_dir / "anat" / f"{subject}_T2w.nii.gz")
+        label = existing_nifti(root / "derivatives" / "labels" / subject / "anat" / f"{subject}_T2w_label-spine_dseg.nii.gz")
+        if image is None or label is None:
+            problems.append(f"{dataset} {subject}: no {'T2w image' if image is None else 'T2w spine labels'}")
+            continue
+        test = fraction(f"heldout:{dataset}:{subject}") < heldout
+        group = f"site:{site_of(subject)}" if by_site else f"subject:{subject}"
+        cases.append(Case(dataset, subject, group, image, label, None if test else dataset,
+                          "test" if test else "train", f"{dataset}-heldout" if test else ""))
+    return cases, problems
+
+
+def spider_folder(root: Path, name: str) -> Path:
+    """SPIDER's zips hold images/ and masks/ folders, so Kaggle's unpacked copy has images/images and masks/masks."""
+
+    folder = root / name
+    return folder / name if (folder / name).is_dir() else folder
+
+
+def spider_cases(root: Path, series: tuple[str, ...] = ("t2",)) -> tuple[list[Case], list[str]]:
+    """SPIDER's public studies of the given series (t1, t2, t2_SPACE), grouped by patient."""
+
+    images, masks = spider_folder(root, "images"), spider_folder(root, "masks")
+    cases, problems = [], []
+    for mask in sorted(masks.glob("*.mha")):
+        scan = mask.stem
+        patient, _, kind = scan.partition("_")
+        if kind not in series:
+            continue
+        image = images / f"{scan}.mha"
+        if not image.is_file():
+            problems.append(f"spider {scan}: no image")
+            continue
+        cases.append(Case("spider", scan, f"patient:{patient}", image, mask, "spider"))
+    return cases, problems
+
+
+def neck_positions_cases(root: Path) -> list[Case]:
+    """The neck-positions set's T2w images, test only: B is scored on its manual disc points."""
+
+    cases = []
+    for path in sorted(root.glob("sub-*/ses-*/anat/*_T2w.nii*")):
+        name = path.name.split(".nii")[0]
+        image = existing_nifti(path.with_name(f"{name}.nii.gz"))
+        if image is not None and name not in {c.source_id for c in cases}:
+            cases.append(Case("neck-positions", name, f"subject:{name.split('_')[0]}", image, None, None, "test",
+                              "neck-positions"))
+    return cases
+
+
+def assign_folds(cases: list[Case], folds: int = 5) -> list[int | None]:
+    """Each case's fold (None for test cases). Within each dataset, groups are dealt to the folds in a fixed
+    pseudo-random order, so every fold holds about a fifth of every dataset and no group is split."""
+
+    fold_of: dict[tuple[str, str], int] = {}
+    for dataset in sorted({c.dataset for c in cases if c.split == "train"}):
+        groups = sorted({c.group for c in cases if c.split == "train" and c.dataset == dataset},
+                        key=lambda g: hashlib.sha256(f"fold:{dataset}:{g}".encode()).hexdigest())
+        fold_of.update({(dataset, g): i % folds for i, g in enumerate(groups)})
+    return [fold_of[(c.dataset, c.group)] if c.split == "train" else None for c in cases]
+
+
+def sampling_weights(case_datasets: dict[str, str], power: float = 0.5) -> dict[str, float]:
+    """Per-case sampling weights that give each dataset a share of the batches proportional to its size to the
+    given power: 0.5 is square-root sampling, 1.0 nnU-Net's uniform draw over cases."""
+
+    counts: dict[str, int] = {}
+    for dataset in case_datasets.values():
+        counts[dataset] = counts.get(dataset, 0) + 1
+    return {case: counts[dataset] ** (power - 1.0) for case, dataset in case_datasets.items()}
+
+
+def left_right_axis(transpose_forward: list[int]) -> int:
+    """The left-right axis of the arrays nnU-Net trains on. Files are written in RAS voxel order (i to the right),
+    SimpleITK reads them as (k, j, i), so left-right is axis 2 before nnU-Net's transpose_forward."""
+
+    return list(transpose_forward).index(2)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Writing the nnU-Net dataset
+# ---------------------------------------------------------------------------------------------------------
+
+def load_image(path: Path):
+    """A NIfTI or MetaImage (.mha, SPIDER) file as a nibabel image with a RAS affine."""
+
+    import nibabel as nib
+
+    if path.suffix != ".mha":
+        return nib.load(str(path))
+    import SimpleITK as sitk
+
+    image = sitk.ReadImage(str(path))
+    array = sitk.GetArrayFromImage(image)
+    if array.ndim != 3:
+        raise ValueError(f"{path.name}: expected a 3D image, got shape {array.shape}")
+    affine = np.eye(4)
+    affine[:3, :3] = np.asarray(image.GetDirection(), dtype=float).reshape(3, 3) * np.asarray(image.GetSpacing())
+    affine[:3, 3] = image.GetOrigin()
+    affine = np.diag([-1.0, -1.0, 1.0, 1.0]) @ affine  # ITK's LPS to NIfTI's RAS
+    return nib.Nifti1Image(np.ascontiguousarray(array.transpose(2, 1, 0)), affine)
+
+
+def _volume(image) -> np.ndarray:
+    data = np.asanyarray(image.dataobj)
+    if data.ndim == 4 and data.shape[3] == 1:
+        data = data[..., 0]
+    if data.ndim != 3:
+        raise ValueError(f"expected a 3D volume, got shape {data.shape}")
+    return data
+
+
+def to_ras(image, label=None) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
+    """The image, and its label on the same grid, in RAS voxel order: nibabel's closest canonical orientation,
+    which only swaps and flips axes, so no voxel is resampled. Returns (image, label, affine)."""
+
+    import nibabel as nib
+
+    transform = nib.orientations.ornt_transform(nib.orientations.io_orientation(image.affine),
+                                                nib.orientations.axcodes2ornt("RAS"))
+    data = _volume(image)
+    affine = image.affine @ nib.orientations.inv_ornt_aff(transform, data.shape)
+    oriented = nib.orientations.apply_orientation(data, transform)
+    labels = None if label is None else nib.orientations.apply_orientation(_volume(label), transform)
+    return np.ascontiguousarray(oriented), None if labels is None else np.ascontiguousarray(labels), affine
+
+
+def save_nifti(array: np.ndarray, affine: np.ndarray, path: Path) -> None:
+    import nibabel as nib
+
+    image = nib.Nifti1Image(array, affine)
+    image.set_qform(affine, code=1)  # both forms, so every reader, nnU-Net's SimpleITK included, sees one grid
+    image.set_sform(affine, code=1)
+    image.set_data_dtype(array.dtype)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    nib.save(image, str(path))
+
+
+def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None) -> str | None:
+    """Write one case in RAS voxel order; returns why it could not be written, or None. Training labels become
+    label IDs; a test case's label keeps its own values, for scoring."""
+
+    from .nnunet import same_grid
+
+    image = load_image(case.image)
+    label = load_image(case.label) if case.label is not None else None
+    if label is not None:
+        if image.shape[:3] != label.shape[:3]:
+            return f"shape {image.shape[:3]} vs {label.shape[:3]}"
+        if not same_grid(image.affine, label.affine, image.shape[:3]):
+            return "the label's header puts it off the image's grid"
+    data, labels, affine = to_ras(image, label)
+    if not np.issubdtype(data.dtype, np.integer):
+        data = data.astype(np.float32)
+    split = "Tr" if case.split == "train" else "Ts"
+    save_nifti(data, affine, folder / f"images{split}" / f"{case_id}_0000.nii.gz")
+    if labels is not None:
+        if case.split == "train":
+            values = to_label_ids(labels, table)
+        else:
+            values = np.rint(np.asarray(labels, dtype=np.float64)).astype(np.int16)
+        save_nifti(values, affine, folder / f"labels{split}" / f"{case_id}.nii.gz")
+    return None
+
+
+def _write_job(job: tuple) -> str | None:
+    try:
+        return write_case(*job)
+    except Exception as error:  # one unreadable file should not stop the other 1,700
+        return f"{type(error).__name__}: {error}"
+
+
+def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, name: str = B_DATASET_NAME,
+                    folds: int = 5, workers: int = 1, protocols: dict[str, Protocol] | None = None) -> dict:
+    """Write DatasetNNN_<name> under out_root (nnU-Net's nnUNet_raw) and return a summary. Training cases go to
+    imagesTr and labelsTr with label IDs, test cases to imagesTs (and labelsTs, with their own values, when they
+    have labels). Also writes label_sets.json, splits_final.json (copy both into the preprocessed folder) and
+    case_id_mapping.json (patient-level; keep it with the data)."""
+
+    protocols = PROTOCOLS if protocols is None else protocols
+    unknown = sorted({c.protocol for c in cases if c.protocol and c.protocol not in protocols})
+    if unknown:
+        raise SystemExit(f"Cases name protocols that do not exist: {unknown}")
+    ids = label_ids(protocols)
+    tables = {p: value_table(protocol, ids) for p, protocol in protocols.items()}
+    folder = out_root / f"Dataset{dataset_id:03d}_{name}"
+    cases = sorted(cases, key=lambda c: (c.split != "train", c.dataset, c.source_id))
+    case_ids = [f"B_{n + 1:04d}" for n in range(len(cases))]
+    jobs = [(c, case_id, folder, tables.get(c.protocol)) for c, case_id in zip(cases, case_ids)]
+    if workers > 1:
+        with ProcessPoolExecutor(workers) as pool:
+            outcomes = list(pool.map(_write_job, jobs, chunksize=4))
+    else:
+        outcomes = [_write_job(job) for job in jobs]
+    problems = [f"{c.dataset} {c.source_id}: {outcome}" for c, outcome in zip(cases, outcomes) if outcome]
+    written = [(c, case_id) for c, case_id, outcome in zip(cases, case_ids, outcomes) if not outcome]
+    fold_of = assign_folds([c for c, _ in written], folds)
+    mapping = [{"case_id": case_id, "dataset": c.dataset, "source_id": c.source_id, "group": c.group,
+                "protocol": c.protocol or "", "split": c.split, "test_set": c.test_set, "fold": fold,
+                "output_name": c.output_name or c.source_id}
+               for (c, case_id), fold in zip(written, fold_of)]
+    training = [m for m in mapping if m["split"] == "train"]
+    splits = [{"train": [m["case_id"] for m in training if m["fold"] != f],
+               "val": [m["case_id"] for m in training if m["fold"] == f]} for f in range(folds)]
+    labels = {"background": OUTSIDE, **{i.name: i.id for i in ids[1:]}}
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "dataset.json").write_text(json.dumps({
+        "channel_names": {"0": "T2"}, "labels": labels, "numTraining": len(training), "file_ending": ".nii.gz",
+        "name": name, "description": "B: CSpineSeg, whole-spine, spine-generic and SPIDER, labels as label IDs "
+                                     "(label_sets.json); test = CSpineSeg's 76 test exams and held-out sets",
+        "licence": "Mixed; CSpineSeg is under the MIDRC Data Use Agreement: do not redistribute",
+    }, indent=2) + "\n", encoding="utf-8")
+    (folder / "label_sets.json").write_text(json.dumps(label_sets(ids, protocols, {
+        m["case_id"]: m["dataset"] for m in training}), indent=2) + "\n", encoding="utf-8")
+    (folder / "splits_final.json").write_text(json.dumps(splits, indent=2) + "\n", encoding="utf-8")
+    (folder / "case_id_mapping.json").write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
+    count: dict[str, int] = {}
+    for m in mapping:
+        key = f"{m['dataset']} {m['split']}"
+        count[key] = count.get(key, 0) + 1
+    return {"dataset": folder.name, "training": len(training), "test": len(mapping) - len(training),
+            "cases": dict(sorted(count.items())), "label_ids": len(ids), "not_written": len(problems),
+            "problems": problems}
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Reading B's output back through each protocol
+# ---------------------------------------------------------------------------------------------------------
+
+def membership(sets: dict) -> np.ndarray:
+    """label ID x fine class -> whether the label may stand for the class, from label_sets.json."""
+
+    ids = sorted(sets["ids"], key=lambda i: i["id"])
+    table = np.zeros((len(ids), len(sets["fine_classes"])), dtype=bool)
+    for entry in ids:
+        table[entry["id"], entry["fine"]] = True
+    return table
+
+
+def marginal_dice(prediction: np.ndarray, target: np.ndarray, sets: dict) -> dict[str, float]:
+    """Dice of each label in target, reading B's prediction (fine classes) through the label's set. A voxel of
+    another label counts as a false positive only when its own label rules the predicted class out, so B is not
+    penalised for an unlabelled T3 body on a CSpineSeg exam. Background labels are left out."""
+
+    member = membership(sets)
+    prediction, target = np.asarray(prediction, dtype=np.int64), np.asarray(target, dtype=np.int64)
+    allowed = member[target, prediction]
+    result = {}
+    for entry in sets["ids"]:
+        if entry["protocol"] is None or entry["background"]:
+            continue
+        own = target == entry["id"]
+        if not own.any():
+            continue
+        inside = member[entry["id"]][prediction]
+        tp = int((inside & own).sum())
+        fn = int((~inside & own).sum())
+        fp = int((inside & ~own & ~allowed).sum())
+        result[entry["name"]] = 2 * tp / (2 * tp + fp + fn)
+    return result
+
+
+def validation_summary(predictions: Path, references: Path, sets: dict) -> dict:
+    """Mean marginal Dice per label and per protocol over nnU-Net's exported validation cases."""
+
+    import nibabel as nib
+
+    per_label: dict[str, list[float]] = {}
+    cases = 0
+    for path in sorted(predictions.glob("*.nii.gz")):
+        reference = references / path.name
+        if not reference.is_file():
+            continue
+        dice = marginal_dice(np.asarray(nib.load(str(path)).dataobj), np.asarray(nib.load(str(reference)).dataobj), sets)
+        for label, value in dice.items():
+            per_label.setdefault(label, []).append(value)
+        cases += 1
+    labels = {label: float(np.mean(values)) for label, values in sorted(per_label.items())}
+    protocols: dict[str, list[float]] = {}
+    for label, value in labels.items():
+        protocols.setdefault(label.split(":", 1)[0], []).append(value)
+    return {"cases": cases, "protocols": {p: float(np.mean(v)) for p, v in sorted(protocols.items())},
+            "labels": labels}

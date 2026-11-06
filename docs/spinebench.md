@@ -7,6 +7,7 @@
 | Patient-level split manifest | `python -m spinebench splits` | 5.1 |
 | Level-point annotation kit: template, worklists, checks, annotator comparison, adjudicated merge | `python -m spinebench points ...` ([protocol](level_point_protocol.md)) | 5.5 |
 | nnU-Net v2 raw datasets for M_gold, M_mix and B's CSpineSeg baselines | `python -m spinebench nnunet` | 5.2, 5.3 |
+| B's model: one label set across four datasets, its marginal loss and its nnU-Net trainer ([below](#bs-model)) | Kaggle stages `b-prepare`, `nnunet-train`, `nnunet-predict` with `"trainer": "b"` | 5.3 |
 | Scoring one tool on the test exams | `python -m spinebench evaluate` | 5.2 |
 | Per-tool means with patient-level bootstrap intervals | `python -m spinebench summarize` | 5.6 |
 | Paired tests, Holm-adjusted as one family | `python -m spinebench compare` | 5.6 |
@@ -91,6 +92,43 @@ nnUNetv2_train 101 3d_fullres 0 -p nnUNetResEncUNetMPlans -tr nnUNetTrainer_spin
 - **No torch.compile; crashed folds restart.** nnU-Net compiles the network by default on CUDA. In the first two-fold run, with it on, one fold's data workers crashed at start-up ("free(): invalid size"); with it off, both folds trained. `nnunet-train` turns it off (`torch_compile: True` turns it on) and starts a crashed fold again from its last checkpoint, up to three times.
 
 Predicting the test exams (`nnunet-predict`) runs `nnUNetv2_predict -i <imagesTs> -o <out> -d 101 -c 3d_fullres -p nnUNetResEncUNetMPlans -tr nnUNetTrainer_spinebench -f 0`. It then names each prediction after its exam, using `case_id_mapping.json`, so `evaluate --tool cspineseg` can score it.
+
+## B's model
+
+B is one nnU-Net model trained on four datasets whose labels conflict (plan, Section 5.3). Three modules hold it, and the [runbook](kaggle_runbook.md#bs-stages-built-2026-11-06-not-yet-run-on-kaggle) has its stages.
+
+**`spinebench/multidataset.py`: one label set, and each dataset read through it.**
+- **B's classes:** `labelmaps.B_CLASSES`, 73 in all. They are background; C1, as one class, since the atlas has no body; and for each vertebra from C2 to S1 its body, its posterior elements and the disc below it. B writes these classes, and `evaluate --tool spinebench-b` scores them.
+- **A label is a set:** each dataset's label stands for the set of B's classes it may be, so no protocol is converted into another.
+  - CSpineSeg's body is a body of any level, and its disc a disc of any level. Its background may also be C1, posterior elements, or a body or disc below T1, since annotation was expected from C2 through T1 only.
+  - whole-spine's and spine-generic's vertebra L is L's body or its posterior elements.
+  - SPIDER's labels are "a vertebra" and "a disc", because it numbers from the bottom of the image. Its background may also be the sacrum, which it leaves unlabelled.
+  - A value a map does not list, such as TotalSpineSeg's L6 in spine-generic, may be any class.
+- **Protocols and weights:** each protocol (a dataset, and for CSpineSeg a provenance) has its own label IDs, 109 in all, and a weight. The weights follow the plan's order of label quality: expert 1.0; manually corrected or expert-supervised 0.75 (whole-spine, SPIDER); silver 0.5 (spine-generic, CSpineSeg silver). They are starting values, to fix by ablation on development data.
+- **One voxel order:** every image and label is written in RAS voxel order. nnU-Net keeps each file's own order, so otherwise head-to-foot, which levels depend on, would differ between datasets.
+- **Splits:**
+  - CSpineSeg trains on its development and silver exams; its 76 test exams are test images only.
+  - whole-spine holds out a fifth of its subjects, by a hash of the ID, as an internal test.
+  - spine-generic's folds are grouped by site, so each subject's validation prediction comes from a model that never saw that site: the out-of-fold predictions are its 43-site test.
+  - SPIDER trains on all its public T2 studies; its hidden test is the clean one.
+  - The neck-positions images are test images only.
+  - Folds never split a patient, a subject or a spine-generic site.
+
+**`spinebench/marginal.py`: the loss.**
+- **Cross-entropy:** on the probability of the voxel's set (marginal cross-entropy).
+- **Dice:** per protocol and label, nnU-Net style. A false positive counts only where a voxel's own label rules the class out, so an unlabelled T3 body on a CSpineSeg exam is no error.
+- **Weighting:** voxels are weighted by their protocol.
+
+**`spinebench/b_trainer.py`: the nnU-Net 2.8.1 trainer `nnUNetTrainer_spinebenchB`.**
+- **Fine classes out:** the network outputs B's 73 classes, so `nnUNetv2_predict` writes them.
+- **Augmentation keeps up up:** mirroring is left-right only, in training and at inference, and rotations stay within 15 degrees. nnU-Net's defaults mirror on every axis and, for thick-slice data, rotate the sagittal plane by up to 180 degrees, which would turn C2 into another level.
+- **Sampling:** each dataset's share of the batches grows with the square root of its size (`SPINEBENCH_B_SAMPLING_POWER`), so the small level-labelled sets are seen often enough.
+- **Validation:** the running validation Dice is over bone and disc. After training, `validation/summary_b.json` gives B's Dice per protocol and label.
+
+**Not built yet:**
+- the dataset-token ablation;
+- baselines 3 and 4 (TotalSpineSeg levels on M_mix's masks, and naive pooling);
+- scoring the external tests against spine-generic's and neck positions' manual disc points.
 
 ## Running the public tools (A)
 

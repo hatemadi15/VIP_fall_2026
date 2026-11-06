@@ -13,8 +13,10 @@ Stages:
   tool             run one public tool on the 490 usable expert exams, test exams first, resumably
   tune             fix a tool's body-only rule on the development exams
   nnunet-prepare   write an nnU-Net dataset and preprocess it (CPU)
-  nnunet-train     train folds, stopping inside the session and resuming from the last checkpoint
-  nnunet-predict   predict the 76 test exams with trained folds
+  b-prepare        write and preprocess B's four-dataset nnU-Net dataset, optionally in parts (CPU)
+  nnunet-train     train folds, stopping inside the session and resuming from the last checkpoint;
+                   "trainer": "b" trains B
+  nnunet-predict   predict the test images with trained folds; "trainer": "b" for B
   points-review    check every annotator's points and compare the two annotators
   points-finalize  merge the points with the adjudications into the final level reference
   score            score every tool and model on the test exams and summarize them
@@ -40,6 +42,8 @@ MANIFEST_SHA256 = "bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d
 NNUNET = "nnunetv2==2.8.1"
 PLANS, PLANNER, CONFIGURATION = "nnUNetResEncUNetMPlans", "nnUNetPlannerResEncM", "3d_fullres"
 TRAINER = "nnUNetTrainer_spinebench"
+B_TRAINER = "nnUNetTrainer_spinebenchB"  # spinebench/b_trainer.py
+B_DATASET_ID = 201
 SESSION_HOURS = 11.0  # stop starting work after this, inside Kaggle's 12-hour session, so the output is saved
 POINTS_DATASET = "cspineseg-level-points"
 
@@ -365,6 +369,116 @@ def stage_nnunet_prepare(subset: str = "gold", dataset_id: int = 101, limit: int
     log(f"preprocessed into {preprocessed / name}")
 
 
+def unpack(archive: str, folder: str) -> Path:
+    """A packed dataset (one .tar.xz archive, see the README) unpacked into SCRATCH, once per session."""
+
+    target = SCRATCH / folder
+    if target.is_dir():
+        return target
+    path = first(archive, depth=6)
+    if path is None:
+        raise SystemExit(f"Attach the dataset that holds {archive}.")
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    log(f"unpacking {path.name}")
+    subprocess.run(["tar", "-xJf", str(path), "-C", str(SCRATCH)], check=True)
+    if not target.is_dir():
+        raise SystemExit(f"{path.name} did not unpack into {target}")
+    return target
+
+
+def spider_root() -> Path:
+    """The folder holding SPIDER's images/ and masks/ (each nested once more in Kaggle's copy)."""
+
+    match = first("masks/masks", depth=5) or first("masks/*.mha", depth=5)
+    if match is None:
+        raise SystemExit("Attach hatemmadi/spider-lumbar-spine-mri: no SPIDER masks under /kaggle/input.")
+    return match.parent.parent
+
+
+def b_cases(heldout: float = 0.2, spider_series: tuple[str, ...] = ("t2",), limit: int | None = None):
+    """Every case B trains or is tested on, from the attached datasets, and the problems met finding them."""
+
+    from . import multidataset as md
+
+    cases, problems = md.cspineseg_cases(manifest(), cspineseg_root())
+    for found, missing in (md.bids_spine_cases(unpack("ds005616.tar.xz", "ds005616"), "whole-spine", heldout),
+                           md.bids_spine_cases(unpack("data-multi-subject.tar.xz", "data-multi-subject"),
+                                               "spine-generic", by_site=True),
+                           md.spider_cases(spider_root(), tuple(spider_series))):
+        cases += found
+        problems += missing
+    neck = first("ds004507", depth=5)
+    if neck is not None:
+        cases += md.neck_positions_cases(neck)
+    if limit:  # smoke test: a few training cases and one test case of each dataset
+        kept, taken = [], {}
+        for case in cases:
+            key = (case.dataset, case.split)
+            if taken.get(key, 0) < (limit if case.split == "train" else 1):
+                kept.append(case)
+                taken[key] = taken.get(key, 0) + 1
+        cases = kept
+    return cases, problems
+
+
+def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int = B_DATASET_ID, heldout: float = 0.2,
+                    spider_series: tuple[str, ...] = ("t2",), limit: int | None = None, workers: int = 4) -> None:
+    """B's nnU-Net data (plan, Section 5.3; spinebench.multidataset): CSpineSeg's development and silver exams,
+    whole-spine (a fifth of its subjects held out as an internal test), spine-generic (folds grouped by site) and
+    SPIDER's public T2 studies; CSpineSeg's 76 test exams and the neck-positions images as test images.
+
+    Attach CSpineSeg, the code, whole-spine, spine-generic, SPIDER and neck positions. The preprocessed data may
+    not fit one notebook's 20 GB output, so it can be made in parts: run this stage once per part, with
+    {"part": 1, "parts": 2} and then {"part": 2, "parts": 2}. Each run writes the whole raw dataset and plans it,
+    which is deterministic, then preprocesses only its share of the training cases. Training attaches every part."""
+
+    from . import multidataset as md
+
+    if not 1 <= part <= parts:
+        raise SystemExit(f"part must be between 1 and parts ({parts})")
+    pip(NNUNET)
+    cases, problems = b_cases(heldout, tuple(spider_series), limit)
+    raw = SCRATCH / "nnUNet_raw"
+    summary = md.write_b_dataset(cases, raw, dataset_id, workers=workers)
+    problems += summary.pop("problems")
+    if problems:  # they name exams and subjects; keep them out of the log
+        write_csv([{"problem": p} for p in problems], WORKING / "b_problems.csv")
+    log("dataset:", summary, f"| {len(problems)} cases left out, listed in b_problems.csv" if problems else "")
+    name = summary["dataset"]
+    folder = raw / name
+    preprocessed = WORKING / "nnUNet_preprocessed"
+    env = nnunet_env(raw, preprocessed, WORKING / "nnUNet_results")
+    subprocess.run(["nnUNetv2_extract_fingerprint", "-d", str(dataset_id), "-np", str(workers),
+                    "--verify_dataset_integrity"], check=True, env=env)
+    subprocess.run(["nnUNetv2_plan_experiment", "-d", str(dataset_id), "-pl", PLANNER], check=True, env=env)
+    if parts > 1:  # nnU-Net preprocesses whatever the raw folder holds, so give it a view of this part's cases
+        cases_here = sorted(p.name.removesuffix("_0000.nii.gz") for p in (folder / "imagesTr").glob("*_0000.nii.gz"))
+        mine = cases_here[part - 1::parts]
+        view = SCRATCH / f"nnUNet_raw_part{part}" / name
+        for sub in ("imagesTr", "labelsTr"):
+            (view / sub).mkdir(parents=True, exist_ok=True)
+        for case in mine:
+            for source, target in ((folder / "imagesTr" / f"{case}_0000.nii.gz", view / "imagesTr" / f"{case}_0000.nii.gz"),
+                                   (folder / "labelsTr" / f"{case}.nii.gz", view / "labelsTr" / f"{case}.nii.gz")):
+                if not target.exists():
+                    target.symlink_to(source)
+        dataset = json.loads((folder / "dataset.json").read_text(encoding="utf-8"))
+        (view / "dataset.json").write_text(json.dumps({**dataset, "numTraining": len(mine)}, indent=2), encoding="utf-8")
+        env = nnunet_env(view.parent, preprocessed, WORKING / "nnUNet_results")
+        log(f"part {part} of {parts}: {len(mine)} of {len(cases_here)} training cases")
+    subprocess.run(["nnUNetv2_preprocess", "-d", str(dataset_id), "-plans_name", PLANS, "-c", CONFIGURATION,
+                    "-np", str(workers)], check=True, env=env)
+    for file in ("dataset.json", "splits_final.json", "label_sets.json"):  # the whole dataset's, in every part
+        shutil.copy2(folder / file, preprocessed / name / file)
+    if part == 1:  # for nnunet-predict: the test images, the held-out labels and the case mapping
+        keep = WORKING / "nnUNet_raw" / name
+        for sub in ("imagesTs", "labelsTs"):
+            shutil.copytree(folder / sub, keep / sub, dirs_exist_ok=True)
+        for file in ("dataset.json", "case_id_mapping.json", "splits_final.json", "label_sets.json"):
+            shutil.copy2(folder / file, keep / file)
+    log(f"preprocessed {name}" + (f", part {part} of {parts}," if parts > 1 else "") + f" into {preprocessed / name}")
+
+
 def trainer_source(base: str = "nnUNetTrainer") -> str:
     """A trainer that saves checkpoint_latest every SPINEBENCH_SAVE_EVERY epochs (default 10, not nnU-Net's
     50), so a session that ends loses less work. SPINEBENCH_EPOCHS, SPINEBENCH_ITERATIONS and
@@ -402,9 +516,57 @@ def install_trainer(base: str = "nnUNetTrainer") -> Path:
     return path
 
 
-def fold_dir(results: Path, dataset_id: int, fold: int) -> Path | None:
-    matches = sorted(results.glob(f"Dataset{dataset_id:03d}_*/{TRAINER}__{PLANS}__{CONFIGURATION}/fold_{fold}"))
+def b_trainer_shim(package_parent: Path) -> str:
+    """The module that makes B's trainer visible in nnU-Net's trainer folder. nnU-Net runs training and prediction
+    in fresh processes, so it puts the folder holding spinebench on the path first."""
+
+    folder = str(package_parent)
+    return (f'"""Written by spinebench.kaggle: {B_TRAINER} lives in spinebench.b_trainer."""\n'
+            "import sys\n\n"
+            f"if {folder!r} not in sys.path:\n    sys.path.insert(0, {folder!r})\n\n"
+            f"from spinebench.b_trainer import {B_TRAINER}  # noqa: E402,F401\n")
+
+
+def install_b_trainer() -> Path:
+    result = subprocess.run([sys.executable, "-c", "import nnunetv2, os; print(os.path.dirname(nnunetv2.__file__))"],
+                            capture_output=True, text=True, check=True)
+    path = Path(result.stdout.strip()) / "training" / "nnUNetTrainer" / "spinebench_b_trainer.py"
+    path.write_text(b_trainer_shim(Path(__file__).resolve().parent.parent), encoding="utf-8")
+    return path
+
+
+def nnunet_trainer(trainer: str, base_trainer: str = "nnUNetTrainer") -> str:
+    """Install a trainer and return its class name: "spinebench" for the in-domain references, "b" for B."""
+
+    if trainer == "b":
+        install_b_trainer()
+        return B_TRAINER
+    if trainer == "spinebench":
+        install_trainer(base_trainer)
+        return TRAINER
+    raise SystemExit(f"Unknown trainer {trainer!r}; choose spinebench or b")
+
+
+def fold_dir(results: Path, dataset_id: int, fold: int, trainer: str = TRAINER) -> Path | None:
+    matches = sorted(results.glob(f"Dataset{dataset_id:03d}_*/{trainer}__{PLANS}__{CONFIGURATION}/fold_{fold}"))
     return matches[0] if matches else None
+
+
+def merge_preprocessed(destination: Path) -> int:
+    """Copy every attached nnUNet_preprocessed folder into destination. B's data may come in parts, each the output
+    of one nnU-Net preparation run; parts must share their plans. Returns the number of folders merged."""
+
+    attached = find_all("nnUNet_preprocessed", depth=5)
+    if not attached:
+        raise SystemExit("Attach the output of the nnunet-prepare run (or every part of the b-prepare run).")
+    plans: dict[str, str] = {}
+    for folder in attached:
+        for path in sorted(folder.glob(f"Dataset*/{PLANS}.json")):
+            text = path.read_text(encoding="utf-8")
+            if plans.setdefault(path.parent.name, text) != text:
+                raise SystemExit(f"The attached parts of {path.parent.name} were planned differently; prepare them again.")
+        copy_missing(folder, destination)
+    return len(attached)
 
 
 def usage() -> str:
@@ -455,7 +617,7 @@ def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, 
 
 def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), base_trainer: str = "nnUNetTrainer_250epochs",
                        hours: float = SESSION_HOURS, smoke: bool = False, torch_compile: bool = False, tries: int = 3,
-                       report_minutes: float = 15.0) -> None:
+                       report_minutes: float = 15.0, trainer: str = "spinebench") -> None:
     """Train the folds side by side, one per GPU. A fold that fails is started again from its last checkpoint,
     up to tries times in all.
 
@@ -463,16 +625,16 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
     takes about 1.2 s per iteration, so nnU-Net's 1,000 epochs of 250 would take about 85 hours per fold. Use the
     same base_trainer in every session of a model. torch_compile turns on torch.compile, nnU-Net's default on
     CUDA. It is off here: in the first two-fold run on Kaggle (2026-10-30), with it on, one fold's data workers
-    crashed at start-up; with it off, both folds trained with the GPUs at 100%."""
+    crashed at start-up; with it off, both folds trained with the GPUs at 100%.
+
+    trainer "b" trains B (spinebench/b_trainer.py, which sets its own 250 epochs) on the b-prepare data, dataset 201:
+    attach every part of that run."""
 
     started = time.time()
     pip(NNUNET)
-    install_trainer(base_trainer)
-    attached = first("nnUNet_preprocessed", depth=5)
-    if attached is None:
-        raise SystemExit("Attach the output of the nnunet-prepare run.")
+    name = nnunet_trainer(trainer, base_trainer)
     preprocessed = SCRATCH / "nnUNet_preprocessed"  # nnU-Net unpacks the data next to it, so it must be writable
-    copy_missing(attached, preprocessed)
+    merge_preprocessed(preprocessed)
     results = WORKING / "nnUNet_results"
     previous = first("nnUNet_results", depth=5)
     if previous is not None:
@@ -483,11 +645,11 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
                            "SPINEBENCH_SAVE_EVERY": "1"})
     commands, restarts = [], []
     for slot, fold in enumerate(folds):
-        existing = fold_dir(results, dataset_id, fold)
+        existing = fold_dir(results, dataset_id, fold, name)
         if existing is not None and (existing / "checkpoint_final.pth").exists():
             log(f"fold {fold} already finished")
             continue
-        command = ["nnUNetv2_train", str(dataset_id), CONFIGURATION, str(fold), "-p", PLANS, "-tr", TRAINER]
+        command = ["nnUNetv2_train", str(dataset_id), CONFIGURATION, str(fold), "-p", PLANS, "-tr", name]
         if not gpus:
             command += ["-device", "cpu"]
         env = nnunet_env(SCRATCH / "nnUNet_raw", preprocessed, results, processes=2 if len(folds) > 1 else None)
@@ -508,7 +670,7 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
         state = ("stopped at the time budget; attach this version's output and run again to continue" if code is None
                  else "finished" if code == 0 else f"failed with exit code {code}")
         log(f"fold {fold}: {state}")
-        progress = fold_dir(results, dataset_id, int(fold))
+        progress = fold_dir(results, dataset_id, int(fold), name)
         if progress is not None:
             logs = sorted(progress.glob("training_log_*.txt"))
             if logs:
@@ -517,33 +679,42 @@ def stage_nnunet_train(dataset_id: int = 101, folds: tuple[int, ...] = (0,), bas
 
 
 def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), name: str | None = None,
-                         checkpoint: str = "checkpoint_final.pth") -> None:
+                         checkpoint: str = "checkpoint_final.pth", trainer: str = "spinebench") -> None:
+    """Predict the test images. For B (trainer "b", dataset 201), CSpineSeg's test exams go to predictions/<name>/
+    as for every model, and the other test sets (whole-spine's held-out subjects, neck positions) to subfolders."""
+
     pip(NNUNET)
-    install_trainer()
+    trainer_name = nnunet_trainer(trainer)
     results = first("nnUNet_results", depth=5)
     test_images = first(f"nnUNet_raw/Dataset{dataset_id:03d}_*/imagesTs", depth=6)
     if results is None or test_images is None:
         raise SystemExit("Attach the nnunet-train output (nnUNet_results) and the nnunet-prepare output (nnUNet_raw).")
     mapping = json.loads((test_images.parent / "case_id_mapping.json").read_text())
     raw_name = test_images.parent.name
-    name = name or f"nnunet-{raw_name.split('_', 1)[1].lower()}"
+    name = name or ("spinebench-b" if trainer == "b" else f"nnunet-{raw_name.split('_', 1)[1].lower()}")
     scratch_out = SCRATCH / "nnunet_predictions"
     env = nnunet_env(SCRATCH / "nnUNet_raw", SCRATCH / "nnUNet_preprocessed", results)
     command = ["nnUNetv2_predict", "-i", str(test_images), "-o", str(scratch_out), "-d", str(dataset_id),
-               "-c", CONFIGURATION, "-p", PLANS, "-tr", TRAINER, "-f", *map(str, folds), "-chk", checkpoint]
+               "-c", CONFIGURATION, "-p", PLANS, "-tr", trainer_name, "-f", *map(str, folds), "-chk", checkpoint]
     if not has_gpu():
         command += ["-device", "cpu"]
     log("predicting:", " ".join(command))
     subprocess.run(command, check=True, env=env)
     out = WORKING / "predictions" / name
     out.mkdir(parents=True, exist_ok=True)
-    moved = 0
+    moved: dict[str, int] = {}
     for entry in mapping:
         source = scratch_out / f"{entry['case_id']}.nii.gz"
-        if entry["split"] == "test" and source.exists():
-            shutil.copy2(source, out / f"{Path(entry['image_file']).name.split('.nii')[0]}.nii.gz")
-            moved += 1
-    log(f"{moved} test predictions in {out} (score them with --tool cspineseg)")
+        if entry["split"] != "test" or not source.exists():
+            continue
+        stem = entry.get("output_name") or Path(entry["image_file"]).name.split(".nii")[0]
+        test_set = entry.get("test_set", "")
+        folder = out if test_set in ("", "cspineseg-test") else out / test_set
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, folder / f"{stem}.nii.gz")
+        moved[test_set or "cspineseg-test"] = moved.get(test_set or "cspineseg-test", 0) + 1
+    tool = "spinebench-b" if trainer == "b" else "cspineseg"
+    log(f"test predictions in {out}: {moved} (score them with --tool {tool})")
 
 
 def points_root() -> Path:
@@ -632,7 +803,7 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
 
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
-    "nnunet-prepare": stage_nnunet_prepare, "nnunet-train": stage_nnunet_train,
+    "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "nnunet-train": stage_nnunet_train,
     "nnunet-predict": stage_nnunet_predict, "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score,
 }

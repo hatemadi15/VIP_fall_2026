@@ -122,6 +122,25 @@ Each person who runs stages needs:
   - `{}` scores the 76 test exams: the primary results.
   - `{"role": "development"}` scores the 414 development exams, for the secondary table (plan, Section 5.2). Only the tools have outputs there, and there are no points, so it gives Dice-type metrics only.
 
+### B's stages (built 2026-11-06, not yet run on Kaggle)
+
+B, the paper's model, has three stages of its own (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed a full run with nnU-Net 2.8.1 on a CPU on synthetic data, but have not run on Kaggle yet. Smoke-test them first, as the rows say.
+
+| # | Stage | Accelerator | Attach, besides the code | `STAGE` and `OPTIONS` | Output |
+|---|---|---|---|---|---|
+| B1 | B's data, in two parts | None | CSpineSeg, whole-spine, spine-generic, SPIDER and neck positions | `"b-prepare"`, `{"part": 1, "parts": 2}`; then, in a second notebook, `{"part": 2, "parts": 2}`. Smoke test: `{"limit": 3}` | `nnUNet_preprocessed/`; part 1 also `nnUNet_raw/` (test images and case mapping); `b_problems.csv` if any case was left out |
+| B2 | B's training | GPU T4 x2 | Both B1 outputs; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "folds": (0, 1)}`. Smoke test: add `"smoke": True` | `nnUNet_results/` |
+| B3 | B's test predictions | GPU T4 x2 | B1's part 1 and B2 | `"nnunet-predict"`, `{"dataset_id": 201, "trainer": "b", "folds": (0,)}` | `predictions/spinebench-b/`: CSpineSeg's test exams, and `whole-spine-heldout/` and `neck-positions/` |
+
+- **Stage B1:**
+  - It unpacks whole-spine and spine-generic into `/kaggle/temp`, which takes a few minutes, and writes every dataset in one voxel order (RAS), so head-to-foot is the same everywhere.
+  - Each part writes and plans the whole dataset, then preprocesses half of the training cases, because all of it may not fit one notebook's 20 GB output. Planning is deterministic, and stage B2 refuses parts whose plans differ.
+  - The log prints the cases per dataset and how many were left out. `b_problems.csv` names them; it is patient-level, so keep it on Kaggle.
+- **Stage B2:**
+  - The log says `B: rotation within 15 degrees; mirroring on axes (0,) only (left-right)`. Any other axis list means the data's voxel order went wrong: stop and report it.
+  - "Pseudo dice" holds two numbers, bone and disc. At the end, ignore nnU-Net's "Mean Validation Dice": it compares label IDs with classes. `validation/summary_b.json` holds B's own Dice per dataset.
+  - Like every model, B trains for 250 epochs and resumes from its last checkpoint.
+
 ## 4. Resuming after the 12-hour limit
 
 The tool runs (stage 3) and training (stage 6) stop starting new work after 11 hours and exit normally, so Kaggle saves their output. To continue:
