@@ -1,7 +1,7 @@
 # Level-point annotation protocol
 
 **For:** the two team annotators and the adjudicator who build the level reference for directions A and B ([plan, Section 5.5](complementary_datasets_and_paper_direction.md#55-annotation-team-level-points-with-optional-radiologist-reading)).
-**Status:** version 1, 2026-10-30. Two rules are confirmed: annotators see the image only (Blinding), and place no disc point where no disc remains (Special cases). The practice round may refine the other rules before anyone opens a test exam; record each change and its date here.
+**Status:** version 1.1, 2026-11-07: the annotators are `a1` and `a2`, not initials, so any two team members can take the bundles. Version 1, 2026-10-30. Two rules are confirmed: annotators see the image only (Blinding), and place no disc point where no disc remains (Special cases). The practice round may refine the other rules before anyone opens a test exam; record each change and its date here.
 **Tools:** 3D Slicer 5.x (record the exact version you use) and `python -m spinebench points` ([toolkit guide](spinebench.md)).
 
 ## What the points are for
@@ -16,9 +16,9 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
 
 - Create your own MIDRC account and accept the CSpineSeg Data Use Agreement.
 - Annotation is the one step that runs off Kaggle, because 3D Slicer needs a desktop. Keep your bundle (below) only on a computer the team lead has approved under the DUA, share it with no one, and delete the images once adjudication is done.
-- Wait until the IRB determination is recorded (plan, Section 6).
+- Wait until Hatem confirms the approvals (plan, Section 6).
 - Points files and the flags sheet are derived data: keep them in the team's private Kaggle points dataset, never in Git.
-- Use your own short initials (for example `ha`) in every file name.
+- Use your annotator ID in every file name: `a1` or `a2`, the bundle you took. The adjudicator uses `adj`.
 
 ## Blinding
 
@@ -28,7 +28,7 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
 
 ## Setting up
 
-1. Get your bundles from whoever runs the Kaggle stages: the `annotation` stage ([runbook](kaggle_runbook.md)) writes `<initials>_practice.zip` and `<initials>_test.zip`. Each holds:
+1. Get your bundles from the `annotation` stage's notebook ([runbook](kaggle_runbook.md); [start sheet](../runs_to_be_done/handoffs/A2-annotation.md)): `a1_practice.zip` and `a1_test.zip`, or `a2_...`. Each holds:
    - your worklist: the exams in your own fixed order, the points file names and the flag columns;
    - the point template, `level_points_template.mrk.json`, with the labels C2, C2-C3, C3, C3-C4, ... T2-T3, T3, all unplaced;
    - your exams' images, in `images/`.
@@ -50,7 +50,7 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
    - **Surgery:** where a cage or graft replaces a disc, place no disc point there; still place the body points. Tick `hardware` and `postoperative`.
    - **The image ends above T1:** place what is visible and tick `fov_ends_above_T1`.
    - **You cannot find C2 with confidence**, or the image cannot be read: place nothing, tick `not_assessable` and say why in `notes`.
-7. **Save** the point list as a `.mrk.json` file under the `points_file` name in your worklist (`<exam>_<initials>.mrk.json`). Fill in the flags and notes in your worklist copy and log the minutes spent.
+7. **Save** the point list as a `.mrk.json` file under the `points_file` name in your worklist (`<exam>_a1.mrk.json` or `<exam>_a2.mrk.json`). Fill in the flags and notes in your worklist copy and log the minutes spent.
 
 ## Practice round
 
@@ -59,9 +59,9 @@ Before the test exams, both annotators label the 10 practice exams in their `_pr
 ## Checks, comparison and adjudication
 
 - **Check as you go (optional, on your computer):** with the repository and `pip install -r spinebench/requirements.txt`, check each file as you save it:
-  `python -m spinebench points check <exam>_ha.mrk.json --image images/<exam>.nii.gz`
+  `python -m spinebench points check <exam>_a1.mrk.json --image images/<exam>.nii.gz`
   It finds unknown or duplicate labels, levels out of order, gaps, and points outside the image. The check against the expert mask runs on Kaggle.
-- **Upload** your `.mrk.json` files to the team's private Kaggle dataset `cspineseg-level-points`, in a folder named with your initials ([runbook](kaggle_runbook.md)). Upload only when you have finished all your exams, so neither annotator sees the other's work early.
+- **Upload** your `.mrk.json` files and your filled worklist to the team's private Kaggle dataset `hatemmadi/cspineseg-level-points`, in a folder `a1/` or `a2/` ([runbook](kaggle_runbook.md)). Upload only when you have finished all your exams, so neither annotator sees the other's work early.
 - **Review on Kaggle.** The `points-review` stage checks every file against its image and expert mask, and compares the two annotators. It writes three tables:
   - `issues.csv`: errors to fix and warnings for the adjudicator;
   - `agreement.csv`: one row per exam;

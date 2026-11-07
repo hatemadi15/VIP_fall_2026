@@ -6,6 +6,8 @@ Each sheet here holds everything needed to start one run, or one set of runs, co
 |---|---|---|---|
 | [A3-tools.md](A3-tools.md) | A3-vertebrae_mr, A3-total_mr, A3-mrsegmentator, A3-vibesegmentator | Hadi | GPU |
 | [A4-spineps.md](A4-spineps.md) | A4-spineps | Youssuf | None |
+| [A2-annotation.md](A2-annotation.md) | A2-annotation | Anyone | None |
+| [A8-points.md](A8-points.md) | A8-a1, A8-a2, A8-adj, A8-review-practice, A8-review-test, A9-finalize | Any three people | None (3D Slicer on your own computer) |
 | [A6-train-f01.md](A6-train-f01.md) | A6-mix-f01, A6-gold-f01 | Fawzi, Ranim | GPU |
 | [A6-train-f234.md](A6-train-f234.md) | A6-mix-f23, A6-gold-f23, A6-f4 | Omar, Youssuf, Hadi | GPU |
 | [B0-smoke.md](B0-smoke.md) | B0-smoke (a) and (b) | Omar | None, then GPU |
@@ -15,7 +17,7 @@ Each sheet here holds everything needed to start one run, or one set of runs, co
 ## Once per person
 
 1. **Kaggle:** verify your phone number (Kaggle settings, Phone verification). Without it, Kaggle allows neither GPUs nor internet.
-2. **Datasets:** open each dataset your sheet lists while signed in. If a page says it is not found, Hatem has not added you yet: ask him. Every team member is on all eight project datasets and on `hatemmadi/spinebench-code`.
+2. **Datasets:** open each dataset your sheet lists while signed in. If a page says it is not found, Hatem has not added you yet: ask him. Every team member is on all the project datasets, `hatemmadi/spinebench-code` and the points dataset `hatemmadi/cspineseg-level-points`.
 3. **CSpineSeg:** your own MIDRC account with the CSpineSeg Data Use Agreement accepted ([runbook](../../docs/kaggle_runbook.md), Section 1).
 4. **GitHub:** write access to `hatemadi15/VIP_fall_2026`, to update the board. Hadi, Omar, Ranim and Youssuf have it. Fawzi does not yet; [REPORTING.md](../REPORTING.md) says what to do until he does.
 
