@@ -475,7 +475,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 - **What:** on each of the 76 test exams, one point per vertebral body from C2 to the last body completely inside the field of view (T3 at most), and one per disc between two placed bodies, placed in 3D Slicer. Each exam also gets flags for fusion, hardware, a field of view that ends above T1, post-operative change and "not assessable". The [protocol](level_point_protocol.md) has the rules.
 - **Confirmed on 2026-10-30:** annotators see the image only, not the expert mask, which is used afterwards to flag stray points. They place no disc point where no disc remains, at a fused segment or a cage.
 - **Who:**
-  - two trained team members, working independently;
+  - two trained team members, working independently: annotators `a1` and `a2`, any two (2026-11-07);
   - blinded to tool outputs and to each other, in randomized order;
   - a third member adjudicates disagreements.
 - **Why points:** they survive fusion, and they match spine-generic's and the neck-positions set's manual disc points, so one metric serves all three datasets.

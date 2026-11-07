@@ -20,7 +20,7 @@ The first batch below ran on 2026-11-05 (the board's "Done" list). From now on, 
 3. **Meanwhile, start these on CPU,** which costs no quota (Accelerator: None):
    - `STAGE = "nnunet-prepare"`, `OPTIONS = {"subset": "gold", "dataset_id": 101}`;
    - the same with `{"subset": "mix", "dataset_id": 102}`;
-   - `STAGE = "annotation"` with the two annotators' initials, once Hatem has chosen them (stage 2 in Section 3).
+   - `STAGE = "annotation"` for annotators `a1` and `a2`, any two team members (stage 2 in Section 3).
 4. **Check each log** as it finishes (the notes under Section 3). If a run reports exams left, run it again with its own output attached (Section 4).
 5. **Then work down Section 3's table** as GPU time allows:
    - the other four tools;
@@ -83,21 +83,21 @@ Each person who runs stages needs:
 | # | Stage | Accelerator | Attach, besides the two datasets | `STAGE` and `OPTIONS` | Output |
 |---|---|---|---|---|---|
 | 1 | Checks, optional: every stage rebuilds and checks the manifest, and stage 5 checks every mask's header | None | — | `"splits"`, `{}`; `"geometry"`, `{}` | `splits/cspineseg_split_manifest.tsv`; `geometry/headers.csv` |
-| 2 | Annotation bundles | None | — | `"annotation"`, `{"annotators": ("ha", "rk"), "roles": ("practice", "test")}`, with the two annotators' initials | `annotation/<initials>_<role>.zip` |
+| 2 | Annotation bundles | None | — | `"annotation"`, `{"annotators": ("a1", "a2"), "roles": ("practice", "test")}`. `a1` and `a2` stand for any two team members, whoever takes each bundle | `annotation/<a1 or a2>_<role>.zip` |
 | 3 | Tool runs, one notebook each, TotalSpineSeg first | GPU T4 x2 | To resume: this notebook's previous output | `"tool"`, `{"tool": "totalspineseg"}`; then `"spineps"`, `"totalsegmentator-vertebrae_mr"`, `"totalsegmentator-total_mr"`, `"mrsegmentator"`, `"vibesegmentator"` | `predictions/<tool>/` and `run_log.csv` |
 | 4 | Body-rule tuning, one per tool except VIBESegmentator | None | That tool's run (stage 3). `vertebrae_mr` and MRSegmentator also need the TotalSpineSeg run, whose canal they borrow | `"tune"`, `{"tool": "totalspineseg"}` | `tuning/<tool>.json` |
 | 5 | nnU-Net data, once per model | None | — | `"nnunet-prepare"`, `{"subset": "gold", "dataset_id": 101}`; for M_mix, `{"subset": "mix", "dataset_id": 102}` | `nnUNet_preprocessed/`, `nnUNet_raw/` |
 | 6 | nnU-Net training, repeated until every fold reports finished | GPU T4 x2 | Stage 5's run; to resume, also this notebook's previous output | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` until both report finished, about two sessions. Folds `(2, 3)` in another notebook at the same time, and fold 4 of both models together: `{"dataset_id": (101, 102), "folds": (4,)}` | `nnUNet_results/` |
 | 7 | nnU-Net test predictions | GPU T4 x2 | Stage 5's run and every stage-6 notebook that holds one of the model's folds | `"nnunet-predict"`, `{"dataset_id": 101, "folds": (0, 1, 2, 3, 4)}` | `predictions/nnunet-cspineseggold/` |
-| 8 | Points review, after both annotators upload | None | The points dataset (Section 5) | `"points-review"`, `{"annotators": ("ha", "rk")}`; for the practice round add `"role": "practice"` | `points_review/<role>/issues.csv`, `agreement.csv`, `adjudication.csv` |
-| 9 | Final points, after adjudication | None | The points dataset, including its `adj/` folder | `"points-finalize"`, `{"annotators": ("ha", "rk")}` | `points_final/`, `points_still_open_test.csv` |
+| 8 | Points review, after both annotators upload | None | The points dataset (Section 5) | `"points-review"`, `{"annotators": ("a1", "a2")}`; for the practice round add `"role": "practice"` | `points_review/<role>/issues.csv`, `agreement.csv`, `adjudication.csv` |
+| 9 | Final points, after adjudication | None | The points dataset, including its `adj/` folder | `"points-finalize"`, `{"annotators": ("a1", "a2")}` | `points_final/`, `points_still_open_test.csv` |
 | 10 | Scores | None | Every stage-3, stage-4 and stage-7 run, and stage 9's run | `"score"`, `{}`; for the secondary table, `{"role": "development"}` as well | `results/<model>/exams.csv`, `points.csv`, `levels.csv` and `results/summary.csv`; `results_development/` |
 
 **Notes on each stage:**
 - **Stage 1:** `geometry` counts the exams by how far apart the image's and the mask's headers put a voxel. On 2026-10-30 no voxel of any of the 1,255 masks was more than 0.011 of a voxel off (Section 8).
 - **Stage 2:**
   - Each zip holds the annotator's worklist, the Slicer template and their exams' images (image only, no masks).
-  - Download each annotator's two zips from the Output tab and pass them on under the DUA. They go only to a computer the team lead approves.
+  - Each annotator downloads their own two zips from the Output tab, to a computer the team lead approves under the DUA ([A8 start sheet](../runs_to_be_done/handoffs/A8-points.md)).
 - **Stage 3:**
   - A run covers the 490 usable expert exams, the 76 test exams first.
   - It uses both T4s: one exam per GPU at once, after a first exam alone so the models download once. Add `"gpus": 1` to run one exam at a time.
@@ -172,10 +172,10 @@ The stage copies what is done and carries on: tool runs skip finished exams and 
 
 ## 5. The points dataset
 
-The annotators' files go in one private Kaggle dataset named `cspineseg-level-points`:
+The annotators' files go in one private Kaggle dataset, `hatemmadi/cspineseg-level-points`:
 
-1. **Create it once.** One annotator, or the person running stage 8, creates it: Datasets, then New Dataset, then Private. Add the other annotator, the adjudicator and the people running stages 8 to 10 as collaborators.
-2. **Each annotator uploads,** once they have finished all their exams: a folder named with their initials, holding their `<exam>_<initials>.mrk.json` files. Use New Version to add files.
+1. **It exists** since 2026-11-07, private, with every team member able to add files.
+2. **Each annotator uploads,** once they have finished all their exams of a round: a folder `a1/` or `a2/`, holding their `<exam>_a1.mrk.json` (or `_a2`) files and their filled worklist. Use New Version to add files, keeping those already there.
 3. **The adjudicator adds** a folder `adj/` with their `<exam>_adj.mrk.json` files, after stage 8.
 
 Folder names do not matter to the stages; file names do.

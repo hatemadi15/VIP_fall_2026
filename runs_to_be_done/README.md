@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. Check it before starting a run and update it as soon as a run starts or finishes. The [runbook](../docs/kaggle_runbook.md) says how to run a stage; this board says which runs to do, in what order, and who is doing them.
 
-**Last updated:** 2026-11-07, after Youssuf's SPINEPS and TotalSpineSeg-tuning runs ([his report](reports/done_report.md), [review](reports/2026-11-07_A3-spineps-2_review.md)). SPINEPS's labels are mapped, A4-spineps is ready, and folds 2 to 4 of both CSpineSeg models can start now.
+**Last updated:** 2026-11-07, after Youssuf's SPINEPS and TotalSpineSeg-tuning runs ([his report](reports/done_report.md), [review](reports/2026-11-07_A3-spineps-2_review.md)). SPINEPS's labels are mapped, A4-spineps is ready, and folds 2 to 4 of both CSpineSeg models can start now. The annotation bundles are ready to make, for annotators `a1` and `a2`: any two team members.
 
 ## Pick up a run
 
@@ -11,6 +11,7 @@ Every run here can start today. Click its ID for its start sheet, then move its 
 | ID | What | Runs on | Before you start | Suggested owner |
 |---|---|---|---|---|
 | [A4-spineps](handoffs/A4-spineps.md) | SPINEPS's endplate rule, on development exams | CPU, under 1 h | Code version 17 | Youssuf |
+| [A2-annotation](handoffs/A2-annotation.md) | The annotation bundles, for annotators `a1` and `a2` | CPU, a few minutes | — | Anyone |
 | [A3-total_mr](handoffs/A3-tools.md), [A3-mrsegmentator](handoffs/A3-tools.md) | Two tool runs, side by side | GPU, ~4 h each | — | Hadi |
 | [A3-vertebrae_mr](handoffs/A3-tools.md), [A3-vibesegmentator](handoffs/A3-tools.md) | Two more tool runs, once the first two finish | GPU, ~3 h and ~1 h | — | Hadi |
 | [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` | Fawzi |
@@ -20,6 +21,14 @@ Every run here can start today. Click its ID for its start sheet, then move its 
 | [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of both models, side by side | GPU, ~22 h, two sessions | Youssuf shares both data notebooks; code version 17 | Hadi, after the tools, on next week's quota |
 | [B0-smoke](handoffs/B0-smoke.md) | B's smoke test | CPU, then GPU ~0.5 h | — | Omar |
 | [B1-p1, B1-p2](handoffs/B-data.md), [B7-p1, B7-p2](handoffs/B-data.md) | B's and baseline 4's data, two halves each | CPU, 2 to 5 h each (estimate) | B0 passed | Omar |
+
+**Take an annotation role:** three roles, any three different people. Write your name on one, then follow [A8-points.md](handoffs/A8-points.md). They start once A2's bundles exist.
+
+| Role | What | Time | Taken by |
+|---|---|---|---|
+| A8-a1 | Annotator 1: level points on 10 practice exams, then the 76 test exams | ~1 h, then 4 to 6 h | |
+| A8-a2 | Annotator 2: the same, on your own | ~1 h, then 4 to 6 h | |
+| A8-adj | Adjudicator: settles where `a1` and `a2` disagree, after the test round | probably 1 to 2 h | |
 
 **Shares to do first (Youssuf):**
 - `spinebench-prepare-mix` with Fawzi (`fawziaabed`), Omar (`omarelkaderi9`) and Hadi (`hadihasan`);
@@ -61,6 +70,7 @@ Nothing here waits on another run. GPU runs use T4 x2.
 | ID | Run | Accelerator | `STAGE`, `OPTIONS` | Attach, besides the code | GPU-h | Suggested owner |
 |---|---|---|---|---|---|---|
 | [A4-spineps](handoffs/A4-spineps.md) | SPINEPS's endplate option, tuned on development exams | None | `"tune"`, `{"tool": "spineps"}` | CSpineSeg; SPINEPS run (`youssufkarake/spinebench-tool-spineps`, version 2) | 0 | Youssuf |
+| [A2-annotation](handoffs/A2-annotation.md) | Image bundles for annotators `a1` and `a2`, practice and test rounds | None | `"annotation"`, `{"annotators": ("a1", "a2"), "roles": ("practice", "test")}` | CSpineSeg | 0 | Anyone |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-vertebrae_mr"}` | CSpineSeg | ~3 | Hadi |
 | [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-total_mr"}` | CSpineSeg | ~4 | Hadi |
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU | `"tool"`, `{"tool": "mrsegmentator"}` | CSpineSeg | ~4 | Hadi |
@@ -93,8 +103,10 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A4-total_mr | `total_mr`'s body rule | A3-total_mr | `"tune"`, `{"tool": "totalsegmentator-total_mr"}`, CPU, attaching its tool run |
 | A4-mrsegmentator | MRSegmentator's body rule | A3-mrsegmentator | `"tune"`, `{"tool": "mrsegmentator"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
 | A4-vertebrae_mr | `vertebrae_mr`'s body rule | A3-vertebrae_mr | `"tune"`, `{"tool": "totalsegmentator-vertebrae_mr"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
-| A2-annotation | Image bundles for the two annotators (practice and test exams) | Hatem choosing the two annotators | `"annotation"`, `{"annotators": ("<initials>", "<initials>"), "roles": ("practice", "test")}`, CPU |
-| A8-points | Level points: the practice round on 10 exams, then the 76 test exams, review, adjudication and final points | A2, the IRB determination and every annotator's MIDRC account | Annotators in 3D Slicer, then stages 8 and 9 |
+| A8-a1, A8-a2, A8-adj | The level points, in 3D Slicer ([A8-points.md](handoffs/A8-points.md)) | A2's bundles, and Hatem confirming the approvals | Practice round, then the test round, then adjudication |
+| A8-review-practice | Check and compare the practice points | Both practice rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2"), "role": "practice"}`, CPU |
+| A8-review-test | Check and compare the test points, and list what to adjudicate | Both test rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2")}`, CPU |
+| A9-finalize | The final level points | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A7-mix, A7-gold | Test predictions of M_mix and M_gold | That model's five folds (A6) | `"nnunet-predict"`, `{"dataset_id": 102 or 101, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the model's data notebook and all three of its training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
 | A10-dev | Secondary table: tools on the development exams, Dice only | Every tool run and its tuning | `"score"`, `{"role": "development"}`, CPU |
 | A10-test | The headline scores on the 76 test exams | Everything in A, the final points, and A frozen (plan, Section 5.8) | `"score"`, `{}`, CPU |
@@ -109,10 +121,11 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 **Owed to the board:**
 - **Youssuf:** A4-tss's chosen margin. Add the `best` line and its mean body and disc Dice to its "Done" row; they are development numbers. Then share `spinebench-tune-totalspineseg` with `hatemmadi`.
 - **Hatem:**
-  - choose the two annotators, before A2;
-  - the IRB determination and the annotators' MIDRC accounts, before A8;
+  - confirm the approvals (IRB, MIDRC access) before the annotators open the images;
   - add Fawzi to the GitHub repository (Settings, Collaborators), so he can update this board.
-- **Decided on 2026-11-07:** SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md)).
+- **Decided on 2026-11-07:**
+  - SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md));
+  - the annotators are `a1` and `a2`, any two team members, and the adjudicator `adj`, a third. The points go in the private dataset `hatemmadi/cspineseg-level-points`, which every team member can add to.
 
 ## Done
 
