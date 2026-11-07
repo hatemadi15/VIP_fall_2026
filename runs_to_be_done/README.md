@@ -10,7 +10,6 @@ Every run here can start today. Click its ID for its start sheet, then move its 
 
 | ID | What | Runs on | Before you start | Suggested owner |
 |---|---|---|---|---|
-| [A4-spineps](handoffs/A4-spineps.md) | SPINEPS's endplate rule, on development exams | CPU, under 1 h | Code version 17 | Youssuf |
 | [A2-annotation](handoffs/A2-annotation.md) | The annotation bundles, for annotators `a1` and `a2` | CPU, a few minutes | — | Anyone |
 | [A3-total_mr](handoffs/A3-tools.md), [A3-mrsegmentator](handoffs/A3-tools.md) | Two tool runs, side by side | GPU, ~4 h each | — | Hadi |
 | [A3-vertebrae_mr](handoffs/A3-tools.md), [A3-vibesegmentator](handoffs/A3-tools.md) | Two more tool runs, once the first two finish | GPU, ~3 h and ~1 h | — | Hadi |
@@ -59,7 +58,7 @@ On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| — | Nothing reported yet: move your row here when you start | | | | |
+| A4-spineps | SPINEPS development tuning | Youssuf | 2026-11-07 | `youssufkarake/spinebench-tune-spineps`, version 1 | Running on CPU with code v17 and SPINEPS v2 output; check both development options and split hash |
 
 ## Ready now
 
@@ -69,7 +68,6 @@ Nothing here waits on another run. GPU runs use T4 x2.
 
 | ID | Run | Accelerator | `STAGE`, `OPTIONS` | Attach, besides the code | GPU-h | Suggested owner |
 |---|---|---|---|---|---|---|
-| [A4-spineps](handoffs/A4-spineps.md) | SPINEPS's endplate option, tuned on development exams | None | `"tune"`, `{"tool": "spineps"}` | CSpineSeg; SPINEPS run (`youssufkarake/spinebench-tool-spineps`, version 2) | 0 | Youssuf |
 | [A2-annotation](handoffs/A2-annotation.md) | Image bundles for annotators `a1` and `a2`, practice and test rounds | None | `"annotation"`, `{"annotators": ("a1", "a2"), "roles": ("practice", "test")}` | CSpineSeg | 0 | Anyone |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-vertebrae_mr"}` | CSpineSeg | ~3 | Hadi |
 | [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-total_mr"}` | CSpineSeg | ~4 | Hadi |
