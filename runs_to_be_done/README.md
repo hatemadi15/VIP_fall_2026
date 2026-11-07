@@ -16,7 +16,6 @@ Every run here can start today. Click its ID for its start sheet, then move its 
 | [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` | Fawzi |
 | [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-gold` | Ranim |
 | [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix, folds 2 and 3 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix`; code version 17 | Omar |
-| [A6-gold-f23](handoffs/A6-train-f234.md) | M_gold, folds 2 and 3 | GPU, ~22 h, two sessions | Code version 17; his own data notebook | Youssuf |
 | [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of both models, side by side | GPU, ~22 h, two sessions | Youssuf shares both data notebooks; code version 17 | Hadi, after the tools, on next week's quota |
 | [B0-smoke](handoffs/B0-smoke.md) | B's smoke test | CPU, then GPU ~0.5 h | — | Omar |
 | [B1-p1, B1-p2](handoffs/B-data.md), [B7-p1, B7-p2](handoffs/B-data.md) | B's and baseline 4's data, two halves each | CPU, 2 to 5 h each (estimate) | B0 passed | Omar |
@@ -59,6 +58,7 @@ On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
 | A4-spineps | SPINEPS development tuning | Youssuf | 2026-11-07 | `youssufkarake/spinebench-tune-spineps`, version 1 | Running on CPU with code v17 and SPINEPS v2 output; check both development options and split hash |
+| A6-gold-f23 | M_gold folds 2 and 3, session 1 | Youssuf | 2026-11-07 | `youssufkarake/spinebench-train-gold-f23`, version 1 | Submitted and queued on T4 x2; code v17, Gold prep output, 30 GPU-hours available before launch. About two 11-hour sessions. |
 
 ## Ready now
 
@@ -76,7 +76,6 @@ Nothing here waits on another run. GPU runs use T4 x2.
 | [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1 (the non-inferiority comparator) | GPU | `"nnunet-train"`, `{"dataset_id": 102, "folds": (0, 1)}` | CSpineSeg; mix data (`youssufkarake/spinebench-prepare-mix`); in session 2, also this notebook's output | ~22, two sessions | Fawzi |
 | [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold training, folds 0 and 1 | GPU | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` | CSpineSeg; gold data (`youssufkarake/spinebench-prepare-gold`); in session 2, also this notebook's output | ~22, two sessions | Ranim |
 | [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix training, folds 2 and 3 | GPU | `"nnunet-train"`, `{"dataset_id": 102, "folds": (2, 3)}` | CSpineSeg; mix data; in session 2, also this notebook's output | ~22, two sessions | Omar |
-| [A6-gold-f23](handoffs/A6-train-f234.md) | M_gold training, folds 2 and 3 | GPU | `"nnunet-train"`, `{"dataset_id": 101, "folds": (2, 3)}` | CSpineSeg; gold data; in session 2, also this notebook's output | ~22, two sessions | Youssuf |
 | [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of M_gold and of M_mix, one per T4 | GPU | `"nnunet-train"`, `{"dataset_id": (101, 102), "folds": (4,)}` | CSpineSeg; gold and mix data; in session 2, also this notebook's output | ~22, two sessions | Hadi |
 
 The four tools are about 12 GPU-hours together, two at a time on one account.
