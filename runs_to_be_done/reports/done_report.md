@@ -13,3 +13,8 @@ The first four runs are recorded in the [first-batch report](../../kaggle/VIP_KA
 
 - [Private SPINEPS logs](https://www.kaggle.com/code/youssufkarake/spinebench-tool-spineps/log) and [saved output](https://www.kaggle.com/code/youssufkarake/spinebench-tool-spineps/output).
 - [Private TotalSpineSeg tuning logs](https://www.kaggle.com/code/youssufkarake/spinebench-tune-totalspineseg/log) and [saved output](https://www.kaggle.com/code/youssufkarake/spinebench-tune-totalspineseg/output).
+
+
+## 2026-11-08 update
+
+SPINEPS tuning completed on 414 development exams, selecting disc. Gold folds 2–3 saved session 1 checkpoints and version 2 is running. Full metrics and continuation details are in the [progress report](2026-11-08_A4-spineps_A6-gold-f23.md).
