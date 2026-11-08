@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. Check it before starting a run and update it as soon as a run starts or finishes. The [runbook](../docs/kaggle_runbook.md) says how to run a stage; this board says which runs to do, in what order, and who is doing them.
 
-**Last updated:** 2026-11-07, after Youssuf's SPINEPS and TotalSpineSeg-tuning runs ([his report](reports/done_report.md), [review](reports/2026-11-07_A3-spineps-2_review.md)). SPINEPS's labels are mapped, A4-spineps is ready, and folds 2 to 4 of both CSpineSeg models can start now. The annotation bundles are ready to make, for annotators `a1` and `a2`: any two team members.
+**Last updated:** 2026-11-08. SPINEPS development tuning completed and Gold folds 2–3 resumed from session 1 output. [Progress report](reports/2026-11-08_A4-spineps_A6-gold-f23.md).
 
 ## Pick up a run
 
@@ -57,8 +57,7 @@ On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| A4-spineps | SPINEPS development tuning | Youssuf | 2026-11-07 | `youssufkarake/spinebench-tune-spineps`, version 1 | Running on CPU with code v17 and SPINEPS v2 output; check both development options and split hash |
-| A6-gold-f23 | M_gold folds 2 and 3, session 1 | Youssuf | 2026-11-07 | `youssufkarake/spinebench-train-gold-f23`, version 1 | Submitted and queued on T4 x2; code v17, Gold prep output, 30 GPU-hours available before launch. About two 11-hour sessions. |
+| A6-gold-f23 | M_gold folds 2 and 3, session 2 | Youssuf | 2026-11-08 | `youssufkarake/spinebench-train-gold-f23`, version 2 | Running with session 1 output attached. Session 1 saved 4.4 GB; fold 2 reached 144 epochs, fold 3 reached 122. About 19 quota hours remained before continuation. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
 
 ## Ready now
 
@@ -137,3 +136,5 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A5-mix | nnU-Net data, mixed (dataset 102) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-mix`, version 1 | 914 training exams (365 expert) and 76 test exams; integrity check passed; 11.56 GB |
 | A3-spineps-2 | SPINEPS tool run, second session | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | 490 of 490 exams, none failed, none left (236 this session, in 610.7 min); median 311 s per exam; 69.48 MB. Labels 101, 225 and 226 were not in the map; mapped in code version 17 ([review](reports/2026-11-07_A3-spineps-2_review.md)) |
 | A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)). Chosen margin: not on the board yet |
+
+| A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 verified | `youssufkarake/spinebench-tune-spineps`, version 1 | Selected disc; development disc Dice 0.80536 vs 0.75457 background, body Dice 0.83010, 414 exams each. Split hash matched; 290.13 kB saved. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
