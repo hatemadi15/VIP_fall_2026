@@ -57,7 +57,7 @@ On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| A6-gold-f23 | M_gold folds 2 and 3, session 2 | Youssuf | 2026-11-08 | `youssufkarake/spinebench-train-gold-f23`, version 2 | Running with session 1 output attached. Session 1 saved 4.4 GB; fold 2 reached 144 epochs, fold 3 reached 122. About 19 quota hours remained before continuation. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
+| A6-gold-f23 | M_gold folds 2 and 3, session 2 | Youssuf | 2026-11-09 verified | `youssufkarake/spinebench-train-gold-f23`, version 2 | Fold 2 finished, mean validation Dice 0.8794. Fold 3 completed 123 epochs this session and stopped at the time budget. 4.4 GB saved; continuation needed from version 2. [Kaggle logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log?scriptVersionId=366915239) |
 
 ## Ready now
 
