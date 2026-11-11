@@ -57,7 +57,6 @@ On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| A6-gold-f23 | M_gold folds 2 and 3, session 3 | Youssuf | 2026-11-09 verified | `youssufkarake/spinebench-train-gold-f23`, version 3 | Fold 2 finished, mean validation Dice 0.8794. Fold 3 completed 123 epochs this session and stopped at the time budget. 4.4 GB saved; version 3 submitted with version 2 checkpoints attached and about 8 GPU-hours remaining. [Kaggle logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log?scriptVersionId=366915239) |
 
 ## Ready now
 
@@ -138,3 +137,4 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)). Chosen margin: not on the board yet |
 
 | A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 verified | `youssufkarake/spinebench-tune-spineps`, version 1 | Selected disc; development disc Dice 0.80536 vs 0.75457 background, body Dice 0.83010, 414 exams each. Split hash matched; 290.13 kB saved. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
+| A6-gold-f23 | M_gold folds 2 and 3 | Youssuf | 2026-11-11 verified | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished. Mean validation Dice 0.8794 (fold 2) and 0.8661 (fold 3). Version 3 copied 83 checkpoint files, skipped finished fold 2 and saved 4.4 GB. [Kaggle logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log) |
