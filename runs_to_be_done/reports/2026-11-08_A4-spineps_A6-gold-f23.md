@@ -1,6 +1,6 @@
-# Done Report — SPINEPS tuning and Gold training progress
+# Done Report — SPINEPS tuning and completed Gold folds 2–3
 
-Verified 2026-11-08, Asia/Beirut (UTC+02:00). Youssuf Karake.
+Updated 2026-11-11, Asia/Beirut (UTC+02:00). Youssuf Karake.
 
 ## SPINEPS development tuning completed
 
@@ -28,13 +28,18 @@ Kaggle reports a successful 39653.7-second session and 4.4 GB saved. Both GPUs s
 | 2 | 144 | 270.06 seconds | stopped at the time budget |
 | 3 | 122 | 321.24 seconds | stopped at the time budget |
 
-The downloaded session log provides these fold summaries. A successful Kaggle session does not establish completed model training. Final validation metrics are pending completion.
+## Gold sessions 2 and 3 completed
 
-## Gold session 2 submitted
+Version 2 copied 13 files from earlier training and saved 4.4 GB after 39,632.2 seconds. Fold 2 finished and fold 3 reached the session time limit. Version 3 copied 83 files from Version 2, skipped the completed fold 2, and finished fold 3. Kaggle saved 4.4 GB after 4,470.3 seconds in Version 3.
 
-On 2026-11-08 the same notebook was submitted as version 2 with its previous saved training output attached, keeping stage and options unchanged. GPU T4 x2 was selected. Kaggle displayed 11 of 30 quota hours used, approximately 19 hours remaining before submission. Active Events then reported Running.
+| Fold | Session 1 epochs logged | Session 2 epochs logged | Session 3 epochs logged | Mean validation Dice |
+|---|---:|---:|---:|---:|
+| 2 | 144 | 110 | Already finished | 0.8793959814031871 |
+| 3 | 122 | 123 | 10 | 0.8660767883063369 |
 
-The resume-copy log, restored epochs, split check, final fold states and saved model files still need verification. Continue any unfinished fold from its latest checkpoint if another session is required and quota permits.
+Epoch counts are the session summaries reported by the logs. The Dice values are from each fold's final validation. The Gold split hash and individual checkpoint files were not independently checked.
+
+[Private Version 2 logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log?scriptVersionId=366915239)
 
 [Private training notebook and logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log) · [Private saved outputs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/output)
 
