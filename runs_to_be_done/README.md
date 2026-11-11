@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. Check it before starting a run and update it as soon as a run starts or finishes. The [runbook](../docs/kaggle_runbook.md) says how to run a stage; this board says which runs to do, in what order, and who is doing them.
 
-**Last updated:** 2026-11-08. SPINEPS development tuning completed and Gold folds 2–3 resumed from session 1 output. [Progress report](reports/2026-11-08_A4-spineps_A6-gold-f23.md).
+**Last updated:** 2026-11-11. SPINEPS tuning and M_gold folds 2–3 are complete. [Final run report](reports/2026-11-08_A4-spineps_A6-gold-f23.md).
 
 ## Pick up a run
 
