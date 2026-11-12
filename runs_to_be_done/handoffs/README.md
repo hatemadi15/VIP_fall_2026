@@ -17,9 +17,9 @@ Each sheet here holds everything needed to start one run, or one set of runs, co
 ## Once per person
 
 1. **Kaggle:** verify your phone number (Kaggle settings, Phone verification). Without it, Kaggle allows neither GPUs nor internet.
-2. **Datasets:** open each dataset your sheet lists while signed in. If a page says it is not found, Hatem has not added you yet: ask him. Every team member is on all the project datasets, `hatemmadi/spinebench-code` and the points dataset `hatemmadi/cspineseg-level-points`.
+2. **Datasets:** open each dataset your sheet lists while signed in. If a page says it is not found, Hatem has not added you yet: ask Hatem. Every team member is on all the project datasets, `hatemmadi/spinebench-code` and the points dataset `hatemmadi/cspineseg-level-points`.
 3. **CSpineSeg:** your own MIDRC account with the CSpineSeg Data Use Agreement accepted ([runbook](../../docs/kaggle_runbook.md), Section 1).
-4. **GitHub:** write access to `hatemadi15/VIP_fall_2026`, to update the board. Hadi, Omar, Ranim and Youssuf have it. Fawzi does not yet; [REPORTING.md](../REPORTING.md) says what to do until he does.
+4. **GitHub:** write access to `hatemadi15/VIP_fall_2026`, to update the board. Hadi, Omar, Ranim and Youssuf have it. Fawzi does not yet; [REPORTING.md](../REPORTING.md) says what to do until then.
 
 ## Every run, step by step
 
@@ -40,9 +40,9 @@ Each sheet here holds everything needed to start one run, or one set of runs, co
 
 A run that attaches another person's notebook needs that notebook shared with its runner. The owner opens the notebook, chooses Share, adds the runner's Kaggle username with "Can view", and leaves the notebook Private. Never make a notebook or its output public: outputs hold CSpineSeg-derived data and patient-level IDs.
 
-When a run finishes, share its notebook the same way with Hatem (`hatemmadi`), so he can check the log, and with whoever attaches it next (your sheet says who).
+When a run finishes, share its notebook the same way with Hatem (`hatemmadi`), so Hatem can check the log, and with whoever attaches it next (your sheet says who).
 
-The team's Kaggle usernames:
+The team's Kaggle usernames (also in the [README](../../README.md#the-team-on-kaggle)):
 
 | Name | Kaggle username |
 |---|---|

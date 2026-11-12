@@ -24,6 +24,19 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - [spinebench: splits, level points, metrics and statistics for A and B](docs/spinebench.md)
 - [Level-point annotation protocol for the team annotators](docs/level_point_protocol.md)
 
+## The team on Kaggle
+
+Use these usernames to share a notebook (the notebook's Share button, the username, Can view) or to add someone to a dataset.
+
+| Name | Kaggle username |
+|---|---|
+| Hatem | [`hatemmadi`](https://www.kaggle.com/hatemmadi) |
+| Youssuf | [`youssufkarake`](https://www.kaggle.com/youssufkarake) |
+| Hadi | [`hadihasan`](https://www.kaggle.com/hadihasan) |
+| Omar | [`omarelkaderi9`](https://www.kaggle.com/omarelkaderi9) |
+| Fawzi | [`fawziaabed`](https://www.kaggle.com/fawziaabed) |
+| Ranim | [`ranimtahmoush`](https://www.kaggle.com/ranimtahmoush) |
+
 ## Five-minute demo
 
 The preview command needs only Python's standard library. It downloads the official published example image and inventories a public download manifest without downloading medical volumes:

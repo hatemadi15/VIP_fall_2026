@@ -40,4 +40,4 @@ Change the board's "Last updated" line, then choose Commit changes and "Commit d
 
 ## If you cannot edit the repository
 
-Fawzi is not on the repository yet. Until Hatem adds him, he sends his filled-in report and board change to Hatem or to a teammate who has access, and they commit it with his name in the message.
+Fawzi is not on the repository yet. Until then, Fawzi's filled-in reports and board changes go to Hatem or to a teammate who has access, who commits them with Fawzi's name in the message.

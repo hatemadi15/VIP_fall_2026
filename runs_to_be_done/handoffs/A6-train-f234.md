@@ -20,7 +20,7 @@ STAGE = "nnunet-train"
 OPTIONS = {"dataset_id": (101, 102), "folds": (4,)}
 ```
 
-- **Attach, each:** `hatemmadi/spinebench-code` (version 17 or later), `hatemmadi/duke-cspineseg-private`, and the data notebooks in the table. Youssuf shares his data notebooks with each runner first.
+- **Attach, each:** `hatemmadi/spinebench-code` (version 17 or later), `hatemmadi/duke-cspineseg-private`, and the data notebooks in the table. Youssuf shares the data notebooks with each runner first.
 - **Settings:** GPU T4 x2; Internet on; Persistence off.
 
 ## Sessions
