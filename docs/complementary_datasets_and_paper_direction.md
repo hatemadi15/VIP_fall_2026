@@ -493,7 +493,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 
 **Before anyone opens an exam:**
 - Every annotator and radiologist needs their own MIDRC account with the Data Use Agreement accepted.
-- The team needs an IRB determination (Section 6).
+- The team needs an IRB determination (Section 6). Hatem confirmed the IRB and MIDRC approvals on 2026-11-12.
 - Keep points and grades out of Git, following the repository's data policy.
 - Key the spreadsheet by `series_submitter_id` and by NIfTI file name, because the Kaggle copy stores some files as uncompressed `.nii`.
 
@@ -590,7 +590,7 @@ If the project ends in December, A's frozen benchmark and B's code and single-fo
 ## 6. Immediate action items
 
 **Week 0 (by 6 November 2026):**
-1. **Data use and ethics:**
+1. **Data use and ethics** (the IRB and MIDRC approvals were confirmed on 2026-11-12):
    - Every annotator, and any radiologist, creates a MIDRC account and accepts the Data Use Agreement.
    - Ask the IRB for a determination. The project is likely exempt as secondary use of de-identified data, but the board decides.
    - Ask MIDRC in writing whether derived level points and grades may be shared, or should be contributed back to MIDRC.

@@ -16,7 +16,7 @@ A wrong level name costs more than an imprecise position. Count carefully; posit
 
 - Create your own MIDRC account and accept the CSpineSeg Data Use Agreement.
 - Annotation is the one step that runs off Kaggle, because 3D Slicer needs a desktop. Keep your bundle (below) only on a computer the team lead has approved under the DUA, share it with no one, and delete the images once adjudication is done.
-- Wait until Hatem confirms the approvals (plan, Section 6).
+- The IRB and MIDRC approvals were confirmed on 2026-11-12 (plan, Section 6).
 - Points files and the flags sheet are derived data: keep them in the team's private Kaggle points dataset, never in Git.
 - Use your annotator ID in every file name: `a1` or `a2`, the bundle you took. The adjudicator uses `adj`.
 
