@@ -1,96 +1,60 @@
 # Runs: done, running and to be done
 
-The team's board for every Kaggle run. Check it before starting a run and update it as soon as a run starts or finishes. The [runbook](../docs/kaggle_runbook.md) says how to run a stage; this board says which runs to do, in what order, and who is doing them.
+The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-12. SPINEPS tuning and M_gold folds 2–3 are complete ([Youssuf's report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)). The IRB and MIDRC approvals are confirmed, so the annotation can start as soon as A2's bundles exist.
+**Last updated:** 2026-11-12.
+- **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, and M_gold folds 2 and 3.
+- **Still to do in A:** M_gold has 2 of 5 folds and M_mix 0 of 5. Four of the six tools have not run. The annotation has not started, though the IRB and MIDRC approvals are in place.
+- **B:** not started.
 
-## Pick up a run
+## Ready now: take one
 
-Every run here can start today. Click its ID for its start sheet, then move its row to "Running now".
+First come, first served. To take a run, move its row to "Running now" with your name and the date, and commit before you start, so nobody else starts it too. Then follow its start sheet: click its ID. The top rows unblock the most work.
 
-| ID | What | Runs on | Before you start | Suggested owner |
-|---|---|---|---|---|
-| [A2-annotation](handoffs/A2-annotation.md) | The annotation bundles, for annotators `a1` and `a2` | CPU, a few minutes | — | Anyone |
-| [A3-total_mr](handoffs/A3-tools.md), [A3-mrsegmentator](handoffs/A3-tools.md) | Two tool runs, side by side | GPU, ~4 h each | — | Hadi |
-| [A3-vertebrae_mr](handoffs/A3-tools.md), [A3-vibesegmentator](handoffs/A3-tools.md) | Two more tool runs, once the first two finish | GPU, ~3 h and ~1 h | — | Hadi |
-| [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` | Fawzi |
-| [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-gold` | Ranim |
-| [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix, folds 2 and 3 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix`; code version 17 | Omar |
-| [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of both models, side by side | GPU, ~22 h, two sessions | Youssuf shares both data notebooks; code version 17 | Hadi, after the tools, on next week's quota |
-| [B0-smoke](handoffs/B0-smoke.md) | B's smoke test | CPU, then GPU ~0.5 h | — | Omar |
-| [B1-p1, B1-p2](handoffs/B-data.md), [B7-p1, B7-p2](handoffs/B-data.md) | B's and baseline 4's data, two halves each | CPU, 2 to 5 h each (estimate) | B0 passed | Omar |
+| ID | What | Runs on | Needs first |
+|---|---|---|---|
+| [A2-annotation](handoffs/A2-annotation.md) | The annotation bundles for annotators `a1` and `a2`. Three people can start annotating once it exists (roles below) | CPU, a few minutes | — |
+| [B0-smoke](handoffs/B0-smoke.md) | B's smoke test, before any of B's real runs | CPU, then GPU ~0.5 h | — |
+| [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1. M_mix is B's comparator | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` with you |
+| [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix training, folds 2 and 3 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` with you |
+| [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold training, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-gold` with you |
+| [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of M_gold and of M_mix, one per GPU | GPU, ~22 h, two sessions | Youssuf shares both data notebooks with you |
+| [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU, ~4 h | — |
+| [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — |
+| [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — |
+| [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — |
+| [B1-p1, B1-p2](handoffs/B-data.md) | B's training data, two halves, one notebook each | CPU, 2 to 5 h each (estimate) | B0 passed |
+| [B7-p1, B7-p2](handoffs/B-data.md) | Baseline 4's training data, two halves | CPU, 2 to 5 h each (estimate) | B0 passed |
 
-**Take an annotation role:** three roles, any three different people. Write your name on one, then follow [A8-points.md](handoffs/A8-points.md). They start once A2's bundles exist.
+A GPU run of about 22 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
+
+**Annotation roles.** Any three different people: write your name on a role and commit, then follow [A8-points.md](handoffs/A8-points.md). The roles start once A2's bundles exist.
 
 | Role | What | Time | Taken by |
 |---|---|---|---|
-| A8-a1 | Annotator 1: level points on 10 practice exams, then the 76 test exams | ~1 h, then 4 to 6 h | |
+| A8-a1 | Annotator 1: level points on 10 practice exams, then on the 76 test exams | ~1 h, then 4 to 6 h | |
 | A8-a2 | Annotator 2: the same, on your own | ~1 h, then 4 to 6 h | |
 | A8-adj | Adjudicator: settles where `a1` and `a2` disagree, after the test round | probably 1 to 2 h | |
-
-**Shares to do first (Youssuf):**
-- `spinebench-prepare-mix` with Fawzi (`fawziaabed`), Omar (`omarelkaderi9`) and Hadi (`hadihasan`);
-- `spinebench-prepare-gold` with Ranim (`ranimtahmoush`) and Hadi (`hadihasan`);
-- `spinebench-tune-totalspineseg` with Hatem (`hatemmadi`).
-
-On Kaggle: the notebook's Share button, the Kaggle username, Can view. The [README](../README.md#the-team-on-kaggle) lists everyone's Kaggle username.
-
-## How to use it
-
-1. **Pick a run** from the list above. The suggested owner is only a suggestion: write your own name over it.
-2. **Start it from its handoff:** each run ID links to a sheet in [handoffs/](handoffs/README.md) with everything needed to start it cold: what to attach, the two lines to type, the settings, and what the log should say.
-3. **Report back** as [REPORTING.md](REPORTING.md) says:
-   - when you start, move the row to "Running now", with the date and the notebook (`owner/slug`, version);
-   - when it finishes, move it to "Done" with one line of result: counts, times and checks, never a test score or a patient ID;
-   - for anything longer, add a report in [reports/](reports/README.md) from the [template](report_template.md);
-   - if the log says `N exams left` or a fold stopped at the time budget, put the continuation under "Running now" or "Ready now".
-4. **Share what others attach.** A run that attaches another person's notebook output needs that notebook shared with its runner (Kaggle: the notebook's Share button). The "Attach" column says whose output it is.
-
-**Rules for every run:**
-- **Code:** attach the latest `hatemmadi/spinebench-code`, version 17 or later. Runs already started on version 16 can finish on it, but A4-spineps, A6-mix-f23, A6-gold-f23, A6-f4 and every prediction need 17.
-- **Quota:** an account has about 30 GPU-hours a week and runs at most two GPU sessions at once. CPU runs (Accelerator: None) cost no quota.
-- **One notebook per fold:** never train the same fold of a model in two notebooks. Folds of one model may train in different notebooks at once; prediction merges them.
-- **No early test scores:** a run that reads test scores is started only when this board puts it under "Ready now". That means stage 10 (`score`) on the test exams, and `score-external` with `{"frozen": True}` (plan, Section 5.1).
-- **Unexpected labels:** if a tool's log shows a label value not in its map, stop and report it. SPINEPS's 101, 225 and 226 are in its map from code version 17.
 
 ## Running now
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| — | Nothing reported: move your row here when you start | | | | |
+| — | Nothing reported. If you have started a run, move its row here now | | | | |
 
-## Ready now
+## How to use the board
 
-Nothing here waits on another run. GPU runs use T4 x2.
+1. **Take a run:** move its row from "Ready now" to "Running now", with your name and the date, and commit. When you start it on Kaggle, add the notebook (`owner/slug`, version).
+2. **Start it from its sheet:** what to attach, the two lines to type, the settings and what the log should say.
+3. **When it finishes**, move it to "Done" with one line of result: counts, times and checks, never a test score or a patient ID. A run that stops at 11 hours goes back to "Running now" for its next session. [REPORTING.md](REPORTING.md) has the details.
+4. **Share what others attach:** a run that attaches someone else's notebook output needs that notebook shared with its runner (the notebook's Share button, Can view). The [README](../README.md#the-team-on-kaggle) lists everyone's Kaggle username.
 
-**A: the internal benchmark**
-
-| ID | Run | Accelerator | `STAGE`, `OPTIONS` | Attach, besides the code | GPU-h | Suggested owner |
-|---|---|---|---|---|---|---|
-| [A2-annotation](handoffs/A2-annotation.md) | Image bundles for annotators `a1` and `a2`, practice and test rounds | None | `"annotation"`, `{"annotators": ("a1", "a2"), "roles": ("practice", "test")}` | CSpineSeg | 0 | Anyone |
-| [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-vertebrae_mr"}` | CSpineSeg | ~3 | Hadi |
-| [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU | `"tool"`, `{"tool": "totalsegmentator-total_mr"}` | CSpineSeg | ~4 | Hadi |
-| [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU | `"tool"`, `{"tool": "mrsegmentator"}` | CSpineSeg | ~4 | Hadi |
-| [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU | `"tool"`, `{"tool": "vibesegmentator"}` | CSpineSeg | ~1 | Hadi |
-| [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1 (the non-inferiority comparator) | GPU | `"nnunet-train"`, `{"dataset_id": 102, "folds": (0, 1)}` | CSpineSeg; mix data (`youssufkarake/spinebench-prepare-mix`); in session 2, also this notebook's output | ~22, two sessions | Fawzi |
-| [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold training, folds 0 and 1 | GPU | `"nnunet-train"`, `{"dataset_id": 101, "folds": (0, 1)}` | CSpineSeg; gold data (`youssufkarake/spinebench-prepare-gold`); in session 2, also this notebook's output | ~22, two sessions | Ranim |
-| [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix training, folds 2 and 3 | GPU | `"nnunet-train"`, `{"dataset_id": 102, "folds": (2, 3)}` | CSpineSeg; mix data; in session 2, also this notebook's output | ~22, two sessions | Omar |
-| [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of M_gold and of M_mix, one per T4 | GPU | `"nnunet-train"`, `{"dataset_id": (101, 102), "folds": (4,)}` | CSpineSeg; gold and mix data; in session 2, also this notebook's output | ~22, two sessions | Hadi |
-
-The four tools are about 12 GPU-hours together, two at a time on one account.
-
-**B: the paper's model (none of these waits on A)**
-
-| ID | Run | Accelerator | `STAGE`, `OPTIONS` | Attach, besides the code | GPU-h | Suggested owner |
-|---|---|---|---|---|---|---|
-| [B0-smoke](handoffs/B0-smoke.md) | B's smoke test: (a) a few cases of each dataset, then (b) two tiny epochs | (a) None, (b) GPU | (a) `"b-prepare"`, `{"limit": 3}`; (b) `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "smoke": True}` | (a) CSpineSeg, whole-spine, spine-generic, SPIDER, neck positions; (b) (a)'s output | ~0.5 | Omar |
-| [B1-p1, B1-p2](handoffs/B-data.md) | B's data, in two parts, one notebook each; start once B0 passes | None | `"b-prepare"`, `{"part": 1, "parts": 2}` and `{"part": 2, "parts": 2}` | As B0 (a) | 0 | Omar |
-| [B7-p1, B7-p2](handoffs/B-data.md) | Baseline 4's data (naive pooling), in two parts; start once B0 passes | None | `"b-prepare"`, `{"naive": True, "part": 1, "parts": 2}` and `{"naive": True, "part": 2, "parts": 2}` | As B0 (a) | 0 | Omar |
-
-**B0's checks:**
-- (a) logs the cases per dataset, with none or almost none left out.
-- (b) logs `B: rotation within 15 degrees; mirroring on axes (0,) only (left-right)` and `B: sampling by protocol, power 0.5`.
-- Any other mirroring axes: stop and report. The smoke output is for checking only; never train on it.
+**Rules for every run:**
+- **Code:** attach the latest `hatemmadi/spinebench-code`, version 17 or later.
+- **Quota:** an account has about 30 GPU-hours a week and runs at most two GPU sessions at once. CPU runs (Accelerator: None) cost no quota.
+- **One notebook per fold:** never train the same fold of a model in two notebooks. A model's folds may train in different notebooks at once; prediction merges them.
+- **No early test scores:** a run that reads test scores starts only when this board lists it under "Ready now". That means stage 10 (`score`) on the test exams, and `score-external` with `{"frozen": True}` (plan, Section 5.1).
+- **Unexpected labels:** if a tool's log shows a label value not in its map, stop and report it.
 
 ## Waiting
 
@@ -99,11 +63,11 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A4-total_mr | `total_mr`'s body rule | A3-total_mr | `"tune"`, `{"tool": "totalsegmentator-total_mr"}`, CPU, attaching its tool run |
 | A4-mrsegmentator | MRSegmentator's body rule | A3-mrsegmentator | `"tune"`, `{"tool": "mrsegmentator"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
 | A4-vertebrae_mr | `vertebrae_mr`'s body rule | A3-vertebrae_mr | `"tune"`, `{"tool": "totalsegmentator-vertebrae_mr"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
-| A8-a1, A8-a2, A8-adj | The level points, in 3D Slicer ([A8-points.md](handoffs/A8-points.md)) | A2's bundles | Practice round, then the test round, then adjudication |
 | A8-review-practice | Check and compare the practice points | Both practice rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2"), "role": "practice"}`, CPU |
 | A8-review-test | Check and compare the test points, and list what to adjudicate | Both test rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A9-finalize | The final level points | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
-| A7-mix, A7-gold | Test predictions of M_mix and M_gold | That model's five folds (A6) | `"nnunet-predict"`, `{"dataset_id": 102 or 101, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the model's data notebook and all three of its training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
+| A7-mix | M_mix's test predictions | M_mix's five folds: A6-mix-f01, A6-mix-f23, A6-f4 | `"nnunet-predict"`, `{"dataset_id": 102, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the mix data notebook and the three training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
+| A7-gold | M_gold's test predictions | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
 | A10-dev | Secondary table: tools on the development exams, Dice only | Every tool run and its tuning | `"score"`, `{"role": "development"}`, CPU |
 | A10-test | The headline scores on the 76 test exams | Everything in A, the final points, and A frozen (plan, Section 5.8) | `"score"`, `{}`, CPU |
 | B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side | B1-p1 and B1-p2 | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`, two sessions, ~22 GPU-h |
@@ -114,13 +78,16 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | B4-collect, B5-external | B's out-of-fold predictions, then its whole-spine agreement | B's five final folds | `"b-collect"`, `{}`; `"score-external"`, `{}`, attaching every training notebook of B's folds |
 | B5-frozen | B's level accuracy on spine-generic and neck positions | B final: no choice about B left | `"score-external"`, `{"frozen": True}` |
 
-**Owed to the board:**
-- **Youssuf:** share `spinebench-train-gold-f23` with `hatemmadi` (Can view); A7-gold attaches it. The two tuning notebooks were shared on 2026-11-12, but this one was still not visible.
+**Owed:**
+- **Youssuf:**
+  - share `spinebench-prepare-mix` and `spinebench-prepare-gold` with whoever takes an A6 run;
+  - share `spinebench-train-gold-f23` with whoever runs A7-gold, and with `hatemmadi`. It was still not visible to `hatemmadi` on 2026-11-12.
 - **Hatem:** add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
-- **Confirmed on 2026-11-12:** the IRB and MIDRC approvals (Hatem).
-- **Decided on 2026-11-07:**
-  - SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md));
-  - the annotators are `a1` and `a2`, any two team members, and the adjudicator `adj`, a third. The points go in the private dataset `hatemmadi/cspineseg-level-points`, which every team member can add to.
+
+**Decisions on record:**
+- 2026-11-12: the IRB and MIDRC approvals are confirmed (Hatem).
+- 2026-11-07: SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md)).
+- 2026-11-07: the annotators are `a1` and `a2`, any two team members, and the adjudicator is `adj`, a third. The points go in the private dataset `hatemmadi/cspineseg-level-points`, which every team member can add to.
 
 ## Done
 
@@ -135,5 +102,5 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A5-mix | nnU-Net data, mixed (dataset 102) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-mix`, version 1 | 914 training exams (365 expert) and 76 test exams; integrity check passed; 11.56 GB |
 | A3-spineps-2 | SPINEPS tool run, second session | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | 490 of 490 exams, none failed, none left (236 this session, in 610.7 min); median 311 s per exam; 69.48 MB. Labels 101, 225 and 226 were not in the map; mapped in code version 17 ([review](reports/2026-11-07_A3-spineps-2_review.md)) |
 | A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Margin 2 mm chosen: mean body Dice 0.773 on 414 development exams (0.772 at 1 mm, 0.762 at 3 mm), inside the -4 to 4 mm range tried; disc Dice 0.750 at every margin. Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)) |
-| A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 verified | `youssufkarake/spinebench-tune-spineps`, version 1 | Selected disc; development disc Dice 0.80536 vs 0.75457 background, body Dice 0.83010, 414 exams each. Split hash matched; 290.13 kB saved. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
-| A6-gold-f23 | M_gold folds 2 and 3 | Youssuf | 2026-11-11 verified | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished. Mean validation Dice 0.8794 (fold 2) and 0.8661 (fold 3). Version 3 copied 83 checkpoint files, skipped finished fold 2 and saved 4.4 GB. [Kaggle logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log) |
+| A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 | `youssufkarake/spinebench-tune-spineps`, version 1 | Endplates join the disc: development disc Dice 0.805, against 0.755 dropping them; body Dice 0.830 either way; 414 exams. Split check passed; 290.13 kB saved ([report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)) |
+| A6-gold-f23 | M_gold training, folds 2 and 3 | Youssuf | 2026-11-11 | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished, 250 epochs each, over three sessions. Mean validation Dice 0.879 (fold 2) and 0.866 (fold 3), on development exams; 4.4 GB saved ([report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)) |

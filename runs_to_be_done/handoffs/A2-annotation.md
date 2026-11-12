@@ -1,4 +1,4 @@
-# A2: the annotation bundles (suggested: anyone)
+# A2: the annotation bundles
 
 **What:** one bundle per annotator for each round: the practice round (10 development exams chosen by the split manifest) and the test round (the 76 test exams). Each bundle holds:
 - that annotator's worklist, in their own fixed order;
@@ -43,4 +43,4 @@ The Output tab then holds `annotation/a1_practice.zip`, `a1_test.zip`, `a2_pract
 
 1. Report it ([REPORTING.md](../REPORTING.md)): the four lines.
 2. Share the notebook (Can view) with Hatem (`hatemmadi`) and with the people who take `a1`, `a2` and `adj`. If nobody has taken them yet, share it with the whole team ([usernames](README.md#sharing-a-notebooks-output)).
-3. On the board, move the three A8 roles from "Waiting" to "Pick up a run".
+3. Tell the people who took the annotation roles on the board that the bundles are ready: their roles can start.

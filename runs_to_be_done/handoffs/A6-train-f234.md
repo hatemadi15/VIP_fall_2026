@@ -1,4 +1,4 @@
-# A6: M_mix and M_gold, folds 2 to 4 (suggested: Omar, Youssuf, Hadi)
+# A6: M_mix and M_gold, folds 2 to 4
 
 **What:** the other three folds of A's two in-domain nnU-Net models, M_mix (dataset 102) and M_gold (dataset 101). [A6-train-f01.md](A6-train-f01.md) says what the models are. From code version 17, a model's folds can train in separate notebooks at the same time, on different accounts, and prediction merges them. So these runs need not wait for folds 0 and 1.
 **Board rows:** A6-mix-f23, A6-gold-f23, A6-f4.
@@ -6,11 +6,11 @@
 
 ## The three notebooks
 
-| Board ID | Notebook name | `STAGE` | `OPTIONS` | Attach, besides the code and CSpineSeg | Suggested owner |
+| Board ID | Notebook name | `STAGE` | `OPTIONS` | Attach, besides the code and CSpineSeg | Status |
 |---|---|---|---|---|---|
-| A6-mix-f23 | `spinebench-train-mix-f23` | `"nnunet-train"` | `{"dataset_id": 102, "folds": (2, 3)}` | Notebooks: `youssufkarake/spinebench-prepare-mix` | Omar |
-| A6-gold-f23 | `spinebench-train-gold-f23` | `"nnunet-train"` | `{"dataset_id": 101, "folds": (2, 3)}` | Notebooks: `youssufkarake/spinebench-prepare-gold` | Youssuf |
-| A6-f4 | `spinebench-train-f4` | `"nnunet-train"` | `{"dataset_id": (101, 102), "folds": (4,)}` | Notebooks: both of the above | Hadi, after the tool runs, on next week's quota |
+| A6-mix-f23 | `spinebench-train-mix-f23` | `"nnunet-train"` | `{"dataset_id": 102, "folds": (2, 3)}` | Notebooks: `youssufkarake/spinebench-prepare-mix` | Ready |
+| A6-gold-f23 | `spinebench-train-gold-f23` | `"nnunet-train"` | `{"dataset_id": 101, "folds": (2, 3)}` | Notebooks: `youssufkarake/spinebench-prepare-gold` | Done (Youssuf, 2026-11-11) |
+| A6-f4 | `spinebench-train-f4` | `"nnunet-train"` | `{"dataset_id": (101, 102), "folds": (4,)}` | Notebooks: both of the above | Ready |
 
 A6-f4 trains fold 4 of both models in one session, one per T4, instead of fold 4 alone on one T4 and leaving the other idle.
 
