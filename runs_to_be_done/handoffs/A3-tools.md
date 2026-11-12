@@ -1,4 +1,4 @@
-# A3: four tool runs (suggested: Hadi)
+# A3: four tool runs
 
 **What:** run four public segmentation tools on CSpineSeg's 490 usable expert exams, the 76 test exams first, and save their masks. These are benchmark A's last tool runs (plan, Section 5.2). TotalSpineSeg and SPINEPS are done.
 **Board rows:** A3-total_mr, A3-mrsegmentator, A3-vertebrae_mr, A3-vibesegmentator.

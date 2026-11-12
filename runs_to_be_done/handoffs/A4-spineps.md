@@ -1,4 +1,4 @@
-# A4-spineps: SPINEPS's endplate rule (suggested: Youssuf)
+# A4-spineps: SPINEPS's endplate rule (done 2026-11-08; kept for reference)
 
 **What:** CSpineSeg's disc label includes the endplates next to each disc. SPINEPS labels endplates separately. This run decides, on the 414 development exams and before any test score is read (plan, Section 5.2), whether SPINEPS's endplates join their disc or are dropped. It keeps the option with the higher mean disc Dice; a tie goes to "disc". Stage 10 (`score`) refuses to score SPINEPS without it.
 **Board row:** A4-spineps. **Accelerator:** None: CPU, no GPU quota. TotalSpineSeg's tuning took 19 minutes; this one should take under an hour.

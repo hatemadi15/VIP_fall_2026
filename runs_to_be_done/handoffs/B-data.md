@@ -1,4 +1,4 @@
-# B1 and B7: B's data and baseline 4's data (suggested: Omar)
+# B1 and B7: B's data and baseline 4's data
 
 **What:** write and preprocess the full training data of B, dataset 201 (plan, Section 5.3), and of baseline 4, naive pooling, dataset 202. Both datasets hold the same cases and folds; baseline 4 forces every label onto one of B's classes by heuristics instead of keeping each protocol's own label sets. Each dataset is made in two halves, one notebook each, because all of it may not fit one notebook's 20 GB output. Each half writes and plans the whole dataset, which gives the same plan every time, then preprocesses its half of the training cases.
 **Start:** once B0 has passed ([B0-smoke.md](B0-smoke.md)).

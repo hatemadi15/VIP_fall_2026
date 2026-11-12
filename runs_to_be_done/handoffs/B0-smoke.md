@@ -1,4 +1,4 @@
-# B0: B's smoke test (suggested: Omar)
+# B0: B's smoke test
 
 **What:** B's stages have passed full runs on synthetic data but have never run on Kaggle (runbook, Section 3, "B's stages"). This test runs them on a few real cases first: (a) writes B's dataset from three training cases of each dataset, then (b) trains it for two tiny epochs. Its outputs are for checking only: never train or score on them.
 **Board row:** B0-smoke. **Quota:** (a) none; (b) under an hour of GPU.

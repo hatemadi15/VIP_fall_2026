@@ -1,27 +1,27 @@
-# A6: M_mix and M_gold, folds 0 and 1 (suggested: Fawzi and Ranim)
+# A6: M_mix and M_gold, folds 0 and 1
 
 **What:** the first two of five folds of A's two in-domain nnU-Net models (plan, Section 5.2):
 - **M_mix** (dataset 102) trains on CSpineSeg's expert and silver masks. It is also B's comparator: B must be non-inferior to it in Dice (plan, Section 5.3).
 - **M_gold** (dataset 101) trains on the expert masks only.
 
-**Board rows:** A6-mix-f01 (Fawzi), A6-gold-f01 (Ranim).
+**Board rows:** A6-mix-f01 and A6-gold-f01, one person each.
 **Accelerator:** GPU T4 x2, one fold per GPU. Every fold trains for 250 epochs, about 21 hours, so each run takes two 11-hour sessions, sometimes with a short third for the end of training and the fold's validation.
 **Quota:** about 22 GPU-hours of the account's 30 a week. Run nothing else on that account's GPU until both sessions are done.
 
 ## Before you start
 
-Youssuf shares the data notebook with you: `youssufkarake/spinebench-prepare-mix` with Fawzi, `youssufkarake/spinebench-prepare-gold` with Ranim. Send Youssuf your Kaggle username. Until Youssuf shares it, Add Input will not find it.
+Youssuf shares the data notebook with you: `youssufkarake/spinebench-prepare-mix` for M_mix, `youssufkarake/spinebench-prepare-gold` for M_gold. Send Youssuf your Kaggle username. Until Youssuf shares it, Add Input will not find it.
 
 ## Session 1
 
 Follow the [common steps](README.md#every-run-step-by-step):
 
-| Who | Notebook name | `STAGE` | `OPTIONS` | Attach, besides the code and CSpineSeg |
+| Board ID | Notebook name | `STAGE` | `OPTIONS` | Attach, besides the code and CSpineSeg |
 |---|---|---|---|---|
-| Fawzi | `spinebench-train-mix` | `"nnunet-train"` | `{"dataset_id": 102, "folds": (0, 1)}` | Notebooks: `youssufkarake/spinebench-prepare-mix`, latest version |
-| Ranim | `spinebench-train-gold` | `"nnunet-train"` | `{"dataset_id": 101, "folds": (0, 1)}` | Notebooks: `youssufkarake/spinebench-prepare-gold`, latest version |
+| A6-mix-f01 | `spinebench-train-mix` | `"nnunet-train"` | `{"dataset_id": 102, "folds": (0, 1)}` | Notebooks: `youssufkarake/spinebench-prepare-mix`, latest version |
+| A6-gold-f01 | `spinebench-train-gold` | `"nnunet-train"` | `{"dataset_id": 101, "folds": (0, 1)}` | Notebooks: `youssufkarake/spinebench-prepare-gold`, latest version |
 
-For example, Fawzi's second cell reads:
+For example, A6-mix-f01's second cell reads:
 ```python
 STAGE = "nnunet-train"
 OPTIONS = {"dataset_id": 102, "folds": (0, 1)}

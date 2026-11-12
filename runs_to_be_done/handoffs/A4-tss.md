@@ -1,4 +1,4 @@
-# A4-tss: TotalSpineSeg's body rule (suggested: Youssuf)
+# A4-tss: TotalSpineSeg's body rule (done 2026-11-06; kept for reference)
 
 **What:** TotalSpineSeg labels whole vertebrae, while CSpineSeg's masks hold vertebral bodies. Scoring keeps the bone in front of the spinal canal's front wall, shifted by a margin, as the body. This run fixes that margin on the 414 development exams, before any test score is read (plan, Section 5.2). It tries nine margins, from -4 to 4 mm, and keeps the one with the highest mean body Dice. Stage 10 (`score`) refuses to score TotalSpineSeg without it.
 **Board row:** A4-tss. **Accelerator:** None: CPU, no GPU quota. An estimated hour or two.
@@ -45,6 +45,6 @@ done
 1. Report it ([REPORTING.md](../REPORTING.md)): the JSON block, or at least `best` and its mean body and disc Dice.
 2. Share the notebook with Hatem (`hatemmadi`). Stage 10 attaches it later.
 
-## Also, before Fawzi and Ranim start A6
+## Also: the data notebooks
 
-Share your data notebooks: `spinebench-prepare-mix` with Fawzi and `spinebench-prepare-gold` with Ranim (Share, their Kaggle usernames, Can view). Their training cannot start without it ([A6-train-f01.md](A6-train-f01.md)).
+Share `spinebench-prepare-mix` and `spinebench-prepare-gold` with whoever takes an A6 run (Share, their Kaggle username, Can view). Their training cannot start without it ([A6-train-f01.md](A6-train-f01.md)).
