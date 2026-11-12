@@ -115,9 +115,7 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | B5-frozen | B's level accuracy on spine-generic and neck positions | B final: no choice about B left | `"score-external"`, `{"frozen": True}` |
 
 **Owed to the board:**
-- **Youssuf:**
-  - A4-tss's chosen margin: add the `best` line and its mean body and disc Dice to its "Done" row. They are development numbers;
-  - share three notebooks with `hatemmadi` (Can view): `spinebench-tune-totalspineseg`, `spinebench-tune-spineps` and `spinebench-train-gold-f23`. Stage 10 attaches the first two and A7-gold the third. On 2026-11-12, none of the three was visible to `hatemmadi`.
+- **Youssuf:** share `spinebench-train-gold-f23` with `hatemmadi` (Can view); A7-gold attaches it. The two tuning notebooks were shared on 2026-11-12, but this one was still not visible.
 - **Hatem:** add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
 - **Confirmed on 2026-11-12:** the IRB and MIDRC approvals (Hatem).
 - **Decided on 2026-11-07:**
@@ -136,6 +134,6 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A5-gold | nnU-Net data, gold (dataset 101) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-gold`, version 1 | 332 training exams (all expert) and 76 test exams; integrity check passed; 4.37 GB |
 | A5-mix | nnU-Net data, mixed (dataset 102) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-mix`, version 1 | 914 training exams (365 expert) and 76 test exams; integrity check passed; 11.56 GB |
 | A3-spineps-2 | SPINEPS tool run, second session | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | 490 of 490 exams, none failed, none left (236 this session, in 610.7 min); median 311 s per exam; 69.48 MB. Labels 101, 225 and 226 were not in the map; mapped in code version 17 ([review](reports/2026-11-07_A3-spineps-2_review.md)) |
-| A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)). Chosen margin: not on the board yet |
+| A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Margin 2 mm chosen: mean body Dice 0.773 on 414 development exams (0.772 at 1 mm, 0.762 at 3 mm), inside the -4 to 4 mm range tried; disc Dice 0.750 at every margin. Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)) |
 | A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 verified | `youssufkarake/spinebench-tune-spineps`, version 1 | Selected disc; development disc Dice 0.80536 vs 0.75457 background, body Dice 0.83010, 414 exams each. Split hash matched; 290.13 kB saved. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
 | A6-gold-f23 | M_gold folds 2 and 3 | Youssuf | 2026-11-11 verified | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished. Mean validation Dice 0.8794 (fold 2) and 0.8661 (fold 3). Version 3 copied 83 checkpoint files, skipped finished fold 2 and saved 4.4 GB. [Kaggle logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log) |
