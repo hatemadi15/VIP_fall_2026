@@ -33,7 +33,7 @@ Every run here can start today. Click its ID for its start sheet, then move its 
 - `spinebench-prepare-gold` with Ranim (`ranimtahmoush`) and Hadi (`hadihasan`);
 - `spinebench-tune-totalspineseg` with Hatem (`hatemmadi`).
 
-On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs/README.md](handoffs/README.md#sharing-a-notebooks-output) lists everyone's username.
+On Kaggle: the notebook's Share button, the Kaggle username, Can view. The [README](../README.md#the-team-on-kaggle) lists everyone's Kaggle username.
 
 ## How to use it
 
@@ -118,7 +118,7 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 - **Youssuf:**
   - A4-tss's chosen margin: add the `best` line and its mean body and disc Dice to its "Done" row. They are development numbers;
   - share three notebooks with `hatemmadi` (Can view): `spinebench-tune-totalspineseg`, `spinebench-tune-spineps` and `spinebench-train-gold-f23`. Stage 10 attaches the first two and A7-gold the third. On 2026-11-12, none of the three was visible to `hatemmadi`.
-- **Hatem:** add Fawzi to the GitHub repository (Settings, Collaborators), so he can update this board.
+- **Hatem:** add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
 - **Confirmed on 2026-11-12:** the IRB and MIDRC approvals (Hatem).
 - **Decided on 2026-11-07:**
   - SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md));

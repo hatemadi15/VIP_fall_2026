@@ -1,6 +1,6 @@
 # A3-spineps-2: review of the result, and SPINEPS's three unmapped labels
 
-- **Who:** Hatem, reviewing Youssuf's run ([his report](done_report.md))
+- **Who:** Hatem, reviewing Youssuf's run ([Youssuf's report](done_report.md))
 - **Notebook:** `youssufkarake/spinebench-tool-spineps`, version 2
 - **Stage and options:** `"tool"`, `{"tool": "spineps"}`
 - **Accelerator:** GPU T4 x2

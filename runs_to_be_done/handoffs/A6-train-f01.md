@@ -10,7 +10,7 @@
 
 ## Before you start
 
-Youssuf shares his data notebook with you: `youssufkarake/spinebench-prepare-mix` with Fawzi, `youssufkarake/spinebench-prepare-gold` with Ranim. Send him your Kaggle username. Until he shares it, Add Input will not find it.
+Youssuf shares the data notebook with you: `youssufkarake/spinebench-prepare-mix` with Fawzi, `youssufkarake/spinebench-prepare-gold` with Ranim. Send Youssuf your Kaggle username. Until Youssuf shares it, Add Input will not find it.
 
 ## Session 1
 
