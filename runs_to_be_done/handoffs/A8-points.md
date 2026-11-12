@@ -13,7 +13,7 @@
 ## Before you start (all three)
 
 1. **Take your role** on the board: write your name on A8-a1, A8-a2 or A8-adj.
-2. **Access:** Hatem confirms the approvals, and you need your own MIDRC account with the CSpineSeg Data Use Agreement accepted ([protocol](../../docs/level_point_protocol.md#before-you-start)).
+2. **Access:** the IRB and MIDRC approvals are in place (Hatem, 2026-11-12). The protocol's [Before you start](../../docs/level_point_protocol.md#before-you-start) lists the rest.
 3. **3D Slicer 5.x** on your own computer. Note the version; the paper reports it.
 4. **Read the protocol** once, all of it. It takes about ten minutes.
 5. **The bundles:** the A2 notebook (`<owner>/spinebench-annotation`) must be shared with you ([A2-annotation.md](A2-annotation.md)).

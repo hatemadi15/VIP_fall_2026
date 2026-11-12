@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. Check it before starting a run and update it as soon as a run starts or finishes. The [runbook](../docs/kaggle_runbook.md) says how to run a stage; this board says which runs to do, in what order, and who is doing them.
 
-**Last updated:** 2026-11-11. SPINEPS tuning and M_gold folds 2–3 are complete. [Final run report](reports/2026-11-08_A4-spineps_A6-gold-f23.md).
+**Last updated:** 2026-11-12. SPINEPS tuning and M_gold folds 2–3 are complete ([Youssuf's report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)). The IRB and MIDRC approvals are confirmed, so the annotation can start as soon as A2's bundles exist.
 
 ## Pick up a run
 
@@ -57,6 +57,7 @@ On Kaggle: the notebook's Share button, the Kaggle username, Can view. [handoffs
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| — | Nothing reported: move your row here when you start | | | | |
 
 ## Ready now
 
@@ -98,7 +99,7 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A4-total_mr | `total_mr`'s body rule | A3-total_mr | `"tune"`, `{"tool": "totalsegmentator-total_mr"}`, CPU, attaching its tool run |
 | A4-mrsegmentator | MRSegmentator's body rule | A3-mrsegmentator | `"tune"`, `{"tool": "mrsegmentator"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
 | A4-vertebrae_mr | `vertebrae_mr`'s body rule | A3-vertebrae_mr | `"tune"`, `{"tool": "totalsegmentator-vertebrae_mr"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
-| A8-a1, A8-a2, A8-adj | The level points, in 3D Slicer ([A8-points.md](handoffs/A8-points.md)) | A2's bundles, and Hatem confirming the approvals | Practice round, then the test round, then adjudication |
+| A8-a1, A8-a2, A8-adj | The level points, in 3D Slicer ([A8-points.md](handoffs/A8-points.md)) | A2's bundles | Practice round, then the test round, then adjudication |
 | A8-review-practice | Check and compare the practice points | Both practice rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2"), "role": "practice"}`, CPU |
 | A8-review-test | Check and compare the test points, and list what to adjudicate | Both test rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A9-finalize | The final level points | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
@@ -114,10 +115,11 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | B5-frozen | B's level accuracy on spine-generic and neck positions | B final: no choice about B left | `"score-external"`, `{"frozen": True}` |
 
 **Owed to the board:**
-- **Youssuf:** A4-tss's chosen margin. Add the `best` line and its mean body and disc Dice to its "Done" row; they are development numbers. Then share `spinebench-tune-totalspineseg` with `hatemmadi`.
-- **Hatem:**
-  - confirm the approvals (IRB, MIDRC access) before the annotators open the images;
-  - add Fawzi to the GitHub repository (Settings, Collaborators), so he can update this board.
+- **Youssuf:**
+  - A4-tss's chosen margin: add the `best` line and its mean body and disc Dice to its "Done" row. They are development numbers;
+  - share three notebooks with `hatemmadi` (Can view): `spinebench-tune-totalspineseg`, `spinebench-tune-spineps` and `spinebench-train-gold-f23`. Stage 10 attaches the first two and A7-gold the third. On 2026-11-12, none of the three was visible to `hatemmadi`.
+- **Hatem:** add Fawzi to the GitHub repository (Settings, Collaborators), so he can update this board.
+- **Confirmed on 2026-11-12:** the IRB and MIDRC approvals (Hatem).
 - **Decided on 2026-11-07:**
   - SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md));
   - the annotators are `a1` and `a2`, any two team members, and the adjudicator `adj`, a third. The points go in the private dataset `hatemmadi/cspineseg-level-points`, which every team member can add to.
@@ -135,6 +137,5 @@ The four tools are about 12 GPU-hours together, two at a time on one account.
 | A5-mix | nnU-Net data, mixed (dataset 102) | Youssuf | 2026-11-05 | `youssufkarake/spinebench-prepare-mix`, version 1 | 914 training exams (365 expert) and 76 test exams; integrity check passed; 11.56 GB |
 | A3-spineps-2 | SPINEPS tool run, second session | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | 490 of 490 exams, none failed, none left (236 this session, in 610.7 min); median 311 s per exam; 69.48 MB. Labels 101, 225 and 226 were not in the map; mapped in code version 17 ([review](reports/2026-11-07_A3-spineps-2_review.md)) |
 | A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)). Chosen margin: not on the board yet |
-
 | A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 verified | `youssufkarake/spinebench-tune-spineps`, version 1 | Selected disc; development disc Dice 0.80536 vs 0.75457 background, body Dice 0.83010, 414 exams each. Split hash matched; 290.13 kB saved. [Report](reports/2026-11-08_A4-spineps_A6-gold-f23.md) |
 | A6-gold-f23 | M_gold folds 2 and 3 | Youssuf | 2026-11-11 verified | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished. Mean validation Dice 0.8794 (fold 2) and 0.8661 (fold 3). Version 3 copied 83 checkpoint files, skipped finished fold 2 and saved 4.4 GB. [Kaggle logs](https://www.kaggle.com/code/youssufkarake/spinebench-train-gold-f23/log) |
