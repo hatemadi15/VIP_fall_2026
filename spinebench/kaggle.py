@@ -801,6 +801,8 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
     b-token arm gives the test images (default cspineseg). Attach every training notebook that holds one of the
     folds: their outputs are merged (merged_results)."""
 
+    from .nnunet_export import EXPORT_WORKERS
+
     pip(NNUNET)
     trainer_name = nnunet_trainer(trainer)
     results = merged_results()
@@ -816,8 +818,15 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
     env = nnunet_env(SCRATCH / "nnUNet_raw", SCRATCH / "nnUNet_preprocessed", results)
     if token:
         env["SPINEBENCH_B_TOKEN"] = token
-    command = ["nnUNetv2_predict", "-i", str(test_images), "-o", str(scratch_out), "-d", str(dataset_id),
-               "-c", CONFIGURATION, "-p", PLANS, "-tr", trainer_name, "-f", *map(str, folds), "-chk", checkpoint]
+    arguments = ["-i", str(test_images), "-o", str(scratch_out), "-d", str(dataset_id), "-c", CONFIGURATION,
+                 "-p", PLANS, "-tr", trainer_name, "-f", *map(str, folds), "-chk", checkpoint]
+    if trainer in B_TRAINERS:  # 73 classes: the lighter export (spinebench.nnunet_export), two cases at a time
+        command = [sys.executable, "-m", "spinebench.nnunet_export", *arguments,
+                   "-npp", str(EXPORT_WORKERS), "-nps", str(EXPORT_WORKERS)]
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent.parent),
+                                                          env.get("PYTHONPATH")]))
+    else:
+        command = ["nnUNetv2_predict", *arguments]
     if not has_gpu():
         command += ["-device", "cpu"]
     log("predicting:", " ".join(command))
