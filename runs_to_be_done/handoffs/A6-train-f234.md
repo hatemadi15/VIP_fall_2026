@@ -2,7 +2,7 @@
 
 **What:** the other three folds of A's two in-domain nnU-Net models, M_mix (dataset 102) and M_gold (dataset 101). [A6-train-f01.md](A6-train-f01.md) says what the models are. From code version 17, a model's folds can train in separate notebooks at the same time, on different accounts, and prediction merges them. So these runs need not wait for folds 0 and 1.
 **Board rows:** A6-mix-f23, A6-gold-f23, A6-f4.
-**Accelerator:** GPU T4 x2. Each run takes two 11-hour sessions, sometimes with a short third, about 22 GPU-hours on one account. Check your quota first (Kaggle settings).
+**Accelerator:** GPU T4 x2. Each run takes two 11-hour sessions and usually a short third, about 23 GPU-hours on one account. Start session 1 by Sunday 15 November. Check your quota first (Kaggle settings).
 
 ## The three notebooks
 

@@ -2,7 +2,7 @@
 
 Each sheet here holds everything needed to start one run, or one set of runs, cold: what to attach, the two lines to type, the settings, what the log should say and what to send back. The [board](../README.md) says which runs are ready and who has them. [REPORTING.md](../REPORTING.md) says how to report back.
 
-Anyone can take any ready run: the board's "Ready now" lists the ones nobody has taken.
+Anyone can take any ready run: the board's "Ready now" lists the ones nobody has taken. Each person also owns one model ([MODELS.md](../MODELS.md)). The 2D models' start sheets come with the 2D code, by 20 November.
 
 | Sheet | Runs (board IDs) | Accelerator |
 |---|---|---|
