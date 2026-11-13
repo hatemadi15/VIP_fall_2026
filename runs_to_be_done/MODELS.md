@@ -4,11 +4,12 @@ Agreed on 2026-11-13 after an independent review (Fable). Each of the six of us 
 
 ## What owning a model means
 
-- **Run it:** start your model's fold 0 on your own Kaggle account, in the week the board gives, from its start sheet. The 2D start sheets come with the 2D code, by 20 November.
+- **Build it:** you write your model's training and prediction code yourself, on the shared 2D dataset (the board's "two shared datasets"). B's loss is ready to use: `from spinebench.marginal import MarginalLoss`, from `hatemmadi/spinebench-code`, works on 2D batches.
+- **Run it:** train your model's fold 0 on your own Kaggle account, in the week the board gives.
 - **Report it:** write the run's report ([REPORTING.md](REPORTING.md)) and keep your model's card below up to date: the settings it ran with, the GPU-hours it used and its development results.
 - **Present it:** present your model's row at team meetings, and draft its paragraph in the paper.
 - **If you are blocked,** say so on the team chat: Ranim takes over first, then Youssuf. Owners may swap models by agreement; change the table here and on the board.
-- **Scoring:** Ranim runs `predict-2d` and `score` for every 2D model, the same way for each. Nobody computes their own numbers.
+- **Scoring:** your model writes its predictions as [METRICS.md](METRICS.md) says, as 3D NIfTI files on each exam's own grid. Ranim runs the shared `score` stage for every 2D model, the same way for each. The numbers you report come from it.
 
 ## The six models
 
@@ -21,13 +22,13 @@ Agreed on 2026-11-13 after an independent review (Fable). Each of the six of us 
 | CNN | Ranim | The classic 2D U-Net, trained from scratch: five levels, 32 to 512 channels, instance normalization, no pretrained weights. It shows what the pretrained encoders add | Our own code | Fold 0 | ~7 |
 | YOLO26 | Youssuf | YOLO26-seg, Ultralytics' 2026 instance-segmentation model: each disc and each whole vertebra is one instance, named by its level | Ultralytics, AGPL-3.0, so it runs in its own notebook and never enters this repository | Fold 0 | 6 at most |
 
-The 2D hours are estimates for one fixed schedule: fixed iterations, 320 × 320 crops and mixed precision. A short timing run on Hatem's account measures them before anyone starts.
+The 2D hours are estimates for one fixed schedule: fixed iterations, 320 × 320 crops and mixed precision. Measure yours on a short run first.
 
 ## Rules that keep the rows comparable
 
-- **Same data:** every 2D model trains on the one shared 2D export of B's training cases, the board's `2D-export`: each case's sagittal slices at 1 mm, with B's label IDs and B's folds.
+- **Same data:** every 2D model trains on the one shared 2D dataset of B's training cases: each case's sagittal slices at 1 mm, with B's label IDs and B's folds. Nobody builds their own slices.
 - **Same loss:** the four U-Nets train with B's marginal loss ([marginal.py](../spinebench/marginal.py)), which reads each dataset's labels as the set of classes they may stand for. So, like B, they learn from all four datasets. YOLO26 cannot use it, so it trains only on the two datasets whose labels name every level, whole-spine and spine-generic, and its row says so.
-- **Same schedule:** the four U-Nets share one schedule, meaning the iterations, crop size and augmentation. Only the learning rate is tuned, on fold 0.
+- **Same schedule:** the four U-Net owners agree one schedule, meaning the iterations, crop size and augmentation. Only the learning rate is tuned, on fold 0.
 - **Scoring on development data:** each fold's model is scored only on its own fold's validation cases, as `b-collect` does for B. A fold-0 model scored on every development case would partly be scored on its own training data.
 - **Test exams:** scored once, after A freezes on 11 December, as for every model.
 - **If 2D falls short,** the board's 3D fallback applies. Its rule was fixed on 13 November, before any 2D result.

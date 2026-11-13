@@ -3,7 +3,7 @@
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
 **Last updated:** 2026-11-13.
-- **New today:** each of the six of us owns one model ([MODELS.md](MODELS.md)), and the weekly plan below is built around that. The 2D models come first. 3D runs only if 2D falls short, by a rule fixed today (below). Every model is scored the same way ([METRICS.md](METRICS.md)).
+- **New today:** each of the six of us owns one model ([MODELS.md](MODELS.md)), and the weekly plan below is built around that. Each owner builds and runs their own model. Hatem and Claude do nnU-Net, the two shared datasets everyone works from, and the scoring. 3D runs only if 2D falls short, by a rule fixed today (below). Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
 - **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, M_gold folds 2 and 3, and the annotation bundles.
 - **Still to do in A:**
   - M_gold has 2 of 5 folds and M_mix 0 of 5;
@@ -23,11 +23,16 @@ The team's board for every Kaggle run. "Ready now" lists only runs nobody has ta
 | [YOLO26](MODELS.md#yolo26-youssuf) | Youssuf | YOLO26-seg on whole-spine and spine-generic: discs and vertebrae, named by level | Fold 0 in week 3 |
 
 Owning a model means:
-- you start its fold 0 on your account;
+- you build it, its training and its prediction code, on the shared 2D dataset;
+- you train its fold 0 on your account;
 - you write its report and keep its card in [MODELS.md](MODELS.md) up to date;
 - you present its row.
 
-Owners may swap. If an owner is blocked, Ranim takes over first, then Youssuf. The 2D runs start once the 2D export and code exist: Claude writes them by 20 November. Until then, everyone's first job is their critical-path run below.
+Owners may swap. If an owner is blocked, Ranim takes over first, then Youssuf. Everyone's first job is still their critical-path run below.
+
+**The two shared datasets, for everyone to work from.** Both are private Kaggle datasets, made from Hatem's data runs with the notebook's Output tab, then New Dataset, and shared with the whole team:
+- **B's combined data, preprocessed for nnU-Net:** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme. It is about 20 GB, in two halves, from B1-p1 and B1-p2. For nnU-Net, and for a 3D run if one is needed.
+- **The 2D dataset:** the same training cases as sagittal slices at 1 mm, with B's label IDs and folds, aiming at about 2 GB. Every 2D model trains on it.
 
 ## Ready now: this week's jobs
 
@@ -74,14 +79,14 @@ Each owner's own model run is in bold. No model run starts on an account that st
 
 | Person | Owns | Week 1 (13–20 Nov) | Week 2 (20–27 Nov) | Week 3 (27 Nov–4 Dec) | Week 4 (4–11 Dec) |
 |---|---|---|---|---|---|
-| Hatem | nnU-Net | B0 smoke test (running); B1 and B7 data (CPU); then the 2D export (CPU) | **B2, B's first training (~22 h)**. Decides the 3D gate on 27 Nov | **`b-token` ablation (~22 h)** | Freeze A on 11 Dec; A10-test |
+| Hatem | nnU-Net | B0 smoke test (running); B1 and B7 data (CPU); then the 2D export (CPU). Both shared datasets made and shared | **B2, B's first training (~22 h)**. Decides the 3D gate on 27 Nov | **`b-token` ablation (~22 h)** | Freeze A on 11 Dec; A10-test |
 | Youssuf | YOLO26 | A6-gold-f01 (~23 h); share `spinebench-train-gold-f23` | A7 predictions of both reference models (~6 h); B7-train (~22 h) | **YOLO26 fold 0 (6 h at most)**; reserve for reruns | Buffer |
 | Hadi | ResNet | A6-mix-f01 (~23 h) | **ResNet-34 fold 0 (~7 h)** | B3 folds 1 and 2 (~22 h) | Buffer |
 | Omar | EfficientNet | A6-mix-f23 (~23 h); annotator `a1`, practice round | **EfficientNet-B3 fold 0 (~9 h)**; `a1` test round | B3 folds 3 and 4 (~22 h) | Buffer |
 | Fawzi | MobileNet | A6-f4 (~23 h); annotator `a2`, practice round | `b-perdataset` and `b-equalweights` ablations (~22 h); `a2` test round | **MobileNetV3 fold 0 (~4 h)** | Buffer |
 | Ranim | CNN | The four A3 tool runs (~12 h) and their tunings (CPU) | **Plain U-Net fold 0 (~7 h)**; scoring the 2D models (CPU) | ResNet-34 folds 1–4 (~14 h); adjudicator `adj`; 2.5D (~8 h) only if the gate fires | A10-dev |
 
-- **2D hours** are estimates until Claude's timing run on Hatem's account in week 1.
+- **2D hours** are estimates: measure yours on a short run first.
 - **Buffer weeks** are for reruns, and for the 3D run if the gate needs it.
 - **Youssuf's week 2** is 28 of 30 hours. If A7 has to wait, it moves to week 3.
 
@@ -103,7 +108,7 @@ Only `for_selection` data counts: CSpineSeg's development exams and whole-spine.
 1. **2.5D first:** ResNet-34 with five neighbouring slices as its input channels. It uses the same export and library. Fold 0, about 8 GPU-h, run by Ranim in week 3.
 2. **Then 3D, if 2.5D also falls short:** one 3D U-Net with a ResNet encoder (MONAI, Apache-2.0), trained with B's loss on B1's preprocessed data, so it needs no new export. Fold 0, about 22 GPU-h: in week 4 on a buffer account if no rerun needs it, otherwise after 11 December.
 
-Claude writes the 2.5D and 3D code only if the gate fires.
+The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its owners, the 3D run on our nnU-Net side, from B's preprocessed data.
 
 **Why not a 3D version of every model:** B is already a 3D residual U-Net (nnU-Net's ResEnc-M). A 3D ResNet, EfficientNet or MobileNet trained from scratch would be a weaker nnU-Net, at about 22 GPU-h per fold.
 
@@ -143,15 +148,15 @@ Claude writes the 2.5D and 3D code only if the gate fires.
 | B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
 | B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2) | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
 | B6-two-stage | Baseline 3: M_mix's masks with TotalSpineSeg's levels | Anyone, 2 or 3 | A7-mix | `"baseline-two-stage"`, `{}`, CPU |
-| 2D-export | The shared 2D dataset: every training case's sagittal slices at 1 mm, with B's label IDs and folds | Hatem, 1 | B1-p1, for B's case list and folds, and the export code | New stage `export-2d`, CPU, attaching B1-p1's notebook and B1's datasets. Its log prints the size |
-| 2D-timing | A short timing run of the 2D trainer, to measure the 2D hours | Hatem (Claude), 1 | 2D-export and the 2D code | GPU, under 1 h |
-| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | 2D-export and the 2D code | ~7 GPU-h; the start sheet comes with the code |
+| B-dataset | B's preprocessed halves as two private Kaggle datasets, shared with the whole team | Hatem, 1 | B1-p1 and B1-p2 | On each notebook's Output tab: New Dataset, Private. Then Claude adds the team |
+| 2D-export | The shared 2D dataset: every training case's sagittal slices at 1 mm, with B's label IDs and folds | Hatem, 1 | B1-p1, for B's case list and folds, and the export code (Claude is writing it) | New stage `export-2d`, CPU, attaching B1-p1's notebook and B1's datasets. Its log prints the size. Then New Dataset, as for B-dataset |
+| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset | ~7 GPU-h, on the owner's own code |
 | 2D-effnetb3-f0 | EfficientNet-B3 U-Net, fold 0 | Omar, 2 | As above | ~9 GPU-h |
 | 2D-unet-f0 | Plain U-Net from scratch, fold 0 | Ranim, 2 | As above | ~7 GPU-h |
 | 2D-mobilenetv3-f0 | MobileNetV3 U-Net, fold 0 | Fawzi, 3 | As above | ~4 GPU-h |
 | 2D-resnet34-f1234 | ResNet-34 U-Net, folds 1–4 | Ranim, 3 | 2D-resnet34-f0 | ~14 GPU-h, two folds per session |
-| YOLO26-f0 | YOLO26-seg, fold 0, on whole-spine and spine-generic | Youssuf, 3 | 2D-export | 6 GPU-h at most; its own notebook, with its AGPL code kept out of the repository |
-| 2D-score | Each 2D model on its own fold's validation cases | Ranim, 2 and 3 | Each 2D run, and a `predict-2d` stage | CPU |
+| YOLO26-f0 | YOLO26-seg, fold 0, on whole-spine and spine-generic | Youssuf, 3 | The 2D dataset | 6 GPU-h at most; its own notebook, with its AGPL code kept out of the repository |
+| 2D-score | Each 2D model on its own fold's validation cases | Ranim, 2 and 3 | Each 2D run's predictions, written as [METRICS.md](METRICS.md) says | CPU |
 | 3D-gate | The 3D decision, by the rule above | Hatem, 27 Nov | B2 and 2D-resnet34-f0, both scored | — |
 | 2.5D-resnet34-f0 | ResNet-34 on five neighbouring slices, fold 0 | Ranim, 3 | Only if the gate fires | ~8 GPU-h; its code is written only then |
 | 3D-resnet-f0 | One 3D U-Net with a ResNet encoder (MONAI), B's loss, B1's preprocessed data, fold 0 | A buffer account, 4 or after 11 Dec | Only if 2.5D also falls short | ~22 GPU-h; its code is written only then |
@@ -167,7 +172,9 @@ Claude writes the 2.5D and 3D code only if the gate fires.
   - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
 
 **Decisions on record:**
-- 2026-11-13: one owner per model ([MODELS.md](MODELS.md)), and the 3D gate's rule, fixed before any 2D result exists (Fable review).
+- 2026-11-13: one owner per model ([MODELS.md](MODELS.md)); each owner builds their own. Hatem and Claude do nnU-Net, the shared datasets and the scoring (Hatem).
+- 2026-11-13: the 3D gate's rule, fixed before any 2D result exists (Fable review).
+- 2026-11-13: AUC and ROC are reported, for level presence ([METRICS.md](METRICS.md); Hatem).
 - 2026-11-12: the IRB and MIDRC approvals are confirmed (Hatem).
 - 2026-11-07: SPINEPS's 101, 225 and 226 score as discs without a level ([review](reports/2026-11-07_A3-spineps-2_review.md)).
 - 2026-11-07: the annotators are `a1` and `a2`, any two team members, and the adjudicator is `adj`, a third. The points go in the private dataset `hatemmadi/cspineseg-level-points`, which every team member can add to.
