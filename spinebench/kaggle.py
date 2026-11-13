@@ -994,13 +994,20 @@ def scored_labelmap(name: str) -> str:
     return "cspineseg"
 
 
+# Every per-exam number the score stage summarizes, with a patient-level bootstrap (runs_to_be_done/METRICS.md).
+SCORED_METRICS = ("macro_dice", "body_dice", "disc_dice", "disc_surface_dice",
+                  "body_precision", "body_recall", "disc_precision", "disc_recall",
+                  "body_detection_precision", "body_detection_recall", "disc_detection_precision",
+                  "disc_detection_recall", "level_accuracy", "off_by_one_rate", "level_presence_specificity")
+
+
 def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
     """Score every attached run on the test exams. role="development" scores the development exams, which with
     the test exams make the plan's secondary table (Section 5.2: tools only, Dice-type metrics only). With
     allow_untuned it checks the label maps before tuning, and those numbers are never reported."""
 
     from . import stats
-    from .evaluate import evaluate_tool
+    from .evaluate import evaluate_tool, pooled_level_metrics
 
     if allow_untuned and role == "test":
         raise SystemExit("allow_untuned is for development exams only: no test score is read before every tool's "
@@ -1038,11 +1045,16 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
             if table_rows:
                 write_csv(table_rows, out / name / f"{table}.csv")
         exams = tables["exams"]
-        for metric in ("macro_dice", "disc_dice", "body_dice", "disc_surface_dice", "level_accuracy"):
+        for metric in SCORED_METRICS:
             pairs = [(float(r[metric]), r["patient_id"]) for r in exams if r.get(metric) not in (None, "")]
             if pairs:
                 values, patients = zip(*pairs)
                 summary.append({"model": name, "metric": metric, **stats.bootstrap_ci(values, patients)})
+        pooled = pooled_level_metrics(tables)  # macro-F1 over levels; level presence's AUC and ROC curve
+        roc = pooled.pop("roc", None)
+        if roc:
+            write_csv(roc, out / name / "level_presence_roc.csv")
+        summary += [{"model": name, "metric": metric, **result} for metric, result in pooled.items()]
         log(f"{name}: {len(exams)} exams scored, {len(tables['skipped'])} skipped", options or "")
     write_csv(summary, out / "summary.csv")
     for row in summary:

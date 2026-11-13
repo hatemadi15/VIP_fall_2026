@@ -130,3 +130,36 @@ def test_mcnemar_exact() -> None:
     result = stats.mcnemar_exact([True] * 8 + [False] + [True] * 5, [False] * 8 + [True] + [True] * 5)
     assert (result["only_new"], result["only_reference"]) == (8, 1)
     assert result["p_value"] == pytest.approx(20 / 512)
+
+
+def test_precision_recall_and_detection_count_structures_not_voxels() -> None:
+    reference = np.zeros((10, 10, 30), dtype=bool)
+    reference[2:8, 2:8, 2:8] = True
+    reference[2:8, 2:8, 12:18] = True
+    assert metrics.precision_recall(reference, reference) == (1.0, 1.0)
+    half = reference.copy()
+    half[:, :, 12:18] = False
+    assert metrics.precision_recall(half, reference) == (1.0, 0.5)
+    spacing = (1.0, 1.0, 1.0)
+    same = metrics.detection(reference, reference, spacing)
+    assert (same["precision"], same["recall"], same["matched"]) == (1.0, 1.0, 2)
+    fused = reference.copy()
+    fused[2:8, 2:8, 2:18] = True  # one block over both: IoU 216/576 with each, below 0.5
+    merged = metrics.detection(fused, reference, spacing)
+    assert (merged["predicted"], merged["matched"], merged["precision"], merged["recall"]) == (1, 0, 0.0, 0.0)
+    speck = reference.copy()
+    speck[0, 0, 25:27] = True  # 2 mm³: below the 10 mm³ floor, so not a structure
+    assert metrics.detection(speck, reference, spacing)["predicted"] == 2
+    assert math.isnan(metrics.detection(np.zeros_like(reference), reference, spacing)["precision"])
+
+
+def test_auc_roc_and_macro_f1() -> None:
+    assert metrics.auc([1, 1, 0, 0], [0.9, 0.8, 0.1, 0.2]) == 1.0
+    assert metrics.auc([1, 1, 0, 0], [0.1, 0.2, 0.9, 0.8]) == 0.0
+    assert metrics.auc([1, 0, 1, 0], [5, 5, 5, 5]) == 0.5
+    assert math.isnan(metrics.auc([1, 1], [0.3, 0.4]))
+    curve = metrics.roc_curve([1, 0, 1, 0], [3.0, 2.0, 1.0, 0.0])
+    assert (curve[0]["fpr"], curve[0]["tpr"]) == (0.0, 0.0) and (curve[-1]["fpr"], curve[-1]["tpr"]) == (1.0, 1.0)
+    assert metrics.macro_f1(["C2", "C3"], ["C2", "C3"]) == 1.0
+    assert metrics.macro_f1(["C2", "C3"], ["C3", "none"]) == 0.0
+    assert metrics.macro_f1(["C2", "C2", "C3"], ["C2", "C3", "C3"]) == pytest.approx((2 / 3 + 2 / 3) / 2)
