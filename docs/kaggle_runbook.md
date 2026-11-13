@@ -130,7 +130,7 @@ Each person who runs stages needs:
 
 ### B's stages (built 2026-11-06, first run on Kaggle 2026-11-13)
 
-B, the paper's model, has these stages, with its two extra baselines (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed full runs with nnU-Net 2.8.1 on a CPU on synthetic data. On Kaggle on 2026-11-13, B1 and B7 ran in full, and B's smoke test found one problem in B2's validation, fixed in code version 21 (stage B2, below). Smoke-test any changed stage first, as the rows say.
+B, the paper's model, has these stages, with its two extra baselines (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed full runs with nnU-Net 2.8.1 on a CPU on synthetic data. On Kaggle on 2026-11-13, B1 and B7 ran in full, and B's smoke test found one problem in B2's validation, fixed in code version 21 (stage B2, below). With the fix, the smoke test passed. Section 8 has the times. Smoke-test any changed stage first, as the rows say.
 
 | # | Stage | Accelerator | Attach, besides the code | `STAGE` and `OPTIONS` | Output |
 |---|---|---|---|---|---|
@@ -160,6 +160,7 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
   - `{"frozen": True}` also scores B's tests: level accuracy against spine-generic's disc points (per vendor and site) and neck positions' (per posture). Run it only once nothing about B will change (plan, Section 5.1).
   - A disc point counts for the nearest predicted disc within 5 mm, because SCT puts its points on the disc's posterior edge.
 - **Stages B6 and B7:** stage 10 (`score`) scores them with the other models, as `two-stage` and `naive-pooling`. It also scores B and each fold's predictions, `spinebench-b` and `spinebench-b-fold<k>`.
+- **The 2D dataset** (`"export-2d"`, `{}`, Accelerator None) is the one every 2D model trains on. Attach the code, B1-p1's notebook and B1's datasets. It writes `spinebench_2d/`: one `.npz` per case under `cases/`, then `index.csv`, `geometry.json`, `label_sets.json`, `splits_final.json` and `README.md`. Smoke test: `{"limit": 2}`, two cases per dataset. Then make the output a private dataset: Output tab, New Dataset.
 - **The token arm** (`"trainer": "b-token"`) is an ablation like the others. To predict the neck-positions images with it, add `"token": "spine-generic"` to `nnunet-predict`.
 
 ## 4. Resuming after the 12-hour limit
@@ -251,6 +252,20 @@ A session's first exam also downloads and loads the models. On CPU, MRSegmentato
 - The six tools on 490 exams, with both GPUs: about 21 session-hours for SPINEPS, 6 for TotalSpineSeg and a few each for the others, roughly 40 in all.
 - Each nnU-Net model, five folds at 250 epochs: about 63 session-hours.
 - The team's four accounts have about 120 session-hours a week. Give SPINEPS and each model's folds to different accounts.
+
+**B, on 2026-11-13.** Private notebooks on Hatem's account, with code versions 18 to 21:
+
+| Run | Cases | Result | Time |
+|---|---|---|---|
+| B0 (a), `b-prepare` with `{"limit": 3}` | 12 training, 2 test | The expected dataset line, 109 label IDs, 3 cases left out across the whole datasets | 36 min on CPU, 27 of them unpacking spine-generic |
+| B0 (b), two tiny epochs, first try | 6 training, 6 validation | Trained on GPU; the validation then ran out of memory (exit -9) and later hung, so the notebook was deleted. Fixed in code version 21 (stage B2) | 2 h of GPU before it was stopped |
+| B0 (b), again, with code version 21 | the same | Passed: all 6 validation masks, the largest case (54 × 819 × 339) included, and `summary_b.json` | 1 h 15 min on CPU: 12 min training, 62 min validation |
+| B1, `b-prepare` in two parts | 1,711 training, 106 test | Both parts logged the same dataset line; 109 label IDs, none unwritten, 3 left out | 2 h 23 min and 2 h 24 min on CPU, 35 min of each unpacking |
+| B7, the same with `"naive": True` | the same cases | 75 label IDs, none unwritten, 3 left out | 2 h 01 min and 1 h 52 min on CPU |
+| `export-2d` with `{"limit": 2}` | 8 training | 284 slices, 16.3 MB | 26 min on CPU, 23 of them unpacking |
+| `export-2d` | 1,711 training | 42,141 slices, 1,779 MB, none unwritten | 23 min on CPU, unpacking included |
+
+On GPU, the first try's second tiny epoch took 4.2 s for 2 training and 1 validation iteration. That fits the 1.2 s per iteration measured above, but it is too short to time B: B2's first session gives the real rate.
 
 **Problems the smoke tests found, all fixed in the code:**
 1. nnU-Net refused CSpineSeg's masks, whose headers differ from their images' by rounding. Masks now get their image's header (stage 5).
