@@ -14,10 +14,10 @@ First come, first served. To take a run, move its row to "Running now" with your
 | ID | What | Runs on | Needs first |
 |---|---|---|---|
 | [B0-smoke](handoffs/B0-smoke.md) | B's smoke test, before any of B's real runs | CPU, then GPU ~0.5 h | — |
-| [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1. M_mix is B's comparator | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` with you |
-| [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix training, folds 2 and 3 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` with you |
-| [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold training, folds 0 and 1 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-gold` with you |
-| [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of M_gold and of M_mix, one per GPU | GPU, ~22 h, two sessions | Youssuf shares both data notebooks with you |
+| [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1. M_mix is B's comparator | GPU, ~22 h, two sessions | `spinebench-prepare-mix`, shared with the team |
+| [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix training, folds 2 and 3 | GPU, ~22 h, two sessions | `spinebench-prepare-mix`, shared with the team |
+| [A6-gold-f01](handoffs/A6-train-f01.md) | M_gold training, folds 0 and 1 | GPU, ~22 h, two sessions | `spinebench-prepare-gold`, shared with the team |
+| [A6-f4](handoffs/A6-train-f234.md) | Fold 4 of M_gold and of M_mix, one per GPU | GPU, ~22 h, two sessions | Both data notebooks, shared with the team |
 | [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU, ~4 h | — |
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — |
@@ -78,7 +78,7 @@ A GPU run of about 22 hours takes most of an account's weekly quota, so take one
 | B5-frozen | B's level accuracy on spine-generic and neck positions | B final: no choice about B left | `"score-external"`, `{"frozen": True}` |
 
 **Owed:**
-- **Youssuf:** share three notebooks with all five teammates at once, so anyone can take any run: `spinebench-prepare-mix` and `spinebench-prepare-gold` (every A6 training run attaches one) and `spinebench-train-gold-f23` (A7-gold attaches it). `spinebench-train-gold-f23` was still not visible to `hatemmadi` on 2026-11-13.
+- **Youssuf:** share `spinebench-train-gold-f23` with the team; A7-gold attaches it. On 2026-11-13 it was still not shared with `hatemmadi`: there was no Kaggle share email for it, and Kaggle refused access. Youssuf reports that the data notebooks, `spinebench-prepare-mix` and `spinebench-prepare-gold`, are shared with the team (2026-11-13). If Add Input cannot find one, tell Youssuf.
 - **Hatem:**
   - share `hatemmadi/spinebench-annotation`, which holds the annotation bundles, with whoever takes an annotation role, or with the whole team now. On the Kaggle website: Share, then each Kaggle username, Can view. The Kaggle command line cannot share notebooks;
   - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
