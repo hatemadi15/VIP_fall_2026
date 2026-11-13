@@ -14,6 +14,7 @@ Stages:
   tune             fix a tool's body-only rule on the development exams
   nnunet-prepare   write an nnU-Net dataset and preprocess it (CPU)
   b-prepare        write and preprocess B's four-dataset nnU-Net dataset, optionally in parts (CPU)
+  export-2d        the shared 2D dataset: B's training cases as sagittal slices, with B's labels and folds (CPU)
   nnunet-train     train folds, stopping inside the session and resuming from the last checkpoint;
                    "trainer": "b" trains B; several datasets or trainers can share a session
   nnunet-predict   predict the test images with trained folds, merging every attached training output;
@@ -507,6 +508,41 @@ def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None
     if part == 1:
         keep_test_files(folder, WORKING / "nnUNet_raw" / name)
     log(f"preprocessed {name}" + (f", part {part} of {parts}," if parts > 1 else "") + f" into {preprocessed / name}")
+
+
+def stage_export_2d(spacing_mm: float = 1.0, limit: int | None = None, workers: int = 4) -> None:
+    """The shared 2D dataset every 2D model trains on (runs_to_be_done/MODELS.md; spinebench.slices2d): B's
+    training cases as sagittal slices at about spacing_mm in-plane, with B's label IDs and folds. B's case list,
+    case IDs and folds come from B1's part-1 output, whose nnUNet_raw holds case_id_mapping.json, so they are B's
+    exactly. Each case is read again from B1's datasets and checked as B1 checks it.
+
+    Attach the code, B1-p1's notebook and B1's datasets. Writes /kaggle/working/spinebench_2d: cases/<case_id>.npz,
+    index.csv, geometry.json, label_sets.json, splits_final.json and README.md. Then make it a private Kaggle
+    dataset for the team: the notebook's Output tab, New Dataset. case_id_mapping.json, which names subjects,
+    stays in B1's output. limit keeps that many cases of each dataset, for a smoke test."""
+
+    from .slices2d import export_cases
+
+    mapping_path = first(f"nnUNet_raw/Dataset{B_DATASET_ID:03d}_*/case_id_mapping.json", depth=6)
+    if mapping_path is None:
+        raise SystemExit("Attach B1-p1's notebook: its output's nnUNet_raw folder holds B's case list and folds.")
+    folder = mapping_path.parent
+    entries = [m for m in json.loads(mapping_path.read_text(encoding="utf-8")) if m["split"] == "train"]
+    if limit:
+        kept, taken = [], {}
+        for entry in entries:
+            if taken.get(entry["dataset"], 0) < limit:
+                kept.append(entry)
+                taken[entry["dataset"]] = taken.get(entry["dataset"], 0) + 1
+        entries = kept
+    log(f"B's case list: {len(entries)} training cases from {folder.name}")
+    cases, _ = b_cases()
+    summary = export_cases(entries, cases, WORKING / "spinebench_2d", folder / "label_sets.json",
+                           folder / "splits_final.json", spacing_mm, workers)
+    problems = summary.pop("problems")
+    if problems:  # B's case IDs only, but keep them with the output
+        write_csv([{"problem": p} for p in problems], WORKING / "export_2d_problems.csv")
+    log("2D dataset:", summary, f"| {len(problems)} cases not written, listed in export_2d_problems.csv" if problems else "")
 
 
 def trainer_source(base: str = "nnUNetTrainer") -> str:
@@ -1015,7 +1051,8 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
 
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
-    "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "nnunet-train": stage_nnunet_train,
+    "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
+    "nnunet-train": stage_nnunet_train,
     "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect,
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,
