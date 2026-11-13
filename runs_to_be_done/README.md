@@ -32,7 +32,7 @@ Owning a model means:
 Owners may swap. If an owner is blocked, Ranim takes over first, then Youssuf. Everyone's first job is still their critical-path run below.
 
 **The two shared datasets, for everyone to work from.** Both are private Kaggle datasets, made from Hatem's data runs with the notebook's Output tab, then New Dataset, and shared with the whole team:
-- **B's combined data, preprocessed for nnU-Net:** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme. It is about 20 GB, in two halves, from B1-p1 and B1-p2. For nnU-Net, and for a 3D run if one is needed.
+- **B's combined data, preprocessed for nnU-Net:** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme. It is about 20 GB, so B1 saved it in two halves, B1-p1 and B1-p2: one notebook saves at most 20 GB. It is one dataset in two parts: attach both, and the training stage joins them. For nnU-Net, and for a 3D run if one is needed.
 - **The 2D dataset:** the same training cases as sagittal slices at 1 mm, with B's label IDs and folds, aiming at about 2 GB. Every 2D model trains on it.
 
 ## Ready now: this week's jobs
@@ -49,7 +49,7 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
-| B-dataset | The shared datasets: B1's two halves and the 2D dataset, and B7's two halves for B7-train, as private Kaggle datasets. Then Claude adds the whole team, as readers | Kaggle website, a few minutes: on each notebook's Output tab, New Dataset, Private | B1, B7 and the 2D export: done | Hatem |
+| B-dataset | The two shared datasets, in three clicks: the 2D dataset, from `spinebench-export-2d`; B's combined data, from `spinebench-b-prepare-1` and `-2`, one click per half. Then Claude adds the whole team, as readers | Kaggle website, a few minutes: on each notebook's Output tab, New Dataset, Private | B1 and the 2D export: done | Hatem |
 | B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side. `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`. Planned for week 2; it can start when Hatem's quota resets on 14 Nov, if Hatem says so | GPU, ~22 h: two 11-hour sessions, perhaps a short third | B1-p1 and B1-p2, attached as notebook outputs; code 21 or later. All there | Hatem |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
@@ -146,7 +146,7 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A7-gold | M_gold's test predictions | Youssuf, 2 | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
 | B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | B1-p1 and B1-p2 only (done): these arms build on B's default arm, not on B2's choice. Code 21 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
 | B-token | Fold 0 of `b-token` | Hatem, 3 | B1-p1 and B1-p2 (done); code 21 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
-| B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), as datasets shared with Youssuf; code 21 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
+| B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), shared with Youssuf: Hatem shares the two notebooks, not as datasets; code 21 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
 | B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2) | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
 | B6-two-stage | Baseline 3: M_mix's masks with TotalSpineSeg's levels | Anyone, 2 or 3 | A7-mix | `"baseline-two-stage"`, `{}`, CPU |
 | 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset: built on 2026-11-13, shared once Hatem makes it a dataset | ~7 GPU-h, on the owner's own code |
@@ -168,7 +168,8 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 - **Youssuf:** share `spinebench-train-gold-f23` with the team; A7-gold attaches it. On 2026-11-13 it was still not shared with `hatemmadi`: there was no Kaggle share email for it, and Kaggle refused access. Youssuf reports that the data notebooks, `spinebench-prepare-mix` and `spinebench-prepare-gold`, are shared with the team (2026-11-13). If Add Input cannot find one, tell Youssuf.
 - **Hatem:**
   - share `hatemmadi/spinebench-annotation`, which holds the annotation bundles, with whoever takes an annotation role, or with the whole team now. On the Kaggle website: Share, then each Kaggle username, Can view. The Kaggle command line cannot share notebooks;
-  - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
+  - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board;
+  - before B7-train, share `hatemmadi/spinebench-naive-prepare-1` and `-2` with Youssuf: on each notebook's page, Share, then `youssufkarake`, Can view. Baseline 4's data is for that run only, so it is not a shared dataset.
 
 **Decisions on record:**
 - 2026-11-13: one owner per model ([MODELS.md](MODELS.md)); each owner builds their own. Hatem and Claude do nnU-Net, the shared datasets and the scoring (Hatem).
