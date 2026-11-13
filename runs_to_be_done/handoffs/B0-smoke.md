@@ -53,7 +53,7 @@ STAGE = "nnunet-train"
 OPTIONS = {"dataset_id": 201, "trainer": "b", "smoke": True}
 ```
 
-- **Attach:** `hatemmadi/spinebench-code`, `hatemmadi/duke-cspineseg-private`, and (a)'s output: Notebooks, your `spinebench-b-smoke-prepare`, latest version.
+- **Attach:** `hatemmadi/spinebench-code` (version 21 or later: with earlier versions the validation after training runs out of memory), `hatemmadi/duke-cspineseg-private`, and (a)'s output: Notebooks, your `spinebench-b-smoke-prepare`, latest version.
 - **Settings:** GPU T4 x2; Internet on; Persistence off.
 
 **The log should show:**
@@ -65,7 +65,10 @@ OPTIONS = {"dataset_id": 201, "trainer": "b", "smoke": True}
 - `fold 0: finished`, then `done`.
 - In the version's Output tab, under `nnUNet_results/`, a `fold_0/validation/summary_b.json`.
 
-**Stop and report if** the mirroring line names any axes but `(0,)`: the data's voxel order went wrong.
+**Stop and report if:**
+- the mirroring line names any axes but `(0,)`: the data's voxel order went wrong;
+- the log shows `failed with exit code -9`: the session ran out of memory;
+- the 15-minute GPU line reads 0 % twice in a row: the run is stuck, so cancel it.
 
 ## When both finish
 

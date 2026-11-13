@@ -26,7 +26,7 @@ Anyone can take any ready run: the board's "Ready now" lists the ones nobody has
 1. **Make the notebook,** one per run. On kaggle.com choose Create, then New Notebook, then File, then Import Notebook, and upload `kaggle/spinebench_on_kaggle.ipynb` from the repository (on GitHub, open the file and choose Download raw file). Before saving it the first time, rename it (click the title, top left) to the name your sheet gives. Other runs and the board find it by that name.
 2. **Type the two lines.** In the second cell, replace `STAGE` and `OPTIONS` with your sheet's two lines. Change nothing else.
 3. **Attach the inputs** (right panel, Add Input):
-   - **Datasets:** search for each by name and add it. For `spinebench-code`, check that it is the latest version, 17 or later.
+   - **Datasets:** search for each by name and add it. For `spinebench-code`, check that it is the latest version: 21 or later for B's runs, 17 or later for the rest.
    - **Another notebook's output:** choose Notebooks, find the notebook by its owner and name, and add its latest version. Someone else's notebook shows up only once they have shared it with you (below).
 4. **Settings** (the Settings menu, or the right panel's session options):
    - Accelerator: what the sheet says, GPU T4 x2 or None;
@@ -35,6 +35,7 @@ Anyone can take any ready run: the board's "Ready now" lists the ones nobody has
 5. **Start it:** choose Save Version (top right), then Save & Run All (Commit), then Save. It runs in the background, so you can close the browser.
 6. **Record it:** move its row to "Running now" on the board ([REPORTING.md](../REPORTING.md), step 1).
 7. **Watch it:** open the notebook's page, then the running version, then its Logs. The lines that start with a time, such as `14:21:29 ...`, are the stage's own. The rest are installs and the tools' own output.
+8. **A stuck run:** on GPU, the log prints each GPU's use every 15 minutes. If it reads 0 % twice in a row, the run is stuck: choose Cancel run on the running version and tell Hatem. A stuck run keeps using quota until its 12 hours are up.
 
 ## Sharing a notebook's output
 

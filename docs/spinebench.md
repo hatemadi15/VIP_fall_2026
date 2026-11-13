@@ -133,6 +133,7 @@ B is one nnU-Net model trained on four datasets whose labels conflict (plan, Sec
   - `b-equalweights`: all weights 1;
   - `b-token`: the dataset token. The network also sees which dataset each image comes from, as one-hot input channels. Training and validation cases take their own dataset's token. For prediction, `nnunet-predict`'s `token` option names it; the default is `cspineseg`, and the neck-positions images take `spine-generic`.
 - **Validation:** the running validation Dice is over bone and disc. After training, `validation/summary_b.json` gives B's Dice per protocol and label, and the `for_selection` numbers.
+- **Export:** the validation after training, and `nnunet-predict` for B's models, turn logits into labels with `spinebench/nnunet_export.py`. It resamples one class at a time, with torch and nnU-Net's own resampling scheme, keeping the argmax as it goes, and exports at most two cases at once. nnU-Net's own export holds all 73 classes in float64, 8.8 GB for one whole-spine case, for up to ten cases at once, and ran B's smoke test out of memory on Kaggle. The labels match nnU-Net's except where two classes tie at float16 precision, a few voxels in a million. It is also 8 to 24 times faster.
 
 **After training:**
 - `b-collect` gathers each fold's validation predictions: B's out-of-fold results on spine-generic, whole-spine and CSpineSeg's development exams.
