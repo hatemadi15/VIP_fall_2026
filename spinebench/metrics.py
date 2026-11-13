@@ -110,3 +110,108 @@ def spacing_from_affine(affine: np.ndarray) -> tuple[float, float, float]:
     """Voxel size in mm along each stored axis."""
 
     return tuple(float(v) for v in np.sqrt((np.asarray(affine)[:3, :3] ** 2).sum(axis=0)))
+
+
+# ---------------------------------------------------------------------------------------------------------
+# The rest of the metric protocol (runs_to_be_done/METRICS.md): precision, detection, levels as classes
+# ---------------------------------------------------------------------------------------------------------
+
+MIN_COMPONENT_MM3 = 10.0  # smaller pieces, of a prediction or a reference, are not structures for detection
+DETECTION_IOU = 0.5
+
+
+def precision_recall(prediction: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
+    """Voxel precision, TP / (TP + FP), and recall, TP / (TP + FN); NaN where nothing is predicted or expected."""
+
+    prediction, reference = prediction.astype(bool), reference.astype(bool)
+    tp = int(np.logical_and(prediction, reference).sum())
+    predicted, expected = int(prediction.sum()), int(reference.sum())
+    return (tp / predicted if predicted else float("nan"), tp / expected if expected else float("nan"))
+
+
+def structures(mask: np.ndarray, spacing: tuple[float, ...], min_mm3: float = MIN_COMPONENT_MM3) -> np.ndarray:
+    """The mask's face-connected pieces of at least min_mm3, numbered 1, 2, ...; 0 elsewhere."""
+
+    labelled, count = ndimage.label(mask.astype(bool))
+    if not count:
+        return labelled
+    sizes = np.bincount(labelled.ravel())[1:] * float(np.prod(spacing))
+    keep = np.zeros(count + 1, dtype=np.int64)
+    kept = np.flatnonzero(sizes >= min_mm3)
+    keep[kept + 1] = np.arange(1, kept.size + 1)
+    return keep[labelled]
+
+
+def detection(prediction: np.ndarray, reference: np.ndarray, spacing: tuple[float, ...],
+              iou: float = DETECTION_IOU, min_mm3: float = MIN_COMPONENT_MM3) -> dict[str, float]:
+    """Structure detection: a predicted piece and a reference piece match when their IoU is at least iou, each
+    piece matching at most one other (the best pairs first). Precision is the share of predicted pieces that
+    match, recall the share of reference pieces; NaN where there are none."""
+
+    predicted, expected = structures(prediction, spacing, min_mm3), structures(reference, spacing, min_mm3)
+    n_predicted, n_expected = int(predicted.max()), int(expected.max())
+    matched = 0
+    if n_predicted and n_expected:
+        both = (predicted > 0) & (expected > 0)
+        pairs = predicted[both].astype(np.int64) * (n_expected + 1) + expected[both]
+        overlap = np.bincount(pairs, minlength=(n_predicted + 1) * (n_expected + 1)).reshape(n_predicted + 1,
+                                                                                            n_expected + 1)
+        size_p, size_e = np.bincount(predicted.ravel(), minlength=n_predicted + 1), \
+            np.bincount(expected.ravel(), minlength=n_expected + 1)
+        candidates = []
+        for p, e in zip(*np.nonzero(overlap)):
+            union = size_p[p] + size_e[e] - overlap[p, e]
+            if union and overlap[p, e] / union >= iou:
+                candidates.append((overlap[p, e] / union, p, e))
+        used_p, used_e = set(), set()
+        for _, p, e in sorted(candidates, reverse=True):
+            if p not in used_p and e not in used_e:
+                used_p.add(p)
+                used_e.add(e)
+        matched = len(used_p)
+    return {"precision": matched / n_predicted if n_predicted else float("nan"),
+            "recall": matched / n_expected if n_expected else float("nan"),
+            "predicted": n_predicted, "reference": n_expected, "matched": matched}
+
+
+def auc(truth, scores) -> float:
+    """The area under the ROC curve: the chance that a random positive scores above a random negative, ties
+    counting half (the Mann-Whitney statistic). NaN without both classes."""
+
+    from scipy.stats import rankdata
+
+    truth, scores = np.asarray(truth, dtype=bool), np.asarray(scores, dtype=float)
+    positives, negatives = int(truth.sum()), int((~truth).sum())
+    if not positives or not negatives:
+        return float("nan")
+    ranks = rankdata(scores)
+    return float((ranks[truth].sum() - positives * (positives + 1) / 2) / (positives * negatives))
+
+
+def roc_curve(truth, scores) -> list[dict[str, float]]:
+    """The ROC curve's corners: for each distinct score, from the highest down, the false- and true-positive
+    rates of calling every case at or above it positive. Starts at (0, 0)."""
+
+    truth, scores = np.asarray(truth, dtype=bool), np.asarray(scores, dtype=float)
+    positives, negatives = max(int(truth.sum()), 1), max(int((~truth).sum()), 1)
+    points = [{"threshold": float("inf"), "fpr": 0.0, "tpr": 0.0}]
+    for threshold in np.unique(scores)[::-1]:
+        called = scores >= threshold
+        points.append({"threshold": float(threshold), "fpr": float((called & ~truth).sum() / negatives),
+                       "tpr": float((called & truth).sum() / positives)})
+    return points
+
+
+def macro_f1(reference, predicted) -> float:
+    """The mean F1 over the classes the reference holds, from the confusion of reference and predicted classes.
+    Each class's F1 is 2TP / (2TP + FP + FN): an item predicted as another class is a false negative for its own
+    class and a false positive for the class predicted."""
+
+    reference, predicted = np.asarray(reference, dtype=object), np.asarray(predicted, dtype=object)
+    scores = []
+    for name in sorted(set(reference.tolist())):
+        tp = int(((reference == name) & (predicted == name)).sum())
+        fn = int(((reference == name) & (predicted != name)).sum())
+        fp = int(((reference != name) & (predicted == name)).sum())
+        scores.append(2 * tp / (2 * tp + fp + fn))
+    return float(np.mean(scores)) if scores else float("nan")

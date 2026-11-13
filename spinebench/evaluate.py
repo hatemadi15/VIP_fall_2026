@@ -117,6 +117,57 @@ def identify_levels(points: list[Point], labels: np.ndarray, labelmap: LabelMap,
     return rows
 
 
+def level_presence(points: list[Point], labels: np.ndarray, labelmap: LabelMap, affine: np.ndarray) -> list[dict]:
+    """One row per level of the annotation template (C2 to T3): whether the reference has a point for it, and the
+    volume in mm³ of what the output names with it, of the right kind, uncropped. Level-presence specificity and
+    the level-presence ROC curve and AUC come from these rows (runs_to_be_done/METRICS.md)."""
+
+    from .annotation import template_labels
+
+    placed = {point.label for point in points}
+    voxel_mm3 = float(np.prod(metrics.spacing_from_affine(affine)))
+    values, counts = np.unique(np.asarray(labels), return_counts=True)
+    voxels_of = dict(zip(values.tolist(), counts.tolist()))
+    rows = []
+    for level in template_labels():
+        kind = level_kind(level)
+        named = [v for v, s in labelmap.labels.items()
+                 if s.level == level and (s.kind in BONE if kind == "body" else s.kind == "disc")]
+        rows.append({"level": level, "kind": kind, "reference_present": level in placed,
+                     "predicted_mm3": sum(voxels_of.get(v, 0) for v in named) * voxel_mm3})
+    return rows
+
+
+def level_confusion(point_rows: list[dict]) -> tuple[list[str], list[str]]:
+    """(reference level, predicted level) for each point, the predicted level being "none" when the output puts
+    no named structure there. For macro-F1 over levels."""
+
+    named = ("correct", "wrong level", "wrong structure")
+    return ([r["label"] for r in point_rows],
+            [r["predicted_level"] if r["outcome"] in named and r["predicted_level"] else "none" for r in point_rows])
+
+
+def pooled_level_metrics(tables: dict[str, list[dict]]) -> dict:
+    """The level metrics pooled over exams, each with the patient-level bootstrap: "level_macro_f1" from the points
+    table, and "level_presence_auc" with the ROC curve's corners ("roc") from the presence table. A table that is
+    missing or empty gives nothing."""
+
+    from . import stats
+
+    result: dict = {}
+    if tables.get("points"):
+        reference, predicted = level_confusion(tables["points"])
+        result["level_macro_f1"] = stats.bootstrap_statistic(metrics.macro_f1, [reference, predicted],
+                                                             [r["patient_id"] for r in tables["points"]])
+    if tables.get("presence"):
+        truth = [bool(r["reference_present"]) for r in tables["presence"]]
+        scores = [float(r["predicted_mm3"]) for r in tables["presence"]]
+        result["level_presence_auc"] = stats.bootstrap_statistic(metrics.auc, [truth, scores],
+                                                                 [r["patient_id"] for r in tables["presence"]])
+        result["roc"] = metrics.roc_curve(truth, scores)
+    return result
+
+
 def _mean(values: list[float]) -> float:
     return float(np.mean(values)) if all(np.isfinite(values)) else float("nan")
 
@@ -140,6 +191,9 @@ def evaluate_exam(labels: np.ndarray, labelmap: LabelMap, reference: np.ndarray,
         exam[f"{name}_official_dice"] = metrics.official_slice_dice(scored, reference, value)
         for key, result in metrics.boundary_metrics(predicted, expected, spacing, tolerance_mm).items():
             exam[f"{name}_{key}"] = result
+        exam[f"{name}_precision"], exam[f"{name}_recall"] = metrics.precision_recall(predicted, expected)
+        found = metrics.detection(predicted, expected, spacing)
+        exam[f"{name}_detection_precision"], exam[f"{name}_detection_recall"] = found["precision"], found["recall"]
     exam["macro_dice"] = _mean([exam["body_dice"], exam["disc_dice"]])
     exam["macro_official_dice"] = _mean([exam["body_official_dice"], exam["disc_official_dice"]])
 
@@ -150,11 +204,17 @@ def evaluate_exam(labels: np.ndarray, labelmap: LabelMap, reference: np.ndarray,
         exam["levels_from"] = f"counted from {first_body}"
     point_rows: list[dict] = []
     level_rows: list[dict] = []
+    presence_rows: list[dict] = []
     if points:
         point_rows = identify_levels(points, level_labels, level_map, affine)
         correct = sum(r["correct"] for r in point_rows)
+        off_by_one = sum(r["outcome"] == "wrong level" and abs(float(r["offset"])) == 1 for r in point_rows)
         exam.update({"points": len(point_rows), "points_correct": correct, "level_accuracy": correct / len(point_rows),
-                     "all_levels_correct": correct == len(point_rows)})
+                     "off_by_one_rate": off_by_one / len(point_rows), "all_levels_correct": correct == len(point_rows)})
+        presence_rows = level_presence(points, level_labels, level_map, affine)
+        absent = [r for r in presence_rows if not r["reference_present"]]
+        exam["level_presence_specificity"] = (sum(r["predicted_mm3"] == 0 for r in absent) / len(absent)
+                                              if absent else float("nan"))
         named = label_reference_components(reference, points, affine)
         for level, expected in sorted(named["levels"].items()):
             kind = level_kind(level)
@@ -165,7 +225,7 @@ def evaluate_exam(labels: np.ndarray, labelmap: LabelMap, reference: np.ndarray,
                                "centroid_error_mm": metrics.centroid_error_mm(predicted, expected, affine)})
         exam["fused_reference_components"] = len(named["fused"])
         exam["unlabelled_reference_components"] = named["unlabelled"]
-    return {"exam": exam, "points": point_rows, "levels": level_rows}
+    return {"exam": exam, "points": point_rows, "levels": level_rows, "presence": presence_rows}
 
 
 DEFAULT_MARGINS = (-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
@@ -252,7 +312,7 @@ def evaluate_tool(tool: str, exams: list[dict[str, str]], data_root, predictions
     labelmap = TOOLS[tool]
     references = nifti_index(Path(data_root))
     point_files = index_points(Path(points_dir)) if points_dir else {}
-    tables: dict[str, list[dict]] = {"exams": [], "points": [], "levels": [], "skipped": []}
+    tables: dict[str, list[dict]] = {"exams": [], "points": [], "levels": [], "presence": [], "skipped": []}
     for row in exams:
         stem = Path(row["image_file"]).name.split(".nii")[0]
         fields = {"stem": stem, "series": row["series_submitter_id"]}
@@ -277,4 +337,5 @@ def evaluate_tool(tool: str, exams: list[dict[str, str]], data_root, predictions
         tables["exams"].append({**ids, "resampled": resampled, **result["exam"]})
         tables["points"] += [{**ids, **r} for r in result["points"]]
         tables["levels"] += [{**ids, **r} for r in result["levels"]]
+        tables["presence"] += [{**ids, **r} for r in result["presence"]]
     return tables

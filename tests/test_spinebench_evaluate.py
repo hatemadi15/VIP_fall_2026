@@ -128,3 +128,28 @@ def test_scores_use_the_images_grid_when_the_mask_is_on_it(tmp_path: Path) -> No
         assert reference.sum() == 48
         assert np.allclose(affine, own if expected is None else expected, atol=1e-6)
         assert np.allclose(evaluate.load_reference(mask)[1], own, atol=1e-6)
+
+
+def test_level_presence_and_the_pooled_level_metrics() -> None:
+    perfect = evaluate.evaluate_exam(reference(), labelmaps.CSPINESEG, reference(), AFFINE, points())
+    exam = perfect["exam"]
+    assert len(perfect["presence"]) == 17  # C2 to T3, bodies and discs
+    assert sum(r["reference_present"] for r in perfect["presence"]) == 5
+    assert exam["level_presence_specificity"] == 1.0 and exam["off_by_one_rate"] == 0.0
+    assert exam["body_precision"] == exam["disc_recall"] == 1.0
+    assert exam["body_detection_precision"] == exam["disc_detection_recall"] == 1.0
+    shifted = evaluate.evaluate_exam(*whole_vertebra_tool(shift=1), reference(), AFFINE, points())
+    # C5 and C4-C5 are named but have no point: 2 of the 12 absent levels
+    assert shifted["exam"]["level_presence_specificity"] == pytest.approx(10 / 12)
+    assert shifted["exam"]["off_by_one_rate"] == 1.0
+    tables = {"points": [], "presence": []}
+    for patient, result in (("P1", perfect), ("P2", shifted)):
+        tables["points"] += [{**r, "patient_id": patient} for r in result["points"]]
+        tables["presence"] += [{**r, "patient_id": patient} for r in result["presence"]]
+    pooled = evaluate.pooled_level_metrics(tables)
+    assert set(pooled) == {"level_macro_f1", "level_presence_auc", "roc"}
+    assert 0.0 < pooled["level_macro_f1"]["estimate"] < 1.0 and 0.5 < pooled["level_presence_auc"]["estimate"] < 1.0
+    assert pooled["level_presence_auc"]["clusters"] == 2
+    only_perfect = evaluate.pooled_level_metrics({"points": tables["points"][:5], "presence": tables["presence"][:17]})
+    assert only_perfect["level_macro_f1"]["estimate"] == 1.0 and only_perfect["level_presence_auc"]["estimate"] == 1.0
+    assert evaluate.pooled_level_metrics({"points": [], "presence": []}) == {}
