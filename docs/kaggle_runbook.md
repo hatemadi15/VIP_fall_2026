@@ -260,7 +260,7 @@ A session's first exam also downloads and loads the models. On CPU, MRSegmentato
 | B0 (a), `b-prepare` with `{"limit": 3}` | 12 training, 2 test | The expected dataset line, 109 label IDs, 3 cases left out across the whole datasets | 36 min on CPU, 27 of them unpacking spine-generic |
 | B0 (b), two tiny epochs, first try | 6 training, 6 validation | Trained on GPU; the validation then ran out of memory (exit -9) and later hung, so the notebook was deleted. Fixed in code version 21 (stage B2) | 2 h of GPU before it was stopped |
 | B0 (b), again, with code version 21 | the same | Passed: all 6 validation masks, the largest case (54 × 819 × 339) included, and `summary_b.json` | 1 h 15 min on CPU: 12 min training, 62 min validation |
-| B1, `b-prepare` in two parts | 1,711 training, 106 test | Both parts logged the same dataset line; 109 label IDs, none unwritten, 3 left out | 2 h 23 min and 2 h 24 min on CPU, 35 min of each unpacking |
+| B1, `b-prepare` in two parts | 1,711 training, 106 test | Both parts logged the same dataset line; 109 label IDs, none unwritten, 3 left out. Outputs of 15.29 and 14.58 GB: 29.86 GB together, too much for one notebook's 20 GB | 2 h 23 min and 2 h 24 min on CPU, 35 min of each unpacking |
 | B7, the same with `"naive": True` | the same cases | 75 label IDs, none unwritten, 3 left out | 2 h 01 min and 1 h 52 min on CPU |
 | `export-2d` with `{"limit": 2}` | 8 training | 284 slices, 16.3 MB | 26 min on CPU, 23 of them unpacking |
 | `export-2d` | 1,711 training | 42,141 slices, 1,779 MB, none unwritten | 23 min on CPU, unpacking included |
