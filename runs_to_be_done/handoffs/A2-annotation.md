@@ -1,4 +1,6 @@
-# A2: the annotation bundles
+# A2: the annotation bundles (done 2026-11-13; kept for reference)
+
+The bundles are in `hatemmadi/spinebench-annotation`, version 1.
 
 **What:** one bundle per annotator for each round: the practice round (10 development exams chosen by the split manifest) and the test round (the 76 test exams). Each bundle holds:
 - that annotator's worklist, in their own fixed order;

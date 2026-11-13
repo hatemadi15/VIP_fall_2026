@@ -6,14 +6,13 @@ Anyone can take any ready run: the board's "Ready now" lists the ones nobody has
 
 | Sheet | Runs (board IDs) | Accelerator |
 |---|---|---|
-| [A2-annotation.md](A2-annotation.md) | A2-annotation | None |
 | [A8-points.md](A8-points.md) | A8-a1, A8-a2, A8-adj, A8-review-practice, A8-review-test, A9-finalize | None (3D Slicer on your own computer) |
 | [B0-smoke.md](B0-smoke.md) | B0-smoke (a) and (b) | None, then GPU |
 | [B-data.md](B-data.md) | B1-p1, B1-p2, B7-p1, B7-p2 | None |
 | [A6-train-f01.md](A6-train-f01.md) | A6-mix-f01, A6-gold-f01 | GPU |
 | [A6-train-f234.md](A6-train-f234.md) | A6-mix-f23, A6-f4 (A6-gold-f23 is done) | GPU |
 | [A3-tools.md](A3-tools.md) | A3-total_mr, A3-mrsegmentator, A3-vertebrae_mr, A3-vibesegmentator | GPU |
-| [A4-spineps.md](A4-spineps.md), [A4-tss.md](A4-tss.md) | Done; kept for reference | None |
+| [A2-annotation.md](A2-annotation.md), [A4-spineps.md](A4-spineps.md), [A4-tss.md](A4-tss.md) | Done; kept for reference | None |
 
 ## Once per person
 
