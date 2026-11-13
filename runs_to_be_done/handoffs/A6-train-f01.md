@@ -5,8 +5,8 @@
 - **M_gold** (dataset 101) trains on the expert masks only.
 
 **Board rows:** A6-mix-f01 and A6-gold-f01, one person each.
-**Accelerator:** GPU T4 x2, one fold per GPU. Every fold trains for 250 epochs, about 21 hours, so each run takes two 11-hour sessions, sometimes with a short third for the end of training and the fold's validation.
-**Quota:** about 22 GPU-hours of the account's 30 a week. Run nothing else on that account's GPU until both sessions are done.
+**Accelerator:** GPU T4 x2, one fold per GPU. Every fold trains for 250 epochs, about 21 hours, so each run takes two 11-hour sessions and usually a short third for the end of training and the fold's validation. M_gold's folds 2 and 3 took 23.3 hours over three sessions. Start session 1 by Sunday 15 November.
+**Quota:** about 23 GPU-hours of the account's 30 a week. Run nothing else on that account's GPU until both sessions are done.
 
 ## Before you start
 
