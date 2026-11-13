@@ -394,7 +394,7 @@ The multi-scanner lumbar set is dropped from B until its licence is confirmed an
 - ResEnc-M 3d_fullres, which fits Kaggle's 16 GB T4s. ResEnc-L, which needs about 24 GB, is out because all compute runs on Kaggle.
 - Ablations run single-fold; only the final model gets five folds (Section 5.7).
 
-**Implementation (2026-11-06).** `spinebench/multidataset.py`, `marginal.py` and `b_trainer.py` build B as described above; [spinebench.md](spinebench.md#bs-model) has the details. A full run with nnU-Net 2.8.1 on a CPU, on synthetic data, covered every step: planning, preprocessing, training, validation and prediction. It has not run on Kaggle yet.
+**Implementation (2026-11-06).** `spinebench/multidataset.py`, `marginal.py` and `b_trainer.py` build B as described above; [spinebench.md](spinebench.md#bs-model) has the details. A full run with nnU-Net 2.8.1 on a CPU, on synthetic data, covered every step: planning, preprocessing, training, validation and prediction. On Kaggle (2026-11-13), B's data and baseline 4's were written in full, and the smoke test's validation ran out of memory, which code version 21 fixes ([runbook](kaggle_runbook.md), stage B2).
 
 **Decided 2026-11-06, after an independent review of the code.**
 - **spine-generic stays training data and is the 43-site test, scored out of fold.** Holding whole sites out instead would leave about 6 to 10 sites, too few for a claim about sites.
