@@ -9,7 +9,7 @@ The team's board for every Kaggle run. "Ready now" lists only runs nobody has ta
   - M_gold has 2 of 5 folds and M_mix 0 of 5;
   - four of the six tools have not run;
   - the annotation can start once Hatem shares the notebook that holds the bundles.
-- **B:** its smoke test is running (started 2026-11-13). B's training data comes next.
+- **B:** the smoke test's data step passed on 2026-11-13. Its GPU step and B's four data runs are running.
 
 ## Models: one owner each
 
@@ -48,8 +48,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
-| [B1-p1, B1-p2](handoffs/B-data.md) | B's training data, two halves, one notebook each | CPU, 2 to 5 h each (estimate) | B0 passed | Hatem |
-| [B7-p1, B7-p2](handoffs/B-data.md) | Baseline 4's training data, two halves | CPU, 2 to 5 h each (estimate) | B0 passed | Hatem |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -65,7 +63,10 @@ A GPU run of about 23 hours takes most of an account's weekly quota, so take one
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| [B0-smoke](handoffs/B0-smoke.md) | B's smoke test: (a) the data step on CPU, then (b) two tiny epochs on GPU | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-smoke-prepare`, version 1 | (a) under an hour; then (b) ~0.5 GPU-h |
+| [B0-smoke](handoffs/B0-smoke.md) | B's smoke test, (b): two tiny epochs on GPU | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-smoke-train`, version 1 | ~0.5 GPU-h |
+| [B1-p1, B1-p2](handoffs/B-data.md) | B's training data, two halves | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-prepare-1` and `-2`, version 1 | 2 to 5 h each (estimate). Then Hatem makes each a dataset (B-dataset) |
+| [B7-p1, B7-p2](handoffs/B-data.md) | Baseline 4's training data, two halves | Hatem | 2026-11-13 | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 1 | 2 to 5 h each (estimate) |
+| 2D-export, trial | The 2D dataset's build on B0's 14 cases, to test the stage before the full run | Hatem | 2026-11-13 | `hatemmadi/spinebench-smoke-export-2d`, version 1 | under an hour |
 
 ## Plan to 11 December, by person
 
@@ -195,3 +196,4 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 | `youssufkarake/spinebench-tune-spineps`, version 1 | Endplates join the disc: development disc Dice 0.805, against 0.755 dropping them; body Dice 0.830 either way; 414 exams. Split check passed; 290.13 kB saved ([report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)) |
 | A2-annotation | Annotation bundles for annotators `a1` and `a2` | Hatem | 2026-11-13 | `hatemmadi/spinebench-annotation`, version 1 | Four bundles: practice, 10 images each (35 MB); test, 76 images each (293 MB); none missing. Split check passed; ran in about a minute on CPU |
 | A6-gold-f23 | M_gold training, folds 2 and 3 | Youssuf | 2026-11-11 | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished, 250 epochs each, over three sessions. Mean validation Dice 0.879 (fold 2) and 0.866 (fold 3), on development exams; 4.4 GB saved ([report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)) |
+| B0-smoke (a) | B's data step on 14 cases | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-smoke-prepare`, version 2 | The dataset line as expected: 12 training and 2 test cases, 109 label IDs, none unwritten. 3 cases left out across the whole datasets. Split check passed. 36 min on CPU, 27 of them unpacking spine-generic. Version 1 stopped while saving the test images, because no test case has labels; fixed in code version 18 |
