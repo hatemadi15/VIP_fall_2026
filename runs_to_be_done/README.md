@@ -2,9 +2,9 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-12.
-- **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, and M_gold folds 2 and 3.
-- **Still to do in A:** M_gold has 2 of 5 folds and M_mix 0 of 5. Four of the six tools have not run. The annotation has not started, though the IRB and MIDRC approvals are in place.
+**Last updated:** 2026-11-13.
+- **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, M_gold folds 2 and 3, and the annotation bundles.
+- **Still to do in A:** M_gold has 2 of 5 folds and M_mix 0 of 5. Four of the six tools have not run. The annotation bundles are made (2026-11-13), so three people can start annotating as soon as Hatem shares the notebook that holds them.
 - **B:** not started.
 
 ## Ready now: take one
@@ -13,7 +13,6 @@ First come, first served. To take a run, move its row to "Running now" with your
 
 | ID | What | Runs on | Needs first |
 |---|---|---|---|
-| [A2-annotation](handoffs/A2-annotation.md) | The annotation bundles for annotators `a1` and `a2`. Three people can start annotating once it exists (roles below) | CPU, a few minutes | — |
 | [B0-smoke](handoffs/B0-smoke.md) | B's smoke test, before any of B's real runs | CPU, then GPU ~0.5 h | — |
 | [A6-mix-f01](handoffs/A6-train-f01.md) | M_mix training, folds 0 and 1. M_mix is B's comparator | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` with you |
 | [A6-mix-f23](handoffs/A6-train-f234.md) | M_mix training, folds 2 and 3 | GPU, ~22 h, two sessions | Youssuf shares `spinebench-prepare-mix` with you |
@@ -28,7 +27,7 @@ First come, first served. To take a run, move its row to "Running now" with your
 
 A GPU run of about 22 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
-**Annotation roles.** Any three different people: write your name on a role and commit, then follow [A8-points.md](handoffs/A8-points.md). The roles start once A2's bundles exist.
+**Annotation roles: open now.** Any three different people: write your name on a role and commit, then follow [A8-points.md](handoffs/A8-points.md). The bundles are in the private notebook `hatemmadi/spinebench-annotation`. Hatem shares it with you (Can view), and you download your own two zips from its Output tab.
 
 | Role | What | Time | Taken by |
 |---|---|---|---|
@@ -79,10 +78,10 @@ A GPU run of about 22 hours takes most of an account's weekly quota, so take one
 | B5-frozen | B's level accuracy on spine-generic and neck positions | B final: no choice about B left | `"score-external"`, `{"frozen": True}` |
 
 **Owed:**
-- **Youssuf:**
-  - share `spinebench-prepare-mix` and `spinebench-prepare-gold` with whoever takes an A6 run;
-  - share `spinebench-train-gold-f23` with whoever runs A7-gold, and with `hatemmadi`. It was still not visible to `hatemmadi` on 2026-11-12.
-- **Hatem:** add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
+- **Youssuf:** share three notebooks with all five teammates at once, so anyone can take any run: `spinebench-prepare-mix` and `spinebench-prepare-gold` (every A6 training run attaches one) and `spinebench-train-gold-f23` (A7-gold attaches it). `spinebench-train-gold-f23` was still not visible to `hatemmadi` on 2026-11-13.
+- **Hatem:**
+  - share `hatemmadi/spinebench-annotation`, which holds the annotation bundles, with whoever takes an annotation role, or with the whole team now. On the Kaggle website: Share, then each Kaggle username, Can view. The Kaggle command line cannot share notebooks;
+  - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
 
 **Decisions on record:**
 - 2026-11-12: the IRB and MIDRC approvals are confirmed (Hatem).
@@ -103,4 +102,5 @@ A GPU run of about 22 hours takes most of an account's weekly quota, so take one
 | A3-spineps-2 | SPINEPS tool run, second session | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tool-spineps`, version 2 | 490 of 490 exams, none failed, none left (236 this session, in 610.7 min); median 311 s per exam; 69.48 MB. Labels 101, 225 and 226 were not in the map; mapped in code version 17 ([review](reports/2026-11-07_A3-spineps-2_review.md)) |
 | A4-tss | TotalSpineSeg's body rule, tuned on development exams | Youssuf | 2026-11-06 | `youssufkarake/spinebench-tune-totalspineseg`, version 1 | Margin 2 mm chosen: mean body Dice 0.773 on 414 development exams (0.772 at 1 mm, 0.762 at 3 mm), inside the -4 to 4 mm range tried; disc Dice 0.750 at every margin. Ran in 19 minutes on CPU; 307.73 kB saved ([report](reports/done_report.md)) |
 | A4-spineps | SPINEPS endplate tuning on development exams | Youssuf | 2026-11-08 | `youssufkarake/spinebench-tune-spineps`, version 1 | Endplates join the disc: development disc Dice 0.805, against 0.755 dropping them; body Dice 0.830 either way; 414 exams. Split check passed; 290.13 kB saved ([report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)) |
+| A2-annotation | Annotation bundles for annotators `a1` and `a2` | Hatem | 2026-11-13 | `hatemmadi/spinebench-annotation`, version 1 | Four bundles: practice, 10 images each (35 MB); test, 76 images each (293 MB); none missing. Split check passed; ran in about a minute on CPU |
 | A6-gold-f23 | M_gold training, folds 2 and 3 | Youssuf | 2026-11-11 | `youssufkarake/spinebench-train-gold-f23`, version 3 | Both folds finished, 250 epochs each, over three sessions. Mean validation Dice 0.879 (fold 2) and 0.866 (fold 3), on development exams; 4.4 GB saved ([report](reports/2026-11-08_A4-spineps_A6-gold-f23.md)) |
