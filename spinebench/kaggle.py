@@ -433,6 +433,22 @@ def b_cases(heldout: float = 0.0, spider_series: tuple[str, ...] = ("t2",), limi
     return cases, problems
 
 
+def keep_test_files(folder: Path, keep: Path) -> list[str]:
+    """Copy into the saved output what nnunet-predict and b-collect need from a raw dataset: the test images, the
+    held-out labels and the case mapping. labelsTs exists only when a held-out set has labels, which B's default
+    (nothing held out) never has, so a missing folder is skipped. Returns the folders copied."""
+
+    keep.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for sub in ("imagesTs", "labelsTs"):
+        if (folder / sub).is_dir():
+            shutil.copytree(folder / sub, keep / sub, dirs_exist_ok=True)
+            copied.append(sub)
+    for file in ("dataset.json", "case_id_mapping.json", "splits_final.json", "label_sets.json"):
+        shutil.copy2(folder / file, keep / file)
+    return copied
+
+
 def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None, heldout: float = 0.0,
                     spider_series: tuple[str, ...] = ("t2",), limit: int | None = None, workers: int = 4,
                     naive: bool = False) -> None:
@@ -488,12 +504,8 @@ def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None
                     "-np", str(workers)], check=True, env=env)
     for file in ("dataset.json", "splits_final.json", "label_sets.json"):  # the whole dataset's, in every part
         shutil.copy2(folder / file, preprocessed / name / file)
-    if part == 1:  # for nnunet-predict: the test images, the held-out labels and the case mapping
-        keep = WORKING / "nnUNet_raw" / name
-        for sub in ("imagesTs", "labelsTs"):
-            shutil.copytree(folder / sub, keep / sub, dirs_exist_ok=True)
-        for file in ("dataset.json", "case_id_mapping.json", "splits_final.json", "label_sets.json"):
-            shutil.copy2(folder / file, keep / file)
+    if part == 1:
+        keep_test_files(folder, WORKING / "nnUNet_raw" / name)
     log(f"preprocessed {name}" + (f", part {part} of {parts}," if parts > 1 else "") + f" into {preprocessed / name}")
 
 

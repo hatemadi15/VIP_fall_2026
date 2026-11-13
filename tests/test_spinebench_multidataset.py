@@ -418,3 +418,22 @@ def test_b_trains_and_predicts_with_nnunet(tmp_path: Path) -> None:
         assert all(np.asarray(nib.load(str(p)).dataobj).max() < len(md.FINE) for p in predictions)
     finally:
         shim.unlink(missing_ok=True)
+
+
+def test_b_data_saves_its_test_images_when_no_test_case_has_labels(tmp_path: Path) -> None:
+    """B's default holds nothing out, so no test case has labels and labelsTs never exists. The B0 smoke test on
+    Kaggle stopped there; the step that keeps the test files for prediction must skip the missing folder."""
+
+    cases, _ = all_cases(tmp_path, heldout=0.0)
+    summary = md.write_b_dataset(cases, tmp_path / "raw", 201, folds=2)
+    folder = tmp_path / "raw" / summary["dataset"]
+    assert (folder / "imagesTs").is_dir() and not (folder / "labelsTs").exists()
+    keep = tmp_path / "working" / "nnUNet_raw" / summary["dataset"]
+    assert kaggle.keep_test_files(folder, keep) == ["imagesTs"]
+    assert sorted(p.name for p in (keep / "imagesTs").iterdir()) == sorted(p.name for p in (folder / "imagesTs").iterdir())
+    for file in ("dataset.json", "case_id_mapping.json", "splits_final.json", "label_sets.json"):
+        assert (keep / file).is_file()
+    held_out, _ = all_cases(tmp_path / "held", heldout=0.5)
+    labelled = md.write_b_dataset(held_out, tmp_path / "held" / "raw", 201, folds=2)
+    assert kaggle.keep_test_files(tmp_path / "held" / "raw" / labelled["dataset"],
+                                  tmp_path / "held" / "keep") == ["imagesTs", "labelsTs"]
