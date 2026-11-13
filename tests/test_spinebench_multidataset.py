@@ -410,9 +410,13 @@ def test_b_trains_and_predicts_with_nnunet(tmp_path: Path) -> None:
         checkpoint = torch.load(model / "fold_0" / "checkpoint_final.pth", map_location="cpu", weights_only=False)
         plans = json.loads((model / "plans.json").read_text())
         assert tuple(checkpoint["inference_allowed_mirroring_axes"]) == (md.left_right_axis(plans["transpose_forward"]),)
+        validated = sorted((model / "fold_0" / "validation").glob("*.nii.gz"))
+        assert validated and all(np.asarray(nib.load(str(p)).dataobj).max() < len(md.FINE) for p in validated)
         out = tmp_path / "predicted"
-        run("nnUNetv2_predict", "-i", str(raw / "Dataset201_SpineB" / "imagesTs"), "-o", str(out), "-d", "201",
-            "-c", kaggle.CONFIGURATION, "-p", kaggle.PLANS, "-tr", kaggle.B_TRAINER, "-f", "0", "-device", "cpu")
+        # As nnunet-predict runs B: nnUNetv2_predict with the lighter export of spinebench.nnunet_export.
+        run(sys.executable, "-m", "spinebench.nnunet_export", "-i", str(raw / "Dataset201_SpineB" / "imagesTs"),
+            "-o", str(out), "-d", "201", "-c", kaggle.CONFIGURATION, "-p", kaggle.PLANS, "-tr", kaggle.B_TRAINER,
+            "-f", "0", "-npp", "1", "-nps", "2", "-device", "cpu", PYTHONPATH=str(ROOT))
         predictions = sorted(out.glob("*.nii.gz"))
         assert len(predictions) == len(list((raw / "Dataset201_SpineB" / "imagesTs").glob("*.nii.gz")))
         assert all(np.asarray(nib.load(str(p)).dataobj).max() < len(md.FINE) for p in predictions)

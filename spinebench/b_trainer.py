@@ -16,6 +16,9 @@ What it changes, and why:
   voxel's label says which. After training, validation/summary_b.json gives each protocol's label Dice
   (multidataset.validation_summary); judge model choices on its for_selection part only. nnU-Net's own summary
   compares label IDs with fine classes, so it is renamed summary_nnunet_label_ids.json; it means nothing.
+- The validation after training exports each case one class at a time, at most two cases at once
+  (spinebench.nnunet_export). nnU-Net's own export holds all 73 classes in float64, 8.8 GB for one whole-spine case,
+  for up to ten cases at once, and ran B's GPU smoke test out of memory.
 - 250 epochs, a checkpoint every SPINEBENCH_SAVE_EVERY epochs (default 10), and SPINEBENCH_EPOCHS,
   SPINEBENCH_ITERATIONS and SPINEBENCH_VAL_ITERATIONS for smoke tests, as spinebench's other trainer.
 
@@ -41,6 +44,7 @@ from torch import autocast, nn
 
 from .marginal import MarginalLoss
 from .multidataset import left_right_axis, sampling_weights, validation_summary
+from .nnunet_export import EXPORT_WORKERS, light_exports
 
 ROTATION_DEGREES = 15.0
 
@@ -135,7 +139,9 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
         return {"loss": loss.detach().cpu().numpy(), "tp_hard": tp, "fp_hard": fp, "fn_hard": fn}
 
     def perform_actual_validation(self, save_probabilities: bool = False):
-        super().perform_actual_validation(save_probabilities)
+        trainer_module = importlib.import_module("nnunetv2.training.nnUNetTrainer.nnUNetTrainer")
+        with light_exports(trainer_module, workers=EXPORT_WORKERS):
+            super().perform_actual_validation(save_probabilities)
         if self.local_rank != 0:
             return
         folder = Path(self.output_folder) / "validation"
