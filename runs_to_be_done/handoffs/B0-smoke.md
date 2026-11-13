@@ -3,6 +3,7 @@
 **What:** B's stages have passed full runs on synthetic data but have never run on Kaggle (runbook, Section 3, "B's stages"). This test runs them on a few real cases first: (a) writes B's dataset from three training cases of each dataset, then (b) trains it for two tiny epochs. Its outputs are for checking only: never train or score on them.
 **Board row:** B0-smoke. **Quota:** (a) none; (b) under an hour of GPU.
 **Then:** once both pass, B's data runs can start ([B-data.md](B-data.md)).
+**Done:** both steps passed on 2026-11-13, (b) on its second try (the board's Done rows). Run it again only after a change to B's stages.
 
 ## (a) The data, on CPU
 
@@ -54,10 +55,10 @@ OPTIONS = {"dataset_id": 201, "trainer": "b", "smoke": True}
 ```
 
 - **Attach:** `hatemmadi/spinebench-code` (version 21 or later: with earlier versions the validation after training runs out of memory), `hatemmadi/duke-cspineseg-private`, and (a)'s output: Notebooks, your `spinebench-b-smoke-prepare`, latest version.
-- **Settings:** GPU T4 x2; Internet on; Persistence off.
+- **Settings:** GPU T4 x2; Internet on; Persistence off. It also runs with Accelerator None, using no quota: on 2026-11-13 it took 1 h 15 min on CPU, 62 min of it the validation.
 
 **The log should show:**
-- `training: nnUNetv2_train 201 3d_fullres 0 … on GPU 0`;
+- `training: nnUNetv2_train 201 3d_fullres 0 … on GPU 0`, or `… -device cpu on CPU` without a GPU;
 - among nnU-Net's own lines, which carry its own date and time:
   - `B: rotation within 15 degrees; mirroring on axes (0,) only (left-right)`;
   - `B: sampling by protocol, power 0.5; loss weights {…}`;

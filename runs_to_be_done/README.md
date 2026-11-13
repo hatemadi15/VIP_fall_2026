@@ -9,7 +9,7 @@ The team's board for every Kaggle run. "Ready now" lists only runs nobody has ta
   - M_gold has 2 of 5 folds and M_mix 0 of 5;
   - four of the six tools have not run;
   - the annotation can start once Hatem shares the notebook that holds the bundles.
-- **B:** its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's GPU step trained, then ran out of memory in nnU-Net's validation. The fix is in code version 21, and the smoke test is running again, on CPU. The full 2D export is running.
+- **B:** its smoke test and its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's first GPU try ran out of memory in nnU-Net's validation; with the fix, code version 21, it passed on CPU. The 2D dataset is built: 1,711 cases, 42,141 slices, 1.8 GB. B2, B's first training, is ready to start.
 - **GPU quota:** Hatem's account had 21 GPU-hours this week, not the 30 the plan assumes. They are used up until Saturday 14 November, 00:00 UTC. Check your own quota before a 23-hour run: if it is under 23 hours, the run's short third session waits for the next week.
 
 ## Models: one owner each
@@ -49,7 +49,8 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
-| B-dataset | B1's two halves, and B7's two for B7-train, as private Kaggle datasets. Then Claude adds the whole team | Kaggle website, a few minutes: on each notebook's Output tab, New Dataset, Private | B1 and B7: done | Hatem |
+| B-dataset | The shared datasets: B1's two halves and the 2D dataset, and B7's two halves for B7-train, as private Kaggle datasets. Then Claude adds the whole team, as readers | Kaggle website, a few minutes: on each notebook's Output tab, New Dataset, Private | B1, B7 and the 2D export: done | Hatem |
+| B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side. `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`. Planned for week 2; it can start when Hatem's quota resets on 14 Nov, if Hatem says so | GPU, ~22 h: two 11-hour sessions, perhaps a short third | B1-p1 and B1-p2, attached as notebook outputs; code 21 or later. All there | Hatem |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -65,8 +66,7 @@ A GPU run of about 23 hours takes most of an account's weekly quota, so take one
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| [B0-smoke](handoffs/B0-smoke.md) | B's smoke test, (b) again with code 21: two tiny epochs and the validation, on CPU, as the GPU quota is used up | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-smoke-train`, version 1, a new notebook (the first was deleted to stop it) | about an hour (estimate) |
-| 2D-export | The shared 2D dataset: all 1,711 training cases | Hatem | 2026-11-13 | `hatemmadi/spinebench-export-2d`, version 1 | 1 to 2 h on CPU (estimate). Then Hatem makes it a dataset |
+| — | Nothing is running | | | | |
 
 ## Plan to 11 December, by person
 
@@ -80,7 +80,7 @@ Each owner's own model run is in bold. No model run starts on an account that st
 
 | Person | Owns | Week 1 (13–20 Nov) | Week 2 (20–27 Nov) | Week 3 (27 Nov–4 Dec) | Week 4 (4–11 Dec) |
 |---|---|---|---|---|---|
-| Hatem | nnU-Net | B1 and B7 data (done); B0 smoke test, again after its fix; the 2D export (running). Both shared datasets made and shared | **B2, B's first training (~22 h)**. Decides the 3D gate on 27 Nov | **`b-token` ablation (~22 h)** | Freeze A on 11 Dec; A10-test |
+| Hatem | nnU-Net | B1 and B7 data, the B0 smoke test and the 2D export (all done). Both shared datasets made and shared | **B2, B's first training (~22 h)**. Decides the 3D gate on 27 Nov | **`b-token` ablation (~22 h)** | Freeze A on 11 Dec; A10-test |
 | Youssuf | YOLO26 | A6-gold-f01 (~23 h); share `spinebench-train-gold-f23` | A7 predictions of both reference models (~6 h); B7-train (~22 h) | **YOLO26 fold 0 (6 h at most)**; reserve for reruns | Buffer |
 | Hadi | ResNet | A6-mix-f01 (~23 h) | **ResNet-34 fold 0 (~7 h)** | B3 folds 1 and 2 (~22 h) | Buffer |
 | Omar | EfficientNet | A6-mix-f23 (~23 h); annotator `a1`, practice round | **EfficientNet-B3 fold 0 (~9 h)**; `a1` test round | B3 folds 3 and 4 (~22 h) | Buffer |
@@ -144,13 +144,12 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A7-mix | M_mix's test predictions | Youssuf, 2 | M_mix's five folds: A6-mix-f01, A6-mix-f23, A6-f4 | `"nnunet-predict"`, `{"dataset_id": 102, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the mix data notebook and the three training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
 | A7-gold | M_gold's test predictions | Youssuf, 2 | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
-| B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side | Hatem, 2 | B1-p1 and B1-p2 (done); B0's rerun; code 21 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`, ~22 GPU-h |
 | B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | B1-p1 and B1-p2 only (done): these arms build on B's default arm, not on B2's choice. Code 21 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
 | B-token | Fold 0 of `b-token` | Hatem, 3 | B1-p1 and B1-p2 (done); code 21 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
 | B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), as datasets shared with Youssuf; code 21 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
 | B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2) | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
 | B6-two-stage | Baseline 3: M_mix's masks with TotalSpineSeg's levels | Anyone, 2 or 3 | A7-mix | `"baseline-two-stage"`, `{}`, CPU |
-| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset | ~7 GPU-h, on the owner's own code |
+| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset: built on 2026-11-13, shared once Hatem makes it a dataset | ~7 GPU-h, on the owner's own code |
 | 2D-effnetb3-f0 | EfficientNet-B3 U-Net, fold 0 | Omar, 2 | As above | ~9 GPU-h |
 | 2D-unet-f0 | Plain U-Net from scratch, fold 0 | Ranim, 2 | As above | ~7 GPU-h |
 | 2D-mobilenetv3-f0 | MobileNetV3 U-Net, fold 0 | Fawzi, 3 | As above | ~4 GPU-h |
@@ -200,3 +199,5 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | B1-p1, B1-p2 | B's training data, two halves | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-prepare-1` and `-2`, version 1 | Both halves logged the same dataset line: 1,711 training and 106 test cases (CSpineSeg 1,178 and 76, SPIDER 210, spine-generic 267, whole-spine 56, neck positions 30 test), 109 label IDs, none unwritten. 3 cases left out, as in B0. Parts of 856 and 855 cases. 2 h 23 min and 2 h 24 min on CPU, 35 min of each unpacking |
 | B7-p1, B7-p2 | Baseline 4's training data, two halves | Hatem | 2026-11-13 | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 1 | The same cases per dataset as B1, so naive pooling lost none; 75 label IDs, none unwritten; 3 left out. Both halves logged the same line. Parts of 856 and 855 cases. 2 h 01 min and 1 h 52 min on CPU |
 | 2D-export, trial | The 2D dataset's build on B0's cases, to test the stage | Hatem | 2026-11-13 | `hatemmadi/spinebench-smoke-export-2d`, version 1 | 8 cases, 2 per dataset; 284 sagittal slices; 16.3 MB; none unwritten. 26 min on CPU, 23 of them unpacking spine-generic |
+| B0-smoke (b) | Two tiny epochs of B and the validation, again, with code version 21, on CPU as the GPU quota was used up | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-smoke-train`, version 1 of a new notebook | Passed: both `B:` lines as expected, mirroring on axis (0,) only. The validation wrote all 6 cases' masks, the 54 × 819 × 339 whole-spine case included, with no exit -9, then B's summary line and `fold_0/validation/summary_b.json`; `fold 0: finished`, `done`. 1 h 15 min on CPU: 12 min of training, 62 of validation |
+| 2D-export | The shared 2D dataset: all of B's training cases | Hatem | 2026-11-13 | `hatemmadi/spinebench-export-2d`, version 1 | 1,711 cases, as in B1: CSpineSeg 1,178, SPIDER 210, spine-generic 267, whole-spine 56. 42,141 sagittal slices: 17,911, 4,631, 16,742 and 2,857. 1,779 MB, in 1,711 case files and 5 shared files; none unwritten. 23 min on CPU, unpacking included |
