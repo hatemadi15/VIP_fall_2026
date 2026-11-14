@@ -77,11 +77,27 @@ class MarginalLoss(nn.Module):
 
     def dice(self, probabilities: torch.Tensor, target: torch.Tensor, members: torch.Tensor) -> torch.Tensor:
         """Each protocol's mean marginal Dice times its weight, averaged over the protocols in the batch. All
-        labelled voxels of a sample follow one protocol."""
+        labelled voxels of a sample follow one protocol.
 
-        ruled_out = probabilities * ~members  # probability on classes the voxel's own set rules out
+        Every count comes from one small table, sums[b, i, f]: the probability of class f summed over sample b's
+        voxels whose label ID is i. No array per label is made: whole-spine and spine-generic have 48 labels each,
+        and arrays of 48 channels over a patch ran B's first training out of GPU memory on a T4 (2026-11-14). For a
+        label l with set S_l:
+        - tp: the probability inside S_l on l's voxels, sums[b, l, S_l];
+        - fn: l's voxel count minus tp;
+        - fp: the probability on S_l's classes at voxels whose own set rules them out, sums[b, i, f] over the label
+          IDs i whose set lacks f, for f in S_l. (A voxel of l rules out nothing in S_l.)
+        members, each voxel's set, is not needed here any more; it stays in the signature for callers."""
+
+        samples, ids = probabilities.shape[0], self.members.shape[0]
+        flat = probabilities.flatten(2)  # B x fine x voxels
+        voxels_of = target.flatten(1)  # B x voxels: each voxel's label ID
+        sums = torch.stack([flat.new_zeros(ids, flat.shape[1]).index_add(0, voxels_of[b], flat[b].T)
+                            for b in range(samples)])  # B x label IDs x fine
+        with torch.no_grad():
+            counts = torch.stack([torch.bincount(voxels_of[b], minlength=ids) for b in range(samples)]).to(flat.dtype)
+        ruled_out = (sums * ~self.members).sum(1)  # B x fine: summed over the voxels whose set rules the class out
         sample_protocol = self.protocol_of[target].flatten(1).max(1).values
-        axes = tuple(range(2, probabilities.ndim))
         total = probabilities.new_zeros(())
         present = 0
         for protocol in sample_protocol.unique().tolist():
@@ -90,12 +106,9 @@ class MarginalLoss(nn.Module):
                 continue
             rows = sample_protocol == protocol
             sets = self.members[labels].float()  # labels x fine
-            inside = torch.einsum("bf...,lf->bl...", probabilities[rows], sets)
-            false_mass = torch.einsum("bf...,lf->bl...", ruled_out[rows], sets)
-            own = (target[rows].unsqueeze(1) == labels.view(1, -1, *[1] * (target.ndim - 1))).float()
-            tp = (inside * own).sum(axes)
-            fn = ((1 - inside) * own).sum(axes)
-            fp = (false_mass * (1 - own)).sum(axes)
+            tp = (sums[rows][:, labels] * sets).sum(-1)
+            fn = counts[rows][:, labels] - tp
+            fp = ruled_out[rows] @ sets.T
             if self.batch_dice:
                 tp, fp, fn = tp.sum(0), fp.sum(0), fn.sum(0)
             dc = (2 * tp + self.smooth) / (2 * tp + fp + fn + self.smooth).clamp_min(1e-8)

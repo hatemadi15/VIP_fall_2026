@@ -99,17 +99,20 @@ def first(pattern: str, root: Path | None = None, depth: int = 5) -> Path | None
     return None
 
 
-def copy_missing(source: Path, destination: Path) -> int:
-    """Copy every file of source into destination that destination lacks; returns the number copied."""
+def copy_missing(source: Path, destination: Path, workers: int = 8) -> int:
+    """Copy every file of source into destination that destination lacks, several at once: B's data is 30 GB in
+    7,000 files, which one copy at a time took a GPU session's first 15 minutes to copy (2026-11-14). Returns the
+    number copied."""
 
-    copied = 0
-    for path in sorted(source.rglob("*")):
-        target = destination / path.relative_to(source)
-        if path.is_file() and not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
-            copied += 1
-    return copied
+    from concurrent.futures import ThreadPoolExecutor
+
+    pairs = [(path, destination / path.relative_to(source)) for path in sorted(source.rglob("*")) if path.is_file()]
+    pairs = [(path, target) for path, target in pairs if not target.exists()]
+    for folder in sorted({target.parent for _, target in pairs}):
+        folder.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        list(pool.map(lambda pair: shutil.copy2(*pair), pairs))
+    return len(pairs)
 
 
 def pip(*requirements: str) -> None:
@@ -348,6 +351,8 @@ def stage_tune(tool: str, limit: int | None = None) -> None:
 
 def nnunet_env(raw: Path, preprocessed: Path, results: Path, processes: int | None = None) -> dict[str, str]:
     env = {**os.environ, "nnUNet_raw": str(raw), "nnUNet_preprocessed": str(preprocessed), "nnUNet_results": str(results)}
+    # B's first training ran out of GPU memory with 2 GB of the T4's 15 held free but fragmented (2026-11-14).
+    env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     if processes:
         env["nnUNet_n_proc_DA"] = str(processes)
     return env
