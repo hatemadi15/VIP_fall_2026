@@ -251,6 +251,33 @@ def test_a_trained_fold_whose_validation_did_not_finish_is_validated_again(tmp_p
     assert not launched and "fold 1 already finished" in capsys.readouterr().out
 
 
+def test_a_resumed_session_stops_rather_than_start_a_run_afresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                capsys: pytest.CaptureFixture) -> None:
+    """With resume=True, a run with no checkpoint to continue from stops the session before anything trains: its
+    earlier output was not attached. Runs that continue, or only validate, are fine."""
+
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(kaggle, "pip", lambda *requirements: None)
+    monkeypatch.setattr(kaggle, "nnunet_trainer", lambda trainer, base="": kaggle.B_TRAINERS.get(trainer, kaggle.TRAINER))
+    monkeypatch.setattr(kaggle, "merge_preprocessed", lambda destination: 2)
+    monkeypatch.setattr(kaggle, "has_gpu", lambda: 2)
+    launched = []
+    monkeypatch.setattr(kaggle, "run_until", lambda commands, stop_at, **options: launched.extend(commands) or
+                        [None] * len(commands))
+    plans = f"{kaggle.PLANS}__{kaggle.CONFIGURATION}"
+    b_arm = tmp_path / "input" / "session-1" / "nnUNet_results" / "Dataset201_SpineB" / f"{kaggle.B_TRAINERS['b']}__{plans}"
+    touch(b_arm / "fold_0" / "checkpoint_latest.pth")  # b-uniform's output is missing
+    with pytest.raises(SystemExit, match=f"{kaggle.B_TRAINERS['b-uniform']} fold 0 would start afresh"):
+        kaggle.stage_nnunet_train(dataset_id=201, trainer=("b", "b-uniform"), folds=(0,), resume=True)
+    assert not launched
+    touch(b_arm.parent / f"{kaggle.B_TRAINERS['b-uniform']}__{plans}" / "fold_0" / "checkpoint_latest.pth")
+    kaggle.stage_nnunet_train(dataset_id=201, trainer=("b", "b-uniform"), folds=(0,), resume=True)
+    assert [command[-1] for command, _ in launched] == ["--c", "--c"]
+    assert "resuming: copied 1 files" in capsys.readouterr().out  # b's checkpoint was copied by the first call
+
+
 def test_an_attached_manifest_is_used_only_if_its_hash_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(kaggle, "INPUT", tmp_path)
     rows = [{"series_submitter_id": "S1", "patient_id": "P1", "image_file": "a.nii.gz", "mask_file": "a_SEG.nii.gz",
