@@ -619,6 +619,13 @@ def fold_dir(results: Path, dataset_id: int, fold: int, trainer: str = TRAINER) 
     return matches[0] if matches else None
 
 
+def validated(fold: Path, trainer: str = TRAINER) -> bool:
+    """Whether a trained fold's validation finished. nnU-Net writes validation/summary.json last; B's trainers then
+    rename it and write summary_b.json (spinebench/b_trainer.py)."""
+
+    return (fold / "validation" / ("summary_b.json" if trainer in B_TRAINERS.values() else "summary.json")).exists()
+
+
 def merged_results() -> Path | None:
     """Every attached nnUNet_results folder, as one. A model's folds may train in separate notebooks, side by side
     on different accounts, so prediction and b-collect attach all of them. With one attached, that folder; with
@@ -670,14 +677,21 @@ def merge_preprocessed(destination: Path) -> int:
 
 
 def usage() -> str:
-    """GPU utilization and memory, and the CPU load, for the log: whether the CPUs keep the GPUs fed."""
+    """GPU utilization and memory, the CPU load and the RAM in use, for the log: whether the CPUs keep the GPUs
+    fed, and how close a session is to running out of memory."""
 
     gpus = "no GPU"
     if shutil.which("nvidia-smi"):
         query = subprocess.run(["nvidia-smi", "--query-gpu=index,utilization.gpu,memory.used", "--format=csv,noheader"],
                                capture_output=True, text=True)
         gpus = query.stdout.strip().replace("\n", "; ")
-    return f"GPU (index, use, memory): {gpus}; CPU load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs"
+    memory = ""
+    try:  # Linux only: the RAM in use, for the exports at the end of training
+        info = {line.split(":")[0]: int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()}
+        memory = f"; RAM {(info['MemTotal'] - info['MemAvailable']) / 2**20:.1f} of {info['MemTotal'] / 2**20:.1f} GB in use"
+    except (OSError, KeyError, ValueError, IndexError):
+        pass
+    return f"GPU (index, use, memory): {gpus}; CPU load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs{memory}"
 
 
 def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, poll: float = 30.0,
@@ -758,7 +772,8 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
 
     for slot, (dataset, name, fold) in enumerate(runs):
         existing = fold_dir(results, dataset, fold, name)
-        if existing is not None and (existing / "checkpoint_final.pth").exists():
+        trained = existing is not None and (existing / "checkpoint_final.pth").exists()
+        if trained and validated(existing, name):
             log(f"{label(dataset, name, fold)} already finished")
             continue
         command = ["nnUNetv2_train", str(dataset), CONFIGURATION, str(fold), "-p", PLANS, "-tr", name]
@@ -768,12 +783,16 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
         env["nnUNet_compile"] = "t" if torch_compile else "f"
         if gpus:
             env["CUDA_VISIBLE_DEVICES"] = str(slot % gpus)
-        # --c continues from the latest checkpoint, and starts afresh if there is none yet.
-        resume = existing is not None and (existing / "checkpoint_latest.pth").exists()
-        commands.append((command + ["--c"] if resume else command, env))
-        restarts.append((command + ["--c"], env))
+        if trained:  # trained, but its validation did not finish, as when a session's time ran out during it
+            commands.append((command + ["--val"], env))
+            restarts.append((command + ["--val"], env))
+        else:  # --c continues from the latest checkpoint, and starts afresh if there is none yet.
+            resume = existing is not None and (existing / "checkpoint_latest.pth").exists()
+            commands.append((command + ["--c"] if resume else command, env))
+            restarts.append((command + ["--c"], env))
         launched.append((dataset, name, fold))
-        log("training:", " ".join(commands[-1][0]), f"on {'GPU ' + env['CUDA_VISIBLE_DEVICES'] if gpus else 'CPU'}")
+        log("validating:" if trained else "training:", " ".join(commands[-1][0]),
+            f"on {'GPU ' + env['CUDA_VISIBLE_DEVICES'] if gpus else 'CPU'}")
     if len(commands) > max(gpus, 1):
         raise SystemExit(f"{len(commands)} runs but {max(gpus, 1)} device(s): train at most one fold per GPU at once.")
     codes = run_until(commands, started + hours * 3600, restarts=restarts, tries=tries,

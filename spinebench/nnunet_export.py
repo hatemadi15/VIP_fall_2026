@@ -8,8 +8,8 @@ validation exports up to ten cases at once, with eight worker processes, so B's 
 Kaggle (2026-11-13).
 
 Here each class is resampled in turn, with torch, keeping the argmax as it goes, so only one class's resampled logits
-exist at a time; and light_exports() runs at most EXPORT_WORKERS exports at once. The resampling follows nnU-Net's own
-scheme:
+exist at a time; and light_exports() runs at most EXPORT_WORKERS exports at once, with none waiting in the trainer's
+validation. The resampling follows nnU-Net's own scheme:
 - the same choice of separate-z resampling (nnU-Net's determine_do_sep_z_and_axis);
 - linear interpolation in the plane, or in 3D, with the edge value outside: skimage's resize with order 1, mode
   'edge' and no anti-aliasing, which is scipy's zoom with grid_mode, as torch's interpolate with align_corners=False;
@@ -28,7 +28,9 @@ from contextlib import contextmanager
 import numpy as np
 
 MANY_CLASSES = 16  # models with more output classes than this export here; the CSpineSeg models keep nnU-Net's own
-EXPORT_WORKERS = 2  # exports at once; nnU-Net lets two more cases wait, so at most four cases' logits are in memory
+EXPORT_WORKERS = 2  # exports at once. In validation no case waits besides them, so about three cases' logits are in
+# memory at once rather than five: for B's largest whole-spine case, 6.6 GB rather than 11 GB. That matters when both
+# arms of a two-GPU run validate at once.
 EXPORT_THREADS = 2  # torch threads per export
 
 
@@ -143,18 +145,31 @@ def export_prediction_from_logits(predicted_array_or_file, properties_dict: dict
                                                        properties_dict)
 
 
+def _without_waiting(check):
+    """nnU-Net's check_workers_alive_and_busy, letting no export wait beyond the pool's own workers."""
+
+    def check_workers_alive_and_busy(export_pool, worker_list, results_list, allowed_num_queued: int = 0):
+        return check(export_pool, worker_list, results_list, allowed_num_queued=0)
+
+    return check_workers_alive_and_busy
+
+
 @contextmanager
 def light_exports(module, workers: int | None = None):
     """Within the block, the module (nnU-Net's trainer or predictor module) exports with the function here. With
-    workers, the module's default_num_processes is at most that too: the trainer's validation sizes its export pool
-    by it. The predictor's pool is sized by nnUNetv2_predict's -nps instead, and it sets its torch threads by
+    workers, for the trainer's validation, the module's default_num_processes is at most that too, since the
+    validation sizes its export pool by it; and no export waits beyond those workers (nnU-Net lets two wait). The
+    predictor's pool is sized by nnUNetv2_predict's -nps instead, and it sets its torch threads by
     default_num_processes, so leave workers out there."""
 
-    names = ("export_prediction_from_logits",) + (("default_num_processes",) if workers else ())
+    names = ("export_prediction_from_logits",) + (("default_num_processes", "check_workers_alive_and_busy")
+                                                  if workers else ())
     saved = {name: getattr(module, name) for name in names if hasattr(module, name)}
     module.export_prediction_from_logits = export_prediction_from_logits
     if "default_num_processes" in saved:
         module.default_num_processes = max(1, min(saved["default_num_processes"], workers))
+    if "check_workers_alive_and_busy" in saved:
+        module.check_workers_alive_and_busy = _without_waiting(saved["check_workers_alive_and_busy"])
     try:
         yield
     finally:

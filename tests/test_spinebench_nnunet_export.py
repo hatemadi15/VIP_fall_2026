@@ -122,33 +122,50 @@ def test_bs_validation_runs_nnunets_with_the_light_export(monkeypatch: pytest.Mo
 
     trainer_module = importlib.import_module("nnunetv2.training.nnUNetTrainer.nnUNetTrainer")
     seen = {}
+    queued = []
+
+    def nnunets_check(export_pool, worker_list, results_list, allowed_num_queued: int = 0) -> bool:
+        queued.append(allowed_num_queued)
+        return False
 
     def nnunets_validation(self, save_probabilities: bool = False) -> None:
         seen["export"] = trainer_module.export_prediction_from_logits
         seen["pool"] = trainer_module.default_num_processes
+        trainer_module.check_workers_alive_and_busy(None, [], [], allowed_num_queued=2)  # as nnU-Net calls it
 
     monkeypatch.setattr(nnUNetTrainer, "perform_actual_validation", nnunets_validation)
-    before = trainer_module.export_prediction_from_logits, trainer_module.default_num_processes
+    monkeypatch.setattr(trainer_module, "check_workers_alive_and_busy", nnunets_check)
+    before = (trainer_module.export_prediction_from_logits, trainer_module.default_num_processes,
+              trainer_module.check_workers_alive_and_busy)
     for arm in (b_trainer.nnUNetTrainer_spinebenchB, b_trainer.nnUNetTrainer_spinebenchB_uniform):
         trainer = object.__new__(arm)
         trainer.local_rank = 1  # not the first process: B's summary step is skipped
         trainer.perform_actual_validation()
         assert seen == {"export": nnunet_export.export_prediction_from_logits, "pool": nnunet_export.EXPORT_WORKERS}
-    assert (trainer_module.export_prediction_from_logits, trainer_module.default_num_processes) == before
+    assert queued == [0, 0]  # no export waits beyond the pool's workers
+    assert (trainer_module.export_prediction_from_logits, trainer_module.default_num_processes,
+            trainer_module.check_workers_alive_and_busy) == before
 
 
 def test_light_exports_swaps_the_export_and_bounds_the_pool_only_while_active() -> None:
     def original(*args):
         return "nnunet"
 
-    module = types.SimpleNamespace(export_prediction_from_logits=original, default_num_processes=8)
+    def check(export_pool, worker_list, results_list, allowed_num_queued=0):
+        return allowed_num_queued
+
+    module = types.SimpleNamespace(export_prediction_from_logits=original, default_num_processes=8,
+                                   check_workers_alive_and_busy=check)
     with nnunet_export.light_exports(module, workers=2):
         assert module.export_prediction_from_logits is nnunet_export.export_prediction_from_logits
         assert module.default_num_processes == 2
+        assert module.check_workers_alive_and_busy(None, [], [], allowed_num_queued=2) == 0
     assert module.export_prediction_from_logits is original and module.default_num_processes == 8
+    assert module.check_workers_alive_and_busy is check
     with nnunet_export.light_exports(module):  # the predictor: its pool is sized by -nps, so its default stays
-        assert module.default_num_processes == 8
+        assert module.default_num_processes == 8 and module.check_workers_alive_and_busy is check
         assert module.export_prediction_from_logits is nnunet_export.export_prediction_from_logits
     with pytest.raises(RuntimeError), nnunet_export.light_exports(module, workers=2):
         raise RuntimeError("an export failed")
     assert module.export_prediction_from_logits is original and module.default_num_processes == 8
+    assert module.check_workers_alive_and_busy is check
