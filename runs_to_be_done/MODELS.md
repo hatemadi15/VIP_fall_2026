@@ -4,7 +4,7 @@ Agreed on 2026-11-13 after an independent review (Fable). Each of the six of us 
 
 ## What owning a model means
 
-- **Build it:** you write your model's training and prediction code yourself, on the shared 2D dataset (the board's "two shared datasets"). B's loss is ready to use: `from spinebench.marginal import MarginalLoss`, from `hatemmadi/spinebench-code`, works on 2D batches.
+- **Build it:** you write your model's training and prediction code yourself, on the shared 2D dataset, `hatemmadi/spinebench-2d` (the board's "two shared datasets"). B's loss is ready to use: `from spinebench.marginal import MarginalLoss`, from `hatemmadi/spinebench-code`, works on 2D batches.
 - **Run it:** train your model's fold 0 on your own Kaggle account, in the week the board gives.
 - **Report it:** write the run's report ([REPORTING.md](REPORTING.md)) and keep your model's card below up to date: the settings it ran with, the GPU-hours it used and its development results.
 - **Present it:** present your model's row at team meetings, and draft its paragraph in the paper.

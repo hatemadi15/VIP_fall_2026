@@ -26,7 +26,7 @@ Anyone can take any ready run: the board's "Ready now" lists the ones nobody has
 1. **Make the notebook,** one per run. On kaggle.com choose Create, then New Notebook, then File, then Import Notebook, and upload `kaggle/spinebench_on_kaggle.ipynb` from the repository (on GitHub, open the file and choose Download raw file). Before saving it the first time, rename it (click the title, top left) to the name your sheet gives. Other runs and the board find it by that name.
 2. **Type the two lines.** In the second cell, replace `STAGE` and `OPTIONS` with your sheet's two lines. Change nothing else.
 3. **Attach the inputs** (right panel, Add Input):
-   - **Datasets:** search for each by name and add it. For `spinebench-code`, check that it is the latest version: 22 or later for B's runs, 17 or later for the rest.
+   - **Datasets:** search for each by name and add it. For `spinebench-code`, check that it is the latest version: 24 or later for B's runs, 17 or later for the rest.
    - **Another notebook's output:** choose Notebooks, find the notebook by its owner and name, and add its latest version. Someone else's notebook shows up only once they have shared it with you (below).
 4. **Settings** (the Settings menu, or the right panel's session options):
    - Accelerator: what the sheet says, GPU T4 x2 or None;
