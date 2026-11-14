@@ -764,7 +764,7 @@ def run_until(commands: list[tuple[list[str], dict[str, str]]], stop_at: float, 
 def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int, ...] = (0,),
                        base_trainer: str = "nnUNetTrainer_250epochs", hours: float = SESSION_HOURS, smoke: bool = False,
                        torch_compile: bool = False, tries: int = 3, report_minutes: float = 15.0,
-                       trainer: str | tuple[str, ...] = "spinebench") -> None:
+                       trainer: str | tuple[str, ...] = "spinebench", resume: bool = False) -> None:
     """Train the folds side by side, one per GPU. A fold that fails is started again from its last checkpoint,
     up to tries times in all. trainer may name several trainers, and dataset_id several datasets, which train side
     by side too: every dataset with every trainer and every fold, at most one run per GPU. So {"dataset_id":
@@ -779,7 +779,11 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
 
     trainer "b" trains B (spinebench/b_trainer.py, which sets its own 250 epochs) on the b-prepare data, dataset 201:
     attach every part of that run. Its ablation arms ("b-uniform", "b-perdataset", "b-equalweights") have their
-    own model folders, so ("b", "b-uniform") with folds (0,) trains both arms of fold 0, one per T4."""
+    own model folders, so ("b", "b-uniform") with folds (0,) trains both arms of fold 0, one per T4.
+
+    resume=True is for a session that continues earlier ones: it stops before training if a run would start afresh,
+    with no checkpoint to continue from in the attached outputs. Without it, a session whose earlier output was
+    not attached would spend its 11 hours repeating the first epochs."""
 
     started = time.time()
     pip(NNUNET)
@@ -795,7 +799,7 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
         os.environ.update({"SPINEBENCH_EPOCHS": "2", "SPINEBENCH_ITERATIONS": "2", "SPINEBENCH_VAL_ITERATIONS": "1",
                            "SPINEBENCH_SAVE_EVERY": "1"})
     datasets = (dataset_id,) if isinstance(dataset_id, int) else tuple(dataset_id)
-    commands, restarts, launched = [], [], []
+    commands, restarts, launched, afresh = [], [], [], []
     runs = [(dataset, name, fold) for dataset in datasets for name in names for fold in folds]
 
     def label(dataset: int, name: str, fold: int) -> str:
@@ -819,12 +823,17 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
             commands.append((command + ["--val"], env))
             restarts.append((command + ["--val"], env))
         else:  # --c continues from the latest checkpoint, and starts afresh if there is none yet.
-            resume = existing is not None and (existing / "checkpoint_latest.pth").exists()
-            commands.append((command + ["--c"] if resume else command, env))
+            continues = existing is not None and (existing / "checkpoint_latest.pth").exists()
+            if not continues:
+                afresh.append(label(dataset, name, fold))
+            commands.append((command + ["--c"] if continues else command, env))
             restarts.append((command + ["--c"], env))
         launched.append((dataset, name, fold))
         log("validating:" if trained else "training:", " ".join(commands[-1][0]),
             f"on {'GPU ' + env['CUDA_VISIBLE_DEVICES'] if gpus else 'CPU'}")
+    if resume and afresh:
+        raise SystemExit(f"resume is set, but {', '.join(afresh)} would start afresh: no attached output holds its "
+                         "checkpoint_latest.pth. Attach the previous session's notebook.")
     if len(commands) > max(gpus, 1):
         raise SystemExit(f"{len(commands)} runs but {max(gpus, 1)} device(s): train at most one fold per GPU at once.")
     codes = run_until(commands, started + hours * 3600, restarts=restarts, tries=tries,
