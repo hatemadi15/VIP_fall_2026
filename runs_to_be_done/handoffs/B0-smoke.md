@@ -54,7 +54,7 @@ STAGE = "nnunet-train"
 OPTIONS = {"dataset_id": 201, "trainer": "b", "smoke": True}
 ```
 
-- **Attach:** `hatemmadi/spinebench-code` (version 21 or later: with earlier versions the validation after training runs out of memory), `hatemmadi/duke-cspineseg-private`, and (a)'s output: Notebooks, your `spinebench-b-smoke-prepare`, latest version.
+- **Attach:** `hatemmadi/spinebench-code` (version 22 or later: with earlier versions the validation after training, or B's first training step, can run out of memory), `hatemmadi/duke-cspineseg-private`, and (a)'s output: Notebooks, your `spinebench-b-smoke-prepare`, latest version.
 - **Settings:** GPU T4 x2; Internet on; Persistence off. It also runs with Accelerator None, using no quota: on 2026-11-13 it took 1 h 15 min on CPU, 62 min of it the validation.
 
 **The log should show:**

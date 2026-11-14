@@ -41,6 +41,23 @@ def test_copy_missing_keeps_what_is_already_there(tmp_path: Path) -> None:
     assert (tmp_path / "new" / "a.nii.gz").read_text() == "new" and (tmp_path / "new" / "sub" / "b.nii.gz").exists()
 
 
+def test_copy_missing_copies_many_files_at_once_and_each_once(tmp_path: Path) -> None:
+    for i in range(60):
+        touch(tmp_path / "part" / f"folder_{i % 7}" / "deeper" / f"case_{i}.b2nd", str(i))
+    assert kaggle.copy_missing(tmp_path / "part", tmp_path / "joined", workers=4) == 60
+    assert kaggle.copy_missing(tmp_path / "part", tmp_path / "joined", workers=4) == 0
+    copied = sorted((tmp_path / "joined").rglob("*.b2nd"))
+    assert len(copied) == 60 and all(p.read_text() == p.stem.split("_")[1] for p in copied)
+
+
+def test_nnunet_runs_with_pytorchs_expandable_memory_segments(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PYTORCH_CUDA_ALLOC_CONF", raising=False)
+    env = kaggle.nnunet_env(Path("raw"), Path("pre"), Path("res"))
+    assert env["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True" and env["nnUNet_results"] == "res"
+    monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "max_split_size_mb:512")  # a setting already made is kept
+    assert kaggle.nnunet_env(Path("raw"), Path("pre"), Path("res"))["PYTORCH_CUDA_ALLOC_CONF"] == "max_split_size_mb:512"
+
+
 def test_the_generated_trainer_checkpoints_often_and_takes_smoke_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     import inspect
 

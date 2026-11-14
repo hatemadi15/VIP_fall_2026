@@ -130,7 +130,7 @@ Each person who runs stages needs:
 
 ### B's stages (built 2026-11-06, first run on Kaggle 2026-11-13)
 
-B, the paper's model, has these stages, with its two extra baselines (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed full runs with nnU-Net 2.8.1 on a CPU on synthetic data. On Kaggle on 2026-11-13, B1 and B7 ran in full, and B's smoke test found one problem in B2's validation, fixed in code version 21 (stage B2, below). With the fix, the smoke test passed. Section 8 has the times. Smoke-test any changed stage first, as the rows say.
+B, the paper's model, has these stages, with its two extra baselines (plan, Section 5.3; [spinebench.md](spinebench.md#bs-model)). They passed full runs with nnU-Net 2.8.1 on a CPU on synthetic data. On Kaggle on 2026-11-13, B1 and B7 ran in full, and B's smoke test found one problem in B2's validation, fixed in code version 21 (stage B2, below). With the fix, the smoke test passed. On 2026-11-14, B2's first try ran out of GPU memory in B's loss, fixed in code version 22 (stage B2). Section 8 has the times. Smoke-test any changed stage first, as the rows say.
 
 | # | Stage | Accelerator | Attach, besides the code | `STAGE` and `OPTIONS` | Output |
 |---|---|---|---|---|---|
@@ -152,7 +152,8 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
   - "Pseudo dice" holds two numbers, bone and disc. At the end, ignore nnU-Net's "Mean Validation Dice": it compares label IDs with classes. `validation/summary_b.json` holds B's own Dice per dataset.
   - **Choosing between arms:** compare them only on `for_selection` in each arm's `fold_0/validation/summary_b.json`, which covers CSpineSeg's expert exams and whole-spine. Never use the spine-generic or neck-positions numbers for any choice: those are B's tests (plan, Section 5.1).
   - Like every model, B trains for 250 epochs and resumes from its last checkpoint.
-  - **The validation after training** exports each case one class at a time, at most two cases at once and, from code version 22, none waiting (`spinebench/nnunet_export.py`). nnU-Net's own export holds all 73 of B's classes in float64, 8.8 GB for one whole-spine case, for up to ten cases at once. It ran B's GPU smoke test out of memory on 2026-11-13 (exit code -9). The segmentations are the same as nnU-Net's, except where two classes tie at float16 precision: a few voxels in a million in the tests. Use code version 21 or later for every B training and prediction run.
+  - **The validation after training** exports each case one class at a time, at most two cases at once and, from code version 22, none waiting (`spinebench/nnunet_export.py`). nnU-Net's own export holds all 73 of B's classes in float64, 8.8 GB for one whole-spine case, for up to ten cases at once. It ran B's GPU smoke test out of memory on 2026-11-13 (exit code -9). The segmentations are the same as nnU-Net's, except where two classes tie at float16 precision: a few voxels in a million in the tests. Use code version 22 or later for every B training and prediction run.
+  - **B's loss on the GPU:** from code version 22, B's Dice builds no array per label (`spinebench/marginal.py`), and nnU-Net runs with PyTorch's `expandable_segments`. With version 21, both arms of B2's first try ran out of a T4's memory at the first step: whole-spine and spine-generic have 48 labels each, and two such samples in one batch needed several 648 MiB arrays. On a CPU, the loss's peak at B's patch fell from 6.9 to 5.2 GB.
 - **Stage B3:** it predicts through the same export, `python -m spinebench.nnunet_export` with nnUNetv2_predict's own arguments, two cases at a time.
 - **Stage B4:** run it once all five folds of the chosen arm have finished. It copies each fold's validation predictions under their dataset's names.
 - **Stage B5:**
@@ -191,7 +192,8 @@ Folder names do not matter to the stages; file names do.
 - **`The rebuilt manifest's SHA-256 is ...`:** the CSpineSeg copy or False Confidence's files changed. Stop and tell the team; do not run on a different split.
 - **`N exams could not be written`** (stage 5): masks nnU-Net cannot take, listed in `nnunet_problems.csv` in the version's output. Stop and tell the team.
 - **A tool that ran before now fails as it starts, with an `ImportError` in its output:** one of its dependencies released an incompatible version. Pin that dependency in the tool's install line in `spinebench/tools.py` and upload a new code version. On 2026-10-30, TotalSpineSeg needed kornia pinned at 0.8.2.
-- **`failed with exit code -9`:** the system ran out of memory and killed the process. For B's training and prediction, use code version 21 or later. Otherwise report it.
+- **`failed with exit code -9`:** the system ran out of memory and killed the process. For B's training and prediction, use code version 22 or later. Otherwise report it.
+- **`torch.OutOfMemoryError: CUDA out of memory`:** the GPU's memory ran out. For B, use code version 22 or later. Otherwise report it, with the log's last lines.
 - **A run at 0 % GPU:** if the 15-minute GPU line reads 0 % twice in a row, the run is stuck. From code version 22 that line also gives the RAM in use, so a session near its memory limit shows before it fails. Cancel it on the website: the running version's Cancel run. A stuck run uses quota until its 12 hours are up. On 2026-11-13 the Kaggle command line could not cancel a run; deleting the notebook did stop it.
 - **GPU quota exhausted:** continue on another team member's account. Attach the previous output there as usual; that member needs access to it, so share the notebook with them.
 - **Code changes:** after any change to `spinebench/`, the dataset owner uploads a new version:
@@ -253,7 +255,7 @@ A session's first exam also downloads and loads the models. On CPU, MRSegmentato
 - Each nnU-Net model, five folds at 250 epochs: about 63 session-hours.
 - The team's four accounts have about 120 session-hours a week. Give SPINEPS and each model's folds to different accounts.
 
-**B, on 2026-11-13.** Private notebooks on Hatem's account, with code versions 18 to 21:
+**B, on 2026-11-13 and 14.** Private notebooks on Hatem's account, with code versions 18 to 21:
 
 | Run | Cases | Result | Time |
 |---|---|---|---|
@@ -264,6 +266,7 @@ A session's first exam also downloads and loads the models. On CPU, MRSegmentato
 | B7, the same with `"naive": True` | the same cases | 75 label IDs, none unwritten, 3 left out | 2 h 01 min and 1 h 52 min on CPU |
 | `export-2d` with `{"limit": 2}` | 8 training | 284 slices, 16.3 MB | 26 min on CPU, 23 of them unpacking |
 | `export-2d` | 1,711 training | 42,141 slices, 1,779 MB, none unwritten | 23 min on CPU, unpacking included |
+| B2, first try, code version 21 | fold 0: 1,371 training, 340 validation | Both arms ran out of GPU memory at the first step, in B's Dice; fixed in code version 22 | 24 min of GPU, 17 of them installing nnU-Net and copying B's data |
 
 On GPU, the first try's second tiny epoch took 4.2 s for 2 training and 1 validation iteration. That fits the 1.2 s per iteration measured above, but it is too short to time B: B2's first session gives the real rate.
 

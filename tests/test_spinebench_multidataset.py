@@ -326,6 +326,61 @@ def test_every_b_trainer_arm_exists_and_differs_as_named() -> None:
     assert arms["b-equalweights"].equal_weights and all(issubclass(a, arms["b"]) for a in arms.values())
 
 
+def per_label_dice(loss, probabilities, target, members):
+    """The marginal Dice as first written, with an array per label: the reference for the version without them."""
+
+    import torch
+
+    ruled_out = probabilities * ~members
+    sample_protocol = loss.protocol_of[target].flatten(1).max(1).values
+    axes = tuple(range(2, probabilities.ndim))
+    total, present = probabilities.new_zeros(()), 0
+    for protocol in sample_protocol.unique().tolist():
+        labels = loss.dice_ids[protocol] if protocol >= 0 else None
+        if labels is None or labels.numel() == 0:
+            continue
+        rows = sample_protocol == protocol
+        sets = loss.members[labels].float()
+        inside = torch.einsum("bf...,lf->bl...", probabilities[rows], sets)
+        false_mass = torch.einsum("bf...,lf->bl...", ruled_out[rows], sets)
+        own = (target[rows].unsqueeze(1) == labels.view(1, -1, *[1] * (target.ndim - 1))).float()
+        tp, fn, fp = (inside * own).sum(axes), ((1 - inside) * own).sum(axes), (false_mass * (1 - own)).sum(axes)
+        if loss.batch_dice:
+            tp, fp, fn = tp.sum(0), fp.sum(0), fn.sum(0)
+        dc = (2 * tp + loss.smooth) / (2 * tp + fp + fn + loss.smooth).clamp_min(1e-8)
+        total, present = total + loss.protocol_weight[protocol] * dc.mean(), present + 1
+    return total / present if present else total
+
+
+@pytest.mark.parametrize("batch_dice", [True, False])
+@pytest.mark.parametrize("shape", [(4, 5, 6), (7, 9)])  # 3D patches, and the 2D models' slices
+def test_the_marginal_dice_without_per_label_arrays_matches_the_per_label_one(batch_dice, shape) -> None:
+    """Two whole-spine samples (48 labels), spine-generic (48), CSpineSeg and SPIDER, with unknown voxels."""
+
+    torch = pytest.importorskip("torch")
+    from spinebench.marginal import MarginalLoss
+
+    sets = md.label_sets(md.label_ids(), md.PROTOCOLS, {})
+    loss = MarginalLoss(sets, batch_dice=batch_dice)
+    by_protocol = {}
+    for entry in sets["ids"]:
+        if entry["protocol"]:
+            by_protocol.setdefault(entry["protocol"], []).append(entry["id"])
+    generator = torch.Generator().manual_seed(2)
+    protocols = ["whole-spine", "whole-spine", "spine-generic", "cspineseg-silver", "spider"]
+    target = torch.stack([torch.tensor(by_protocol[p])[torch.randint(len(by_protocol[p]), shape, generator=generator)]
+                          for p in protocols])
+    target[0].view(-1)[:3] = md.UNKNOWN
+    logits = (3 * torch.randn(len(protocols), len(md.FINE), *shape, generator=generator)).requires_grad_()
+    members = torch.movedim(loss.members[target], -1, 1)
+    probabilities = torch.softmax(logits, 1)
+    new, old = loss.dice(probabilities, target, members), per_label_dice(loss, probabilities, target, members)
+    assert torch.allclose(new, old, rtol=1e-5, atol=1e-6)
+    new_grad, = torch.autograd.grad(new, logits, retain_graph=True)
+    old_grad, = torch.autograd.grad(old, logits)
+    assert torch.allclose(new_grad, old_grad, rtol=1e-4, atol=1e-7)
+
+
 def test_the_marginal_dice_term_rewards_allowed_classes_on_cspineseg_background() -> None:
     torch = pytest.importorskip("torch")
     from spinebench.marginal import MarginalLoss
