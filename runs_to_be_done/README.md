@@ -9,8 +9,8 @@ The team's board for every Kaggle run. "Ready now" lists only runs nobody has ta
   - M_gold has 2 of 5 folds and M_mix 0 of 5;
   - four of the six tools have not run;
   - the annotation can start: Hatem shared the notebook that holds the bundles on 2026-11-14.
-- **B:** its smoke test and its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's first GPU try ran out of memory in nnU-Net's validation; with the fix, code version 21, it passed on CPU. The 2D dataset is built: 1,711 cases, 42,141 slices, 1.8 GB. B2, B's first training, started on 14 November at 00:00 UTC. Its first try ran out of GPU memory at the first step, in B's loss; with code version 22 it started again at 00:45 UTC and is training, both GPUs at 96 % with 2 GB of memory to spare.
-- **GPU quota:** Hatem's account had 21 GPU-hours this week, not the 30 the plan assumes. They are used up until Saturday 14 November, 00:00 UTC. Check your own quota before a 23-hour run: if it is under 23 hours, the run's short third session waits for the next week.
+- **B:** its smoke test and its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's first GPU try ran out of memory in nnU-Net's validation; with the fix, code version 21, it passed on CPU. The 2D dataset is built: 1,711 cases, 42,141 slices, 1.8 GB. B2, B's first training, started on 14 November at 00:00 UTC. Its first try ran out of GPU memory at the first step, in B's loss, fixed in code version 22. Its first session then trained both arms for 11 hours, about 90 epochs each at 7.2 minutes an epoch. The second session started at 12:04 UTC, and a third should finish B2 around Sunday 15 November, 10:00 UTC.
+- **GPU quota:** Hatem's Kaggle page shows 45 GPU-hours a week; Kaggle's API reported 21, which was wrong. Check your own quota on your Kaggle page before a long run: if it is shorter than the run, the run's last session waits for the next week. A B training takes about 30 GPU-hours, not the 22 first planned: an epoch takes 7.2 minutes on two T4s.
 
 ## Models: one owner each
 
@@ -64,7 +64,7 @@ A GPU run of about 23 hours takes most of an account's weekly quota, so take one
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side, first session | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-train-f0`, version 2 (version 1 ran out of GPU memory) | Stops at 11 h, about 11:50 UTC. Then a second session, cut to fit the quota left, and the rest after the 21 Nov reset |
+| B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side, second session | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-train-f0`, version 3, saving a checkpoint every epoch | Stops at 11 h, about 23:15 UTC. Then a third session finishes the 250 epochs and the validation, around Sunday 15 Nov, 10:00 UTC |
 
 ## Plan to 11 December, by person
 
@@ -74,20 +74,20 @@ Agreed on 2026-11-13 after an independent review (Fable). The critical path come
 - B's data and first training;
 - the annotation.
 
-Each owner's own model run is in bold. No model run starts on an account that still owes a critical-path run that week. Hours are Kaggle GPU-hours, against about 30 per account a week.
+Each owner's own model run is in bold. No model run starts on an account that still owes a critical-path run that week. Hours are Kaggle GPU-hours, against the quota each account's Kaggle page shows: about 30 a week, and 45 for Hatem's. A B training takes about 30.
 
 | Person | Owns | Week 1 (13–20 Nov) | Week 2 (20–27 Nov) | Week 3 (27 Nov–4 Dec) | Week 4 (4–11 Dec) |
 |---|---|---|---|---|---|
-| Hatem | nnU-Net | B1 and B7 data, the B0 smoke test and the 2D export (all done). Both shared datasets made and shared | **B2, B's first training (~22 h)**. Decides the 3D gate on 27 Nov | **`b-token` ablation (~22 h)** | Freeze A on 11 Dec; A10-test |
-| Youssuf | YOLO26 | A6-gold-f01 (~23 h); share `spinebench-train-gold-f23` | A7 predictions of both reference models (~6 h); B7-train (~22 h) | **YOLO26 fold 0 (6 h at most)**; reserve for reruns | Buffer |
-| Hadi | ResNet | A6-mix-f01 (~23 h) | **ResNet-34 fold 0 (~7 h)** | B3 folds 1 and 2 (~22 h) | Buffer |
-| Omar | EfficientNet | A6-mix-f23 (~23 h); annotator `a1`, practice round | **EfficientNet-B3 fold 0 (~9 h)**; `a1` test round | B3 folds 3 and 4 (~22 h) | Buffer |
-| Fawzi | MobileNet | A6-f4 (~23 h); annotator `a2`, practice round | `b-perdataset` and `b-equalweights` ablations (~22 h); `a2` test round | **MobileNetV3 fold 0 (~4 h)** | Buffer |
+| Hatem | nnU-Net | B1 and B7 data, the B0 smoke test, the 2D export and both shared datasets (all done). **B2, B's first training (~32 h)**, from 14 Nov | B2 ends on 15 Nov. Decides the 3D gate on 27 Nov | **`b-token` ablation (~30 h)** | Freeze A on 11 Dec; A10-test |
+| Youssuf | YOLO26 | A6-gold-f01 (~23 h); share `spinebench-train-gold-f23` | A7 predictions of both reference models (~6 h); B7-train (~30 h) | **YOLO26 fold 0 (6 h at most)**; reserve for reruns | Buffer |
+| Hadi | ResNet | A6-mix-f01 (~23 h) | **ResNet-34 fold 0 (~7 h)** | B3 folds 1 and 2 (~30 h) | Buffer |
+| Omar | EfficientNet | A6-mix-f23 (~23 h); annotator `a1`, practice round | **EfficientNet-B3 fold 0 (~9 h)**; `a1` test round | B3 folds 3 and 4 (~30 h) | Buffer |
+| Fawzi | MobileNet | A6-f4 (~23 h); annotator `a2`, practice round | `b-perdataset` and `b-equalweights` ablations (~30 h); `a2` test round | **MobileNetV3 fold 0 (~4 h)** | Buffer |
 | Ranim | CNN | The four A3 tool runs (~12 h) and their tunings (CPU) | **Plain U-Net fold 0 (~7 h)**; scoring the 2D models (CPU) | ResNet-34 folds 1–4 (~14 h); adjudicator `adj`; 2.5D (~8 h) only if the gate fires | A10-dev |
 
 - **2D hours** are estimates: measure yours on a short run first.
 - **Buffer weeks** are for reruns, and for the 3D run if the gate needs it.
-- **Youssuf's week 2** is 28 of 30 hours. If A7 has to wait, it moves to week 3.
+- **Youssuf's week 2** is about 36 hours, more than a 30-hour quota: B7-train's last session moves to week 3, or A7 does.
 
 **Why these models:** EfficientNet, ResNet and MobileNet run as the encoders of U-Nets, because on their own they classify images and cannot segment. The four U-Nets train with B's own marginal loss, so they show the loss works beyond nnU-Net and give a 2D-against-3D comparison. ResNet-34 is the paper's 2D row; the others go to the supplement at most. YOLO26's code is AGPL-3.0, so it runs in its own notebook and never enters this repository ([launch](https://www.ultralytics.com/news/ultralytics-redefines-state-of-the-art-vision-ai-with-yolo26), [GitHub](https://github.com/ultralytics/ultralytics)).
 
@@ -142,7 +142,7 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A7-mix | M_mix's test predictions | Youssuf, 2 | M_mix's five folds: A6-mix-f01, A6-mix-f23, A6-f4 | `"nnunet-predict"`, `{"dataset_id": 102, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the mix data notebook and the three training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
 | A7-gold | M_gold's test predictions | Youssuf, 2 | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
-| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | Only B's data, [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) (shared): these arms build on B's default arm, not on B2's choice. Code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
+| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | Only B's data, [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) (shared): these arms build on B's default arm, not on B2's choice. Code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~30 GPU-h |
 | B-token | Fold 0 of `b-token` | Hatem, 3 | B's data (shared); code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
 | B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), shared with Youssuf on 2026-11-14 as notebooks, not datasets; code 24 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
 | B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2). Attach [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data); code 24 or later | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
@@ -201,3 +201,4 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | B-join | B1's two halves joined into one output, for a single dataset | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-join`, version 1 | Stopped before copying, as designed: joined, the halves would be 29.86 GB in 6,966 files, over the 20 GB a notebook can save. Version 2 uploaded them instead (B-dataset). 1 min on CPU |
 | B-dataset | The two shared datasets | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-join`, version 2 | Uploaded from inside Kaggle with kagglehub, signed in with the notebook's own Kaggle token: nothing downloaded, no clicks. `hatemmadi/spinebench-2d`: 1.78 GB, 2.7 min. `hatemmadi/spinebench-b-data`: the 1,711 cases' 6,966 files joined, 29.86 GB uploaded in 24.6 min, plus a README and B1-p1's own notebook files at its top level. Kaggle stored its 1,817 `.nii.gz` files as `.nii` (37.7 GB in all); code version 24 compresses them back. Both private; the five teammates are readers |
 | B2, first try | Fold 0 of `b` and of `b-uniform`, side by side | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-train-f0`, version 1 | Failed at the first training step: both arms ran out of GPU memory in B's Dice, which built an array per label, 48 for whole-spine and spine-generic: 12.2 GiB in use and 2 GiB more held but fragmented, of the T4's 14.6. 0 epochs; 24 min of GPU, 17 of them installing nnU-Net and copying B's data. Fixed in code version 22 |
+| B2, session 1 | Fold 0 of `b` and of `b-uniform`, side by side | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-train-f0`, version 2 | Both arms trained until the 11-hour budget: `b` 89 epochs and `b-uniform` 90, at 434 s an epoch. Both T4s at 96–100 %, with 12.9 and 12.7 GB of GPU memory in use; RAM 7.8 of 31.3 GB; no error. B's 30 GB copied in 3 minutes. A checkpoint every 10 epochs, so `b` resumes from epoch 80; session 2 saves every epoch |

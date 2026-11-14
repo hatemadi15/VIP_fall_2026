@@ -152,7 +152,7 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
   - It also says how cases are drawn, for example `B: sampling by protocol, power 0.5; loss weights {...}`. The `b-uniform` arm says `power 1`.
   - "Pseudo dice" holds two numbers, bone and disc. At the end, ignore nnU-Net's "Mean Validation Dice": it compares label IDs with classes. `validation/summary_b.json` holds B's own Dice per dataset.
   - **Choosing between arms:** compare them only on `for_selection` in each arm's `fold_0/validation/summary_b.json`, which covers CSpineSeg's expert exams and whole-spine. Never use the spine-generic or neck-positions numbers for any choice: those are B's tests (plan, Section 5.1).
-  - Like every model, B trains for 250 epochs and resumes from its last checkpoint.
+  - Like every model, B trains for 250 epochs and resumes from its last checkpoint: from code version 25 B saves one every epoch, every 10 before. On two T4s, both arms at once, an epoch takes about 7.2 minutes, so a full B training takes three sessions, about 30 GPU-hours.
   - **The validation after training** exports each case one class at a time, at most two cases at once and, from code version 22, none waiting (`spinebench/nnunet_export.py`). nnU-Net's own export holds all 73 of B's classes in float64, 8.8 GB for one whole-spine case, for up to ten cases at once. It ran B's GPU smoke test out of memory on 2026-11-13 (exit code -9). The segmentations are the same as nnU-Net's, except where two classes tie at float16 precision: a few voxels in a million in the tests. Use code version 22 or later for every B training and prediction run.
   - **B's loss on the GPU:** from code version 22, B's Dice builds no array per label (`spinebench/marginal.py`), and nnU-Net runs with PyTorch's `expandable_segments`. With version 21, both arms of B2's first try ran out of a T4's memory at the first step: whole-spine and spine-generic have 48 labels each, and two such samples in one batch needed several 648 MiB arrays. On a CPU, the loss's peak at B's patch fell from 6.9 to 5.2 GB.
 - **Stage B3:** it predicts through the same export, `python -m spinebench.nnunet_export` with nnUNetv2_predict's own arguments, two cases at a time.
@@ -269,6 +269,7 @@ A session's first exam also downloads and loads the models. On CPU, MRSegmentato
 | `export-2d` with `{"limit": 2}` | 8 training | 284 slices, 16.3 MB | 26 min on CPU, 23 of them unpacking |
 | `export-2d` | 1,711 training | 42,141 slices, 1,779 MB, none unwritten | 23 min on CPU, unpacking included |
 | B2, first try, code version 21 | fold 0: 1,371 training, 340 validation | Both arms ran out of GPU memory at the first step, in B's Dice; fixed in code version 22 | 24 min of GPU, 17 of them installing nnU-Net and copying B's data |
+| B2, session 1, code version 22 | the same | Both arms trained to the 11-hour budget: 89 and 90 epochs at 434 s each. GPUs at 96–100 %, 12.9 and 12.7 GB of their memory in use; RAM 7.8 of 31.3 GB; no error | 11 h of GPU; B's data copied in 3 min |
 
 On GPU, the first try's second tiny epoch took 4.2 s for 2 training and 1 validation iteration. That fits the 1.2 s per iteration measured above, but it is too short to time B: B2's first session gives the real rate.
 

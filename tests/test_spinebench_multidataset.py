@@ -315,6 +315,29 @@ def test_b_collect_merges_folds_trained_in_separate_notebooks(tmp_path: Path, mo
     assert (out / "whole-spine" / "sub-ws01.nii.gz").read_text() == "B_0002"
 
 
+def test_b_saves_a_checkpoint_every_epoch_unless_told_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
+    """B's epochs take about 7 minutes on a T4, so a session stopped at its time budget loses at most the one under way."""
+
+    pytest.importorskip("nnunetv2")
+    from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
+
+    from spinebench import b_trainer
+
+    def base_init(self, plans, configuration, fold, dataset_json, device=None) -> None:
+        self.save_every, self.preprocessed_dataset_folder_base = 50, "/nonexistent"
+
+    monkeypatch.setattr(nnUNetTrainer, "__init__", base_init)
+    for value, expected in ((None, 1), ("5", 5)):
+        if value is None:
+            monkeypatch.delenv("SPINEBENCH_SAVE_EVERY", raising=False)
+        else:
+            monkeypatch.setenv("SPINEBENCH_SAVE_EVERY", value)
+        trainer = object.__new__(b_trainer.nnUNetTrainer_spinebenchB)
+        with pytest.raises(RuntimeError, match="label_sets.json"):  # stops after the settings, at the missing file
+            b_trainer.nnUNetTrainer_spinebenchB.__init__(trainer, {}, "3d_fullres", 0, {})
+        assert trainer.save_every == expected
+
+
 def test_every_b_trainer_arm_exists_and_differs_as_named() -> None:
     pytest.importorskip("torch")
     pytest.importorskip("nnunetv2")
