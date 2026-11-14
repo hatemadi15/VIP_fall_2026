@@ -4,7 +4,7 @@ Agreed on 2026-11-13 after an independent review (Fable). Each of the six of us 
 
 ## What owning a model means
 
-- **Build it:** you write your model's training and prediction code yourself, on the shared 2D dataset, `hatemmadi/spinebench-2d` (the board's "two shared datasets"). B's loss is ready to use: `from spinebench.marginal import MarginalLoss`, from `hatemmadi/spinebench-code`, works on 2D batches.
+- **Build it:** you write your model's training and prediction code yourself, on the shared 2D dataset, [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d) (the board's "two shared datasets"). B's loss is ready to use: `from spinebench.marginal import MarginalLoss`, from `hatemmadi/spinebench-code`, works on 2D batches.
 - **Run it:** train your model's fold 0 on your own Kaggle account, in the week the board gives.
 - **Report it:** write the run's report ([REPORTING.md](REPORTING.md)) and keep your model's card below up to date: the settings it ran with, the GPU-hours it used and its development results.
 - **Present it:** present your model's row at team meetings, and draft its paragraph in the paper.
@@ -26,7 +26,7 @@ The 2D hours are estimates for one fixed schedule: fixed iterations, 320 × 320 
 
 ## Rules that keep the rows comparable
 
-- **Same data:** every 2D model trains on the one shared 2D dataset of B's training cases: each case's sagittal slices at 1 mm, with B's label IDs and B's folds. Nobody builds their own slices.
+- **Same data:** every 2D model trains on the one shared 2D dataset of B's training cases, [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d): each case's sagittal slices at 1 mm, with B's label IDs and B's folds. Nobody builds their own slices.
 - **Same loss:** the four U-Nets train with B's marginal loss ([marginal.py](../spinebench/marginal.py)), which reads each dataset's labels as the set of classes they may stand for. So, like B, they learn from all four datasets. YOLO26 cannot use it, so it trains only on the two datasets whose labels name every level, whole-spine and spine-generic, and its row says so.
 - **Same schedule:** the four U-Net owners agree one schedule, meaning the iterations, crop size and augmentation. Only the learning rate is tuned, on fold 0.
 - **Scoring on development data:** each fold's model is scored only on its own fold's validation cases, as `b-collect` does for B. A fold-0 model scored on every development case would partly be scored on its own training data.

@@ -43,5 +43,5 @@ OPTIONS = {"naive": True, "part": 2, "parts": 2}
 ## When they finish
 
 1. Report them, all four in one report if you like ([REPORTING.md](../REPORTING.md)): each `dataset:` line, its left-out count, the `part` line, the output size and the time taken.
-2. Share the four notebooks with Hatem (`hatemmadi`) and with whoever trains next: B2-ablation attaches both B1 halves, and B7-train both B7 halves. B1's two halves were joined into the shared dataset `hatemmadi/spinebench-b-data` on 2026-11-14 (the board, "The two shared datasets"); B7's stay notebooks.
+2. Share the four notebooks with Hatem (`hatemmadi`) and with whoever trains next: B2-ablation attaches both B1 halves, and B7-train both B7 halves. B1's two halves were joined into the shared dataset [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) on 2026-11-14 (the board, "The two shared datasets"); B7's stay notebooks.
 3. On the board, move B2-ablation from "Waiting" to "Ready now" once both B1 halves are done, and B7-train once both B7 halves are.
