@@ -19,7 +19,8 @@ What it changes, and why:
 - The validation after training exports each case one class at a time, at most two cases at once
   (spinebench.nnunet_export). nnU-Net's own export holds all 73 classes in float64, 8.8 GB for one whole-spine case,
   for up to ten cases at once, and ran B's GPU smoke test out of memory.
-- 250 epochs, a checkpoint every SPINEBENCH_SAVE_EVERY epochs (default 10), and SPINEBENCH_EPOCHS,
+- 250 epochs, a checkpoint every SPINEBENCH_SAVE_EVERY epochs (default 1: an epoch takes about 7 minutes on a T4,
+  so a session stopped at its time budget would otherwise repeat up to nine; a save takes seconds), and SPINEBENCH_EPOCHS,
   SPINEBENCH_ITERATIONS and SPINEBENCH_VAL_ITERATIONS for smoke tests, as spinebench's other trainer.
 
 Each ablation arm is a subclass, so it gets its own model folder and can train beside the main arm, one per GPU:
@@ -59,7 +60,7 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
                  device: torch.device = torch.device("cuda")):
         super().__init__(plans, configuration, fold, dataset_json, device)
         self.num_epochs = 250
-        self.save_every = int(os.environ.get("SPINEBENCH_SAVE_EVERY", "10"))
+        self.save_every = int(os.environ.get("SPINEBENCH_SAVE_EVERY", "1"))
         for variable, attribute in (("SPINEBENCH_EPOCHS", "num_epochs"),
                                     ("SPINEBENCH_ITERATIONS", "num_iterations_per_epoch"),
                                     ("SPINEBENCH_VAL_ITERATIONS", "num_val_iterations_per_epoch")):
