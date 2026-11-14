@@ -25,6 +25,18 @@ from torch import nn
 from .multidataset import ALL_DISCS, BONE, UNKNOWN
 
 
+def label_sums(flat: torch.Tensor, voxels_of: torch.Tensor, ids: int, copies: int = 256) -> torch.Tensor:
+    """sums[b, i, f]: class f's probability summed over sample b's voxels whose label ID is i, from flat (B x fine x
+    voxels) and voxels_of (B x voxels, each voxel's label ID). Most voxels share a few label IDs, so on a GPU their
+    additions would collide in a few cells; neighbouring voxels add into different copies of the table instead,
+    which are then summed."""
+
+    samples, fine, voxels = flat.shape
+    copy_of = torch.arange(voxels, device=flat.device) % copies  # each voxel's copy of the table
+    return torch.stack([flat.new_zeros(copies * ids, fine).index_add(0, copy_of * ids + voxels_of[b], flat[b].T)
+                        .view(copies, ids, fine).sum(0) for b in range(samples)])
+
+
 class MarginalLoss(nn.Module):
     def __init__(self, label_sets: dict, weight_ce: float = 1.0, weight_dice: float = 1.0, smooth: float = 1e-5,
                  batch_dice: bool = True):
@@ -89,13 +101,11 @@ class MarginalLoss(nn.Module):
           IDs i whose set lacks f, for f in S_l. (A voxel of l rules out nothing in S_l.)
         members, each voxel's set, is not needed here any more; it stays in the signature for callers."""
 
-        samples, ids = probabilities.shape[0], self.members.shape[0]
-        flat = probabilities.flatten(2)  # B x fine x voxels
-        voxels_of = target.flatten(1)  # B x voxels: each voxel's label ID
-        sums = torch.stack([flat.new_zeros(ids, flat.shape[1]).index_add(0, voxels_of[b], flat[b].T)
-                            for b in range(samples)])  # B x label IDs x fine
-        with torch.no_grad():
-            counts = torch.stack([torch.bincount(voxels_of[b], minlength=ids) for b in range(samples)]).to(flat.dtype)
+        ids = self.members.shape[0]
+        flat = probabilities.flatten(2).contiguous()  # B x fine x voxels
+        voxels_of = target.flatten(1).contiguous()  # B x voxels: each voxel's label ID
+        sums = label_sums(flat, voxels_of, ids)  # B x label IDs x fine
+        counts = torch.stack([torch.bincount(v, minlength=ids) for v in voxels_of]).to(flat.dtype)
         ruled_out = (sums * ~self.members).sum(1)  # B x fine: summed over the voxels whose set rules the class out
         sample_protocol = self.protocol_of[target].flatten(1).max(1).values
         total = probabilities.new_zeros(())
