@@ -31,9 +31,9 @@ Owning a model means:
 
 Owners may swap. If an owner is blocked, Ranim takes over first, then Youssuf. Everyone's first job is still their critical-path run below.
 
-**The two shared datasets, for everyone to work from.** Both are private Kaggle datasets, made from Hatem's data runs with the notebook's Output tab, then New Dataset, and shared with the whole team:
-- **B's combined data, preprocessed for nnU-Net:** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme. It is 29.9 GB, so B1 saved it in two halves of 15.3 and 14.6 GB, B1-p1 and B1-p2: one notebook saves at most 20 GB, which also rules out joining them into one (B-join, under Done). It is one dataset in two parts: attach both, and the training stage joins them. For nnU-Net, and for a 3D run if one is needed.
-- **The 2D dataset:** the same training cases as sagittal slices at 1 mm, with B's label IDs and folds, aiming at about 2 GB. Every 2D model trains on it.
+**The two shared datasets, for everyone to work from.** Both are private Kaggle datasets, made on 2026-11-14 from Hatem's data runs by the notebook `spinebench-b-join`, which uploads from inside Kaggle. The whole team can read them; attach them with Add Input:
+- **B's combined data, preprocessed for nnU-Net: `hatemmadi/spinebench-b-data`.** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme: 1,711 training cases, and 106 test images in `nnUNet_raw`. B1 saved it in two halves, since one notebook saves at most 20 GB; the dataset joins them. Kaggle stored its `.nii.gz` files uncompressed, as `.nii`, so it shows 37.7 GB, and code version 24 or later compresses them back as a stage copies them in. For nnU-Net, and for a 3D run if one is needed.
+- **The 2D dataset: `hatemmadi/spinebench-2d`.** The same training cases as sagittal slices at 1 mm, with B's label IDs and folds: 1,711 case files, 42,141 slices, 1.78 GB. Every 2D model trains on it.
 
 ## Ready now: this week's jobs
 
@@ -49,7 +49,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
-| B-dataset | The two shared datasets, in three clicks: the 2D dataset, from `spinebench-export-2d`; B's combined data, from `spinebench-b-prepare-1` and `-2`, one click per half. Then Claude adds the whole team, as readers | Kaggle website, a few minutes: on each notebook's Output tab, New Dataset, Private | B1 and the 2D export: done | Hatem |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -122,7 +121,7 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 4. **Share what others attach:** a run that attaches someone else's notebook output needs that notebook shared with its runner (the notebook's Share button, Can view). The [README](../README.md#the-team-on-kaggle) lists everyone's Kaggle username.
 
 **Rules for every run:**
-- **Code:** attach the latest `hatemmadi/spinebench-code`: version 22 or later for B's training and prediction (B2, B3, B7-train, the ablations), 17 or later for the rest.
+- **Code:** attach the latest `hatemmadi/spinebench-code`: version 24 or later for B's training and prediction (B2, B3, B7-train, the ablations), 17 or later for the rest.
 - **Quota:** an account has up to 30 GPU-hours a week (Hatem's had 21 in the week to 13 November) and runs at most two GPU sessions at once. CPU runs (Accelerator: None) cost no quota.
 - **A stuck run:** every 15 minutes a GPU run's log prints each GPU's use. If it reads 0 % twice in a row, the run is stuck: cancel it (the running version's Cancel run) and tell Hatem. A stuck run keeps using quota until its 12 hours are up.
 - **One notebook per fold:** never train the same fold of a model in two notebooks. A model's folds may train in different notebooks at once; prediction merges them.
@@ -143,12 +142,12 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A7-mix | M_mix's test predictions | Youssuf, 2 | M_mix's five folds: A6-mix-f01, A6-mix-f23, A6-f4 | `"nnunet-predict"`, `{"dataset_id": 102, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the mix data notebook and the three training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
 | A7-gold | M_gold's test predictions | Youssuf, 2 | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
-| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | B1-p1 and B1-p2 only (done): these arms build on B's default arm, not on B2's choice. Code 22 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
-| B-token | Fold 0 of `b-token` | Hatem, 3 | B1-p1 and B1-p2 (done); code 22 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
+| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | Only B's data, `hatemmadi/spinebench-b-data` (shared): these arms build on B's default arm, not on B2's choice. Code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
+| B-token | Fold 0 of `b-token` | Hatem, 3 | B's data (shared); code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
 | B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), shared with Youssuf: Hatem shares the two notebooks, not as datasets; code 22 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
-| B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2) | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
+| B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2). Attach `hatemmadi/spinebench-b-data`; code 24 or later | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
 | B6-two-stage | Baseline 3: M_mix's masks with TotalSpineSeg's levels | Anyone, 2 or 3 | A7-mix | `"baseline-two-stage"`, `{}`, CPU |
-| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset: built on 2026-11-13, shared once Hatem makes it a dataset | ~7 GPU-h, on the owner's own code |
+| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset, `hatemmadi/spinebench-2d` (shared) | ~7 GPU-h, on the owner's own code |
 | 2D-effnetb3-f0 | EfficientNet-B3 U-Net, fold 0 | Omar, 2 | As above | ~9 GPU-h |
 | 2D-unet-f0 | Plain U-Net from scratch, fold 0 | Ranim, 2 | As above | ~7 GPU-h |
 | 2D-mobilenetv3-f0 | MobileNetV3 U-Net, fold 0 | Fawzi, 3 | As above | ~4 GPU-h |
@@ -201,5 +200,6 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | 2D-export, trial | The 2D dataset's build on B0's cases, to test the stage | Hatem | 2026-11-13 | `hatemmadi/spinebench-smoke-export-2d`, version 1 | 8 cases, 2 per dataset; 284 sagittal slices; 16.3 MB; none unwritten. 26 min on CPU, 23 of them unpacking spine-generic |
 | B0-smoke (b) | Two tiny epochs of B and the validation, again, with code version 21, on CPU as the GPU quota was used up | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-smoke-train`, version 1 of a new notebook | Passed: both `B:` lines as expected, mirroring on axis (0,) only. The validation wrote all 6 cases' masks, the 54 × 819 × 339 whole-spine case included, with no exit -9, then B's summary line and `fold_0/validation/summary_b.json`; `fold 0: finished`, `done`. 1 h 15 min on CPU: 12 min of training, 62 of validation |
 | 2D-export | The shared 2D dataset: all of B's training cases | Hatem | 2026-11-13 | `hatemmadi/spinebench-export-2d`, version 1 | 1,711 cases, as in B1: CSpineSeg 1,178, SPIDER 210, spine-generic 267, whole-spine 56. 42,141 sagittal slices: 17,911, 4,631, 16,742 and 2,857. 1,779 MB, in 1,711 case files and 5 shared files; none unwritten. 23 min on CPU, unpacking included |
-| B-join | B1's two halves joined into one output, for a single dataset | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-join`, version 1 | Stopped before copying, as designed: joined, the halves would be 29.86 GB in 6,966 files, over the 20 GB a notebook can save. B's combined data stays in two halves, one New Dataset click each. 1 min on CPU |
+| B-join | B1's two halves joined into one output, for a single dataset | Hatem | 2026-11-13 | `hatemmadi/spinebench-b-join`, version 1 | Stopped before copying, as designed: joined, the halves would be 29.86 GB in 6,966 files, over the 20 GB a notebook can save. Version 2 uploaded them instead (B-dataset). 1 min on CPU |
+| B-dataset | The two shared datasets | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-join`, version 2 | Uploaded from inside Kaggle with kagglehub, signed in with the notebook's own Kaggle token: nothing downloaded, no clicks. `hatemmadi/spinebench-2d`: 1.78 GB, 2.7 min. `hatemmadi/spinebench-b-data`: the 1,711 cases' 6,966 files joined, 29.86 GB uploaded in 24.6 min, plus a README and B1-p1's own notebook files at its top level. Kaggle stored its 1,817 `.nii.gz` files as `.nii` (37.7 GB in all); code version 24 compresses them back. Both private; the five teammates are readers |
 | B2, first try | Fold 0 of `b` and of `b-uniform`, side by side | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-train-f0`, version 1 | Failed at the first training step: both arms ran out of GPU memory in B's Dice, which built an array per label, 48 for whole-spine and spine-generic: 12.2 GiB in use and 2 GiB more held but fragmented, of the T4's 14.6. 0 epochs; 24 min of GPU, 17 of them installing nnU-Net and copying B's data. Fixed in code version 22 |

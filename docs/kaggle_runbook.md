@@ -145,6 +145,7 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
 - **Stage B1:**
   - It unpacks whole-spine and spine-generic into `/kaggle/temp`, which takes a few minutes, and writes every dataset in one voxel order (RAS), so head-to-foot is the same everywhere.
   - Each part writes and plans the whole dataset, then preprocesses half of the training cases, because all of it may not fit one notebook's 20 GB output. Planning is deterministic, and stage B2 refuses parts whose plans differ.
+  - The two parts are joined into one private dataset, `hatemmadi/spinebench-b-data`, by `kaggle/shared_datasets.ipynb` (notebook `spinebench-b-join`), which uploads from inside Kaggle. Attach it instead of the two parts, with code version 24 or later: Kaggle stores a dataset's `.nii.gz` files uncompressed, as `.nii`, and from version 24 the stages compress them back as they copy them in.
   - The log prints the cases per dataset and how many were left out. `b_problems.csv` names them; it is patient-level, so keep it on Kaggle.
 - **Stage B2:**
   - The log says `B: rotation within 15 degrees; mirroring on axes (0,) only (left-right)`. Any other axis list means the data's voxel order went wrong: stop and report it.
@@ -161,7 +162,7 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
   - `{"frozen": True}` also scores B's tests: level accuracy against spine-generic's disc points (per vendor and site) and neck positions' (per posture). Run it only once nothing about B will change (plan, Section 5.1).
   - A disc point counts for the nearest predicted disc within 5 mm, because SCT puts its points on the disc's posterior edge.
 - **Stages B6 and B7:** stage 10 (`score`) scores them with the other models, as `two-stage` and `naive-pooling`. It also scores B and each fold's predictions, `spinebench-b` and `spinebench-b-fold<k>`.
-- **The 2D dataset** (`"export-2d"`, `{}`, Accelerator None) is the one every 2D model trains on. Attach the code, B1-p1's notebook and B1's datasets. It writes `spinebench_2d/`: one `.npz` per case under `cases/`, then `index.csv`, `geometry.json`, `label_sets.json`, `splits_final.json` and `README.md`. Smoke test: `{"limit": 2}`, two cases per dataset. Then make the output a private dataset: Output tab, New Dataset.
+- **The 2D dataset** (`"export-2d"`, `{}`, Accelerator None) is the one every 2D model trains on. Attach the code, B1-p1's notebook and B1's datasets. It writes `spinebench_2d/`: one `.npz` per case under `cases/`, then `index.csv`, `geometry.json`, `label_sets.json`, `splits_final.json` and `README.md`. Smoke test: `{"limit": 2}`, two cases per dataset. The same notebook as B's data uploaded the output as the private dataset `hatemmadi/spinebench-2d`.
 - **The token arm** (`"trainer": "b-token"`) is an ablation like the others. To predict the neck-positions images with it, add `"token": "spine-generic"` to `nnunet-predict`.
 
 ## 4. Resuming after the 12-hour limit
@@ -194,6 +195,7 @@ Folder names do not matter to the stages; file names do.
 - **A tool that ran before now fails as it starts, with an `ImportError` in its output:** one of its dependencies released an incompatible version. Pin that dependency in the tool's install line in `spinebench/tools.py` and upload a new code version. On 2026-10-30, TotalSpineSeg needed kornia pinned at 0.8.2.
 - **`failed with exit code -9`:** the system ran out of memory and killed the process. For B's training and prediction, use code version 22 or later. Otherwise report it.
 - **`torch.OutOfMemoryError: CUDA out of memory`:** the GPU's memory ran out. For B, use code version 22 or later. Otherwise report it, with the log's last lines.
+- **nnU-Net finds no `.nii.gz` files** in an attached dataset's `gt_segmentations` or `imagesTs`: Kaggle stores a dataset's `.nii.gz` files uncompressed, as `.nii`. Use code version 24 or later, which compresses them back.
 - **A run at 0 % GPU:** if the 15-minute GPU line reads 0 % twice in a row, the run is stuck. From code version 22 that line also gives the RAM in use, so a session near its memory limit shows before it fails. Cancel it on the website: the running version's Cancel run. A stuck run uses quota until its 12 hours are up. On 2026-11-13 the Kaggle command line could not cancel a run; deleting the notebook did stop it.
 - **GPU quota exhausted:** continue on another team member's account. Attach the previous output there as usual; that member needs access to it, so share the notebook with them.
 - **Code changes:** after any change to `spinebench/`, the dataset owner uploads a new version:

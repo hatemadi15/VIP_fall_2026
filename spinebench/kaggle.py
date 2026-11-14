@@ -99,20 +99,46 @@ def first(pattern: str, root: Path | None = None, depth: int = 5) -> Path | None
     return None
 
 
-def copy_missing(source: Path, destination: Path, workers: int = 8) -> int:
+def copy_missing(source: Path, destination: Path, workers: int = 8, gzip_nii: bool = False) -> int:
     """Copy every file of source into destination that destination lacks, several at once: B's data is 30 GB in
-    7,000 files, which one copy at a time took a GPU session's first 15 minutes to copy (2026-11-14). Returns the
-    number copied."""
+    7,000 files, which one copy at a time took a GPU session's first 15 minutes to copy (2026-11-14). With gzip_nii,
+    a .nii file is written compressed, as .nii.gz: a Kaggle dataset stores the .nii.gz files it is given
+    uncompressed, as .nii (hatemmadi/spinebench-b-data, 2026-11-14), while nnU-Net looks for the .nii.gz its
+    dataset.json names. Returns the number copied."""
 
+    import gzip
     from concurrent.futures import ThreadPoolExecutor
 
-    pairs = [(path, destination / path.relative_to(source)) for path in sorted(source.rglob("*")) if path.is_file()]
+    def target_of(path: Path) -> Path:
+        target = destination / path.relative_to(source)
+        return target.with_name(target.name + ".gz") if gzip_nii and path.name.endswith(".nii") else target
+
+    def copy(pair: tuple[Path, Path]) -> None:
+        path, target = pair
+        if target.name.endswith(".nii.gz") and path.name.endswith(".nii"):
+            with open(path, "rb") as raw, gzip.open(target, "wb", compresslevel=1) as packed:
+                shutil.copyfileobj(raw, packed, 16 * 2**20)
+        else:
+            shutil.copy2(path, target)
+
+    pairs = [(path, target_of(path)) for path in sorted(source.rglob("*")) if path.is_file()]
     pairs = [(path, target) for path, target in pairs if not target.exists()]
     for folder in sorted({target.parent for _, target in pairs}):
         folder.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        list(pool.map(lambda pair: shutil.copy2(*pair), pairs))
+        list(pool.map(copy, pairs))
     return len(pairs)
+
+
+def with_nii_gz(folder: Path, scratch: Path) -> Path:
+    """folder itself, or, if a Kaggle dataset stored its images uncompressed as .nii, a copy in scratch with the
+    .nii.gz names nnU-Net expects."""
+
+    if not any(folder.glob("*.nii")):
+        return folder
+    copied = copy_missing(folder, scratch, gzip_nii=True)
+    log(f"{folder.name}: {copied} files compressed back to .nii.gz, as the Kaggle dataset stored them as .nii")
+    return scratch
 
 
 def pip(*requirements: str) -> None:
@@ -678,7 +704,7 @@ def merge_preprocessed(destination: Path) -> int:
             text = path.read_text(encoding="utf-8")
             if plans.setdefault(path.parent.name, text) != text:
                 raise SystemExit(f"The attached parts of {path.parent.name} were planned differently; prepare them again.")
-        copy_missing(folder, destination)
+        copy_missing(folder, destination, gzip_nii=True)  # a Kaggle dataset's .nii.gz files arrive as .nii
     return len(attached)
 
 
@@ -837,6 +863,7 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
                          "output (nnUNet_raw).")
     mapping = json.loads((test_images.parent / "case_id_mapping.json").read_text())
     raw_name = test_images.parent.name
+    test_images = with_nii_gz(test_images, SCRATCH / "imagesTs")
     name = name or ("naive-pooling" if dataset_id == NAIVE_DATASET_ID else f"spinebench-{trainer}"
                     if trainer in B_TRAINERS else f"nnunet-{raw_name.split('_', 1)[1].lower()}")
     scratch_out = SCRATCH / "nnunet_predictions"

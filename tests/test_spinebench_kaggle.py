@@ -50,6 +50,40 @@ def test_copy_missing_copies_many_files_at_once_and_each_once(tmp_path: Path) ->
     assert len(copied) == 60 and all(p.read_text() == p.stem.split("_")[1] for p in copied)
 
 
+def test_niftis_a_kaggle_dataset_stored_uncompressed_get_their_nii_gz_names_back(tmp_path: Path,
+                                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """hatemmadi/spinebench-b-data holds its label maps and test images as .nii: Kaggle stores the .nii.gz files a
+    dataset is given uncompressed. nnU-Net looks for .nii.gz, so they are compressed back as they are copied in."""
+
+    import gzip
+
+    nifti = bytes(range(256)) * 40  # stands for an uncompressed image
+    dataset = tmp_path / "input" / "datasets" / "hatemmadi" / "spinebench-b-data"
+    preprocessed = dataset / "nnUNet_preprocessed" / "Dataset201_SpineB"
+    touch(preprocessed / f"{kaggle.PLANS}.json", "plans")
+    (preprocessed / "gt_segmentations").mkdir(parents=True)
+    (preprocessed / "gt_segmentations" / "B_0001.nii").write_bytes(nifti)
+    touch(preprocessed / "nnUNetPlans_3d_fullres" / "B_0001.b2nd", "data")
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    assert kaggle.merge_preprocessed(tmp_path / "copy") == 1
+    copied = tmp_path / "copy" / "Dataset201_SpineB"
+    assert gzip.decompress((copied / "gt_segmentations" / "B_0001.nii.gz").read_bytes()) == nifti
+    assert not (copied / "gt_segmentations" / "B_0001.nii").exists()
+    assert (copied / "nnUNetPlans_3d_fullres" / "B_0001.b2nd").read_text() == "data"
+    assert kaggle.copy_missing(dataset / "nnUNet_preprocessed", tmp_path / "copy", gzip_nii=True) == 0
+
+    images = dataset / "nnUNet_raw" / "Dataset201_SpineB" / "imagesTs"
+    images.mkdir(parents=True)
+    (images / "B_2000_0000.nii").write_bytes(nifti)
+    usable = kaggle.with_nii_gz(images, tmp_path / "scratch" / "imagesTs")
+    assert usable == tmp_path / "scratch" / "imagesTs"
+    assert gzip.decompress((usable / "B_2000_0000.nii.gz").read_bytes()) == nifti
+    packed = tmp_path / "notebook-output" / "imagesTs"  # a notebook's own output keeps .nii.gz: used as it is
+    packed.mkdir(parents=True)
+    (packed / "B_2000_0000.nii.gz").write_bytes(gzip.compress(nifti))
+    assert kaggle.with_nii_gz(packed, tmp_path / "unused") == packed and not (tmp_path / "unused").exists()
+
+
 def test_nnunet_runs_with_pytorchs_expandable_memory_segments(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYTORCH_CUDA_ALLOC_CONF", raising=False)
     monkeypatch.delenv("PYTHONUNBUFFERED", raising=False)
