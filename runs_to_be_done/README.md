@@ -8,7 +8,7 @@ The team's board for every Kaggle run. "Ready now" lists only runs nobody has ta
 - **Still to do in A:**
   - M_gold has 2 of 5 folds and M_mix 0 of 5;
   - four of the six tools have not run;
-  - the annotation can start once Hatem shares the notebook that holds the bundles.
+  - the annotation can start: Hatem shared the notebook that holds the bundles on 2026-11-14.
 - **B:** its smoke test and its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's first GPU try ran out of memory in nnU-Net's validation; with the fix, code version 21, it passed on CPU. The 2D dataset is built: 1,711 cases, 42,141 slices, 1.8 GB. B2, B's first training, started on 14 November at 00:00 UTC. Its first try ran out of GPU memory at the first step, in B's loss; with code version 22 it started again at 00:45 UTC and is training, both GPUs at 96 % with 2 GB of memory to spare.
 - **GPU quota:** Hatem's account had 21 GPU-hours this week, not the 30 the plan assumes. They are used up until Saturday 14 November, 00:00 UTC. Check your own quota before a 23-hour run: if it is under 23 hours, the run's short third session waits for the next week.
 
@@ -32,8 +32,8 @@ Owning a model means:
 Owners may swap. If an owner is blocked, Ranim takes over first, then Youssuf. Everyone's first job is still their critical-path run below.
 
 **The two shared datasets, for everyone to work from.** Both are private Kaggle datasets, made on 2026-11-14 from Hatem's data runs by the notebook `spinebench-b-join`, which uploads from inside Kaggle. The whole team can read them; attach them with Add Input:
-- **B's combined data, preprocessed for nnU-Net: `hatemmadi/spinebench-b-data`.** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme: 1,711 training cases, and 106 test images in `nnUNet_raw`. B1 saved it in two halves, since one notebook saves at most 20 GB; the dataset joins them. Kaggle stored its `.nii.gz` files uncompressed, as `.nii`, so it shows 37.7 GB, and code version 24 or later compresses them back as a stage copies them in. For nnU-Net, and for a 3D run if one is needed.
-- **The 2D dataset: `hatemmadi/spinebench-2d`.** The same training cases as sagittal slices at 1 mm, with B's label IDs and folds: 1,711 case files, 42,141 slices, 1.78 GB. Every 2D model trains on it.
+- **B's combined data, preprocessed for nnU-Net: [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data).** CSpineSeg, whole-spine, spine-generic and SPIDER in one set with one label scheme: 1,711 training cases, and 106 test images in `nnUNet_raw`. B1 saved it in two halves, since one notebook saves at most 20 GB; the dataset joins them. Kaggle stored its `.nii.gz` files uncompressed, as `.nii`, so it shows 37.7 GB, and code version 24 or later compresses them back as a stage copies them in. For nnU-Net, and for a 3D run if one is needed.
+- **The 2D dataset: [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d).** The same training cases as sagittal slices at 1 mm, with B's label IDs and folds: 1,711 case files, 42,141 slices, 1.78 GB. Every 2D model trains on it.
 
 ## Ready now: this week's jobs
 
@@ -52,7 +52,7 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
-**Annotation roles** (assigned 2026-11-13; swap if you need to). Follow [A8-points.md](handoffs/A8-points.md). The bundles are in the private notebook `hatemmadi/spinebench-annotation`. Hatem shares it with you (Can view), and you download your own two zips from its Output tab.
+**Annotation roles** (assigned 2026-11-13; swap if you need to). Follow [A8-points.md](handoffs/A8-points.md). The bundles are in the private notebook `hatemmadi/spinebench-annotation`, shared with Omar, Fawzi and Ranim (Can view) on 2026-11-14, and you download your own two zips from its Output tab.
 
 | Role | What | When | Time | Taken by |
 |---|---|---|---|---|
@@ -142,12 +142,12 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A7-mix | M_mix's test predictions | Youssuf, 2 | M_mix's five folds: A6-mix-f01, A6-mix-f23, A6-f4 | `"nnunet-predict"`, `{"dataset_id": 102, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the mix data notebook and the three training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
 | A7-gold | M_gold's test predictions | Youssuf, 2 | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
-| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | Only B's data, `hatemmadi/spinebench-b-data` (shared): these arms build on B's default arm, not on B2's choice. Code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
+| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | Only B's data, [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) (shared): these arms build on B's default arm, not on B2's choice. Code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~22 GPU-h |
 | B-token | Fold 0 of `b-token` | Hatem, 3 | B's data (shared); code 24 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
-| B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), shared with Youssuf: Hatem shares the two notebooks, not as datasets; code 22 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
-| B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2). Attach `hatemmadi/spinebench-b-data`; code 24 or later | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
+| B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2 (done), shared with Youssuf on 2026-11-14 as notebooks, not datasets; code 24 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
+| B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | B2's choice, judged on `for_selection` only (runbook, stage B2). Attach [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data); code 24 or later | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
 | B6-two-stage | Baseline 3: M_mix's masks with TotalSpineSeg's levels | Anyone, 2 or 3 | A7-mix | `"baseline-two-stage"`, `{}`, CPU |
-| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset, `hatemmadi/spinebench-2d` (shared) | ~7 GPU-h, on the owner's own code |
+| 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset, [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d) (shared) | ~7 GPU-h, on the owner's own code |
 | 2D-effnetb3-f0 | EfficientNet-B3 U-Net, fold 0 | Omar, 2 | As above | ~9 GPU-h |
 | 2D-unet-f0 | Plain U-Net from scratch, fold 0 | Ranim, 2 | As above | ~7 GPU-h |
 | 2D-mobilenetv3-f0 | MobileNetV3 U-Net, fold 0 | Fawzi, 3 | As above | ~4 GPU-h |
@@ -165,9 +165,7 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 **Owed:**
 - **Youssuf:** share `spinebench-train-gold-f23` with the team; A7-gold attaches it. On 2026-11-13 it was still not shared with `hatemmadi`: there was no Kaggle share email for it, and Kaggle refused access. Youssuf reports that the data notebooks, `spinebench-prepare-mix` and `spinebench-prepare-gold`, are shared with the team (2026-11-13). If Add Input cannot find one, tell Youssuf.
 - **Hatem:**
-  - share `hatemmadi/spinebench-annotation`, which holds the annotation bundles, with whoever takes an annotation role, or with the whole team now. On the Kaggle website: Share, then each Kaggle username, Can view. The Kaggle command line cannot share notebooks;
-  - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board;
-  - before B7-train, share `hatemmadi/spinebench-naive-prepare-1` and `-2` with Youssuf: on each notebook's page, Share, then `youssufkarake`, Can view. Baseline 4's data is for that run only, so it is not a shared dataset.
+  - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
 
 **Decisions on record:**
 - 2026-11-13: one owner per model ([MODELS.md](MODELS.md)); each owner builds their own. Hatem and Claude do nnU-Net, the shared datasets and the scoring (Hatem).

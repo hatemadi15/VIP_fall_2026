@@ -16,7 +16,7 @@
 2. **Access:** the IRB and MIDRC approvals are in place (Hatem, 2026-11-12). The protocol's [Before you start](../../docs/level_point_protocol.md#before-you-start) lists the rest.
 3. **3D Slicer 5.x** on your own computer. Note the version; the paper reports it.
 4. **Read the protocol** once, all of it. It takes about ten minutes.
-5. **The bundles:** they are in `hatemmadi/spinebench-annotation` (made 2026-11-13). Hatem shares it with you (Can view).
+5. **The bundles:** they are in `hatemmadi/spinebench-annotation` (made 2026-11-13), shared with Omar, Fawzi and Ranim (Can view) on 2026-11-14. If you take a role later, ask Hatem to share it with you.
 
 ## Annotators `a1` and `a2`
 

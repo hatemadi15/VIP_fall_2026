@@ -209,7 +209,8 @@ CSpineSeg and five of the datasets above have private copies on Kaggle, so a not
 
 - **Access (checked 2026-10-16, and for whole-spine again on 2026-10-23 after its update).** Every copy is private. The other four team members are collaborators: admins on CSpineSeg, readers on the rest. Anyone else must be added by the owner.
 - **Conditions.** CSpineSeg users need their own MIDRC account with the Data Use Agreement accepted. RSNA LumbarDISC users must first accept the competition rules: non-commercial use only, and no sharing with anyone who has not accepted them.
-- **Storage.** The copies take about 103 GB of the 200 GB a Kaggle account can keep private.
+- **Storage.** The copies take about 103 GB, and the two shared datasets made from them about 40 GB more, of the 200 GB a Kaggle account can keep private.
+- **Shared datasets (2026-11-14).** B's combined data, [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data), and the 2D dataset, [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d), both made from the copies; private, the team are readers.
 
 | Dataset | Kaggle copy | Size | Used for | Notes |
 |---|---|---|---|---|

@@ -153,6 +153,13 @@ The datasets are also on Kaggle, so you can attach them to a Kaggle notebook ins
 | spine-generic source data | [hatemmadi/spine-generic-multi-subject-sourcedata](https://www.kaggle.com/datasets/hatemmadi/spine-generic-multi-subject-sourcedata), packed | Not used by the demo |
 | RSNA lumbar | [hatemmadi/rsna-2024-lumbar-spine-private](https://www.kaggle.com/datasets/hatemmadi/rsna-2024-lumbar-spine-private) | `/kaggle/input/rsna-2024-lumbar-spine-private` |
 
+Two shared datasets are made from these, for B and the 2D models ([the board](runs_to_be_done/README.md)). Both are private; the team are readers.
+
+| Dataset | On Kaggle | Use |
+|---|---|---|
+| B's combined data, preprocessed for nnU-Net | [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) | Attach for `nnunet-train` with dataset 201, with code version 24 or later |
+| The 2D dataset | [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d) | Every 2D model trains on it |
+
 Kaggle usually mounts a dataset at `/kaggle/input/` plus its name. In a session on 2026-10-30 it mounted them at `/kaggle/input/datasets/hatemmadi/` plus the name instead, so check with `ls /kaggle/input` or the notebook's Input panel.
 
 [Section 3.4 of the Step 3 document](docs/complementary_datasets_and_paper_direction.md#34-data-on-kaggle) says which direction (A, B or D) each copy serves, and which planned datasets are not on Kaggle yet.
