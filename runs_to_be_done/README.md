@@ -9,7 +9,7 @@ The team's board for every Kaggle run. "Ready now" lists only runs nobody has ta
   - M_gold has 2 of 5 folds and M_mix 0 of 5;
   - four of the six tools have not run;
   - the annotation can start once Hatem shares the notebook that holds the bundles.
-- **B:** its smoke test and its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's first GPU try ran out of memory in nnU-Net's validation; with the fix, code version 21, it passed on CPU. The 2D dataset is built: 1,711 cases, 42,141 slices, 1.8 GB. B2, B's first training, started on 14 November at 00:00 UTC. Its first try ran out of GPU memory at the first step, in B's loss; code version 22 fixes it, and B2 is starting again.
+- **B:** its smoke test and its four data runs passed on 2026-11-13: B's data and baseline 4's, 1,711 training cases each. The smoke test's first GPU try ran out of memory in nnU-Net's validation; with the fix, code version 21, it passed on CPU. The 2D dataset is built: 1,711 cases, 42,141 slices, 1.8 GB. B2, B's first training, started on 14 November at 00:00 UTC. Its first try ran out of GPU memory at the first step, in B's loss; with code version 22 it started again at 00:45 UTC and is training, both GPUs at 96 % with 2 GB of memory to spare.
 - **GPU quota:** Hatem's account had 21 GPU-hours this week, not the 30 the plan assumes. They are used up until Saturday 14 November, 00:00 UTC. Check your own quota before a 23-hour run: if it is under 23 hours, the run's short third session waits for the next week.
 
 ## Models: one owner each
@@ -50,7 +50,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
 | B-dataset | The two shared datasets, in three clicks: the 2D dataset, from `spinebench-export-2d`; B's combined data, from `spinebench-b-prepare-1` and `-2`, one click per half. Then Claude adds the whole team, as readers | Kaggle website, a few minutes: on each notebook's Output tab, New Dataset, Private | B1 and the 2D export: done | Hatem |
-| B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side. `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b", "b-uniform"), "folds": (0,)}`. Planned for week 2; it can start when Hatem's quota resets on 14 Nov, if Hatem says so | GPU, ~22 h: two 11-hour sessions, perhaps a short third | B1-p1 and B1-p2, attached as notebook outputs; code 22 or later. All there | Hatem |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -66,7 +65,7 @@ A GPU run of about 23 hours takes most of an account's weekly quota, so take one
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| — | Nothing is running | | | | |
+| B2-ablation | B's first training: fold 0 of `b` and of `b-uniform`, side by side, first session | Hatem | 2026-11-14 | `hatemmadi/spinebench-b-train-f0`, version 2 (version 1 ran out of GPU memory) | Stops at 11 h, about 11:50 UTC. Then a second session, cut to fit the quota left, and the rest after the 21 Nov reset |
 
 ## Plan to 11 December, by person
 
