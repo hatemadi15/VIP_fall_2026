@@ -353,6 +353,7 @@ def nnunet_env(raw: Path, preprocessed: Path, results: Path, processes: int | No
     env = {**os.environ, "nnUNet_raw": str(raw), "nnUNet_preprocessed": str(preprocessed), "nnUNet_results": str(results)}
     # B's first training ran out of GPU memory with 2 GB of the T4's 15 held free but fragmented (2026-11-14).
     env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    env.setdefault("PYTHONUNBUFFERED", "1")  # nnU-Net's epoch lines reach the log as they happen, not in batches
     if processes:
         env["nnUNet_n_proc_DA"] = str(processes)
     return env

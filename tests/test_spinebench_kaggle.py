@@ -52,8 +52,10 @@ def test_copy_missing_copies_many_files_at_once_and_each_once(tmp_path: Path) ->
 
 def test_nnunet_runs_with_pytorchs_expandable_memory_segments(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYTORCH_CUDA_ALLOC_CONF", raising=False)
+    monkeypatch.delenv("PYTHONUNBUFFERED", raising=False)
     env = kaggle.nnunet_env(Path("raw"), Path("pre"), Path("res"))
     assert env["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True" and env["nnUNet_results"] == "res"
+    assert env["PYTHONUNBUFFERED"] == "1"
     monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "max_split_size_mb:512")  # a setting already made is kept
     assert kaggle.nnunet_env(Path("raw"), Path("pre"), Path("res"))["PYTORCH_CUDA_ALLOC_CONF"] == "max_split_size_mb:512"
 
