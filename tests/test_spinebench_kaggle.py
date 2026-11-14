@@ -148,9 +148,54 @@ def test_two_datasets_train_side_by_side_and_finished_folds_are_skipped(tmp_path
     printed = capsys.readouterr().out
     assert "resuming: copied 1 files" in printed and "dataset 102 fold 4: finished" in printed
     touch(tmp_path / "working" / "nnUNet_results" / MODEL / "fold_4" / "checkpoint_final.pth")
+    touch(tmp_path / "working" / "nnUNet_results" / MODEL / "fold_4" / "validation" / "summary.json")
     launched.clear()
     kaggle.stage_nnunet_train(dataset_id=102, folds=(4,))
     assert not launched and "fold 4 already finished" in capsys.readouterr().out
+
+
+def test_a_trained_fold_whose_validation_did_not_finish_is_validated_again(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch,
+                                                                          capsys: pytest.CaptureFixture) -> None:
+    """A session whose time runs out during the validation after training leaves checkpoint_final.pth without the
+    validation's summary. The next session runs the validation alone (--val) instead of skipping the fold."""
+
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(kaggle, "pip", lambda *requirements: None)
+    monkeypatch.setattr(kaggle, "nnunet_trainer", lambda trainer, base="": kaggle.B_TRAINERS.get(trainer, kaggle.TRAINER))
+    monkeypatch.setattr(kaggle, "merge_preprocessed", lambda destination: 2)
+    monkeypatch.setattr(kaggle, "has_gpu", lambda: 2)
+    launched = []
+
+    def run_until(commands, stop_at, restarts=None, **options):
+        launched.extend((command, restart) for (command, _), (restart, _) in zip(commands, restarts))
+        return [0] * len(commands)
+
+    monkeypatch.setattr(kaggle, "run_until", run_until)
+    plans = f"{kaggle.PLANS}__{kaggle.CONFIGURATION}"
+    b_arm = tmp_path / "input" / "earlier" / "nnUNet_results" / "Dataset201_SpineB" / f"{kaggle.B_TRAINERS['b']}__{plans}"
+    uniform_arm = b_arm.parent / f"{kaggle.B_TRAINERS['b-uniform']}__{plans}"
+    for arm in (b_arm, uniform_arm):
+        touch(arm / "fold_0" / "checkpoint_final.pth")
+    touch(b_arm / "fold_0" / "validation" / "summary.json")  # nnU-Net's summary, but not yet B's own
+    touch(uniform_arm / "fold_0" / "validation" / "summary_b.json")  # this arm's validation finished
+    kaggle.stage_nnunet_train(dataset_id=201, trainer=("b", "b-uniform"), folds=(0,))
+    assert [(command[-2], command[-1], restart[-1]) for command, restart in launched] == [
+        (kaggle.B_TRAINERS["b"], "--val", "--val")]
+    printed = capsys.readouterr().out
+    assert "validating: nnUNetv2_train 201" in printed and f"{kaggle.B_TRAINERS['b-uniform']} fold 0 already finished" in printed
+
+    launched.clear()  # a reference model's fold: nnU-Net's own summary.json marks its validation as done
+    reference = tmp_path / "working" / "nnUNet_results" / "Dataset101_Gold" / f"{kaggle.TRAINER}__{plans}" / "fold_1"
+    touch(reference / "checkpoint_final.pth")
+    kaggle.stage_nnunet_train(dataset_id=101, folds=(1,))
+    assert [command[-1] for command, _ in launched] == ["--val"]
+    touch(reference / "validation" / "summary.json")
+    launched.clear()
+    kaggle.stage_nnunet_train(dataset_id=101, folds=(1,))
+    assert not launched and "fold 1 already finished" in capsys.readouterr().out
 
 
 def test_an_attached_manifest_is_used_only_if_its_hash_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -250,7 +295,10 @@ def test_a_failed_command_is_started_again_and_usage_is_reported(tmp_path: Path,
     assert "starting it again" in capsys.readouterr().out
     slow = ([sys.executable, "-c", "import time; time.sleep(0.5)"], None)
     assert kaggle.run_until([slow], time.time() + 60, poll=0.1, report_every=0.1) == [0]
-    assert "CPU load" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "CPU load" in printed
+    if Path("/proc/meminfo").exists():
+        assert "GB in use" in printed
 
 
 def test_untuned_rules_never_score_test_exams() -> None:

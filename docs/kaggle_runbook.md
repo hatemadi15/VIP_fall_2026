@@ -152,7 +152,7 @@ B, the paper's model, has these stages, with its two extra baselines (plan, Sect
   - "Pseudo dice" holds two numbers, bone and disc. At the end, ignore nnU-Net's "Mean Validation Dice": it compares label IDs with classes. `validation/summary_b.json` holds B's own Dice per dataset.
   - **Choosing between arms:** compare them only on `for_selection` in each arm's `fold_0/validation/summary_b.json`, which covers CSpineSeg's expert exams and whole-spine. Never use the spine-generic or neck-positions numbers for any choice: those are B's tests (plan, Section 5.1).
   - Like every model, B trains for 250 epochs and resumes from its last checkpoint.
-  - **The validation after training** exports each case one class at a time, at most two cases at once (`spinebench/nnunet_export.py`). nnU-Net's own export holds all 73 of B's classes in float64, 8.8 GB for one whole-spine case, for up to ten cases at once. It ran B's GPU smoke test out of memory on 2026-11-13 (exit code -9). The segmentations are the same as nnU-Net's, except where two classes tie at float16 precision: a few voxels in a million in the tests. Use code version 21 or later for every B training and prediction run.
+  - **The validation after training** exports each case one class at a time, at most two cases at once and, from code version 22, none waiting (`spinebench/nnunet_export.py`). nnU-Net's own export holds all 73 of B's classes in float64, 8.8 GB for one whole-spine case, for up to ten cases at once. It ran B's GPU smoke test out of memory on 2026-11-13 (exit code -9). The segmentations are the same as nnU-Net's, except where two classes tie at float16 precision: a few voxels in a million in the tests. Use code version 21 or later for every B training and prediction run.
 - **Stage B3:** it predicts through the same export, `python -m spinebench.nnunet_export` with nnUNetv2_predict's own arguments, two cases at a time.
 - **Stage B4:** run it once all five folds of the chosen arm have finished. It copies each fold's validation predictions under their dataset's names.
 - **Stage B5:**
@@ -171,7 +171,7 @@ The tool runs (stage 3) and training (stage 6) stop starting new work after 11 h
 2. Add Input, then its own latest version's output;
 3. run it again unchanged.
 
-The stage copies what is done and carries on: tool runs skip finished exams and retry failed ones, and training continues from `checkpoint_latest.pth`. A tool run that ends with a few failed exams can be run again the same way, to retry them. A run that Kaggle itself stops at 12 hours may save nothing, which is why the stages stop at 11.
+The stage copies what is done and carries on: tool runs skip finished exams and retry failed ones, and training continues from `checkpoint_latest.pth`. A fold whose training finished but whose validation did not, because the time ran out during it, is validated alone: the log says `validating: … --val` (code version 22 or later; before that, such a fold was skipped as finished). A tool run that ends with a few failed exams can be run again the same way, to retry them. A run that Kaggle itself stops at 12 hours may save nothing, which is why the stages stop at 11.
 
 ## 5. The points dataset
 
@@ -192,7 +192,7 @@ Folder names do not matter to the stages; file names do.
 - **`N exams could not be written`** (stage 5): masks nnU-Net cannot take, listed in `nnunet_problems.csv` in the version's output. Stop and tell the team.
 - **A tool that ran before now fails as it starts, with an `ImportError` in its output:** one of its dependencies released an incompatible version. Pin that dependency in the tool's install line in `spinebench/tools.py` and upload a new code version. On 2026-10-30, TotalSpineSeg needed kornia pinned at 0.8.2.
 - **`failed with exit code -9`:** the system ran out of memory and killed the process. For B's training and prediction, use code version 21 or later. Otherwise report it.
-- **A run at 0 % GPU:** if the 15-minute GPU line reads 0 % twice in a row, the run is stuck. Cancel it on the website: the running version's Cancel run. A stuck run uses quota until its 12 hours are up. On 2026-11-13 the Kaggle command line could not cancel a run; deleting the notebook did stop it.
+- **A run at 0 % GPU:** if the 15-minute GPU line reads 0 % twice in a row, the run is stuck. From code version 22 that line also gives the RAM in use, so a session near its memory limit shows before it fails. Cancel it on the website: the running version's Cancel run. A stuck run uses quota until its 12 hours are up. On 2026-11-13 the Kaggle command line could not cancel a run; deleting the notebook did stop it.
 - **GPU quota exhausted:** continue on another team member's account. Attach the previous output there as usual; that member needs access to it, so share the notebook with them.
 - **Code changes:** after any change to `spinebench/`, the dataset owner uploads a new version:
   ```bash
