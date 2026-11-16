@@ -84,7 +84,7 @@ CSPINESEG_DISCS = tuple(DISCS[:DISCS.index(f"{CSPINESEG_LAST}-{VERTEBRAE[VERTEBR
 REGIONS = ("background", "background above", "background top", "background bottom")  # inside first
 
 
-def _cspineseg(name: str, weight: float) -> Protocol:
+def _cspineseg(name: str, weight: float, levels: bool = False) -> Protocol:
     posterior = frozenset(POSTERIOR.values())
     lower = frozenset({*(BODY[v] for v in VERTEBRAE[VERTEBRAE.index("T1"):]), *(DISC[d] for d in DISCS[DISCS.index("C7-T1"):])})
     sets = {"background": frozenset({BACKGROUND}) | posterior,  # inside the annotated range
@@ -93,6 +93,9 @@ def _cspineseg(name: str, weight: float) -> Protocol:
             "background bottom": frozenset({BACKGROUND}) | posterior | lower,
             "body": frozenset(BODY[v] for v in CSPINESEG_BODIES),
             "disc": frozenset(DISC[d] for d in CSPINESEG_DISCS)}
+    if levels:  # written by tss_levels on exams where TotalSpineSeg's levels are consistent
+        sets.update({f"body {v}": frozenset({BODY[v]}) for v in CSPINESEG_BODIES})
+        sets.update({f"disc {d}": frozenset({DISC[d]}) for d in CSPINESEG_DISCS})
     return Protocol(name, "cspineseg", weight, sets, {0: "background", 1: "body", 2: "disc"},
                     f"CSpineSeg descriptor: 1 body, 2 disc, from C2; read as C2 to {CSPINESEG_LAST}, background by region")
 
@@ -123,7 +126,7 @@ def _spider(weight: float) -> Protocol:
 # Weights follow the plan's order of label quality: expert, then manually corrected (whole-spine) or semi-automatic
 # and expert-supervised (SPIDER), then silver. They are starting values; fix them by ablation on development data.
 PROTOCOLS: dict[str, Protocol] = {p.name: p for p in (
-    _cspineseg("cspineseg-expert", 1.0),
+    _cspineseg("cspineseg-expert", 1.0, levels=True),
     _cspineseg("cspineseg-silver", 0.5),
     _per_level("whole-spine", 0.75, WHOLE_SPINE),
     _per_level("spine-generic", 0.5, SPINE_GENERIC),
@@ -179,17 +182,39 @@ def to_label_ids(labels: np.ndarray, table: dict[int, int]) -> np.ndarray:
     return np.where(inside, lookup[np.clip(values, 0, top)], UNKNOWN).astype(np.uint8)
 
 
+def _per_level_cspineseg(i: LabelID, protocols: dict[str, Protocol]) -> bool:
+    """Whether a label ID is one of CSpineSeg's per-level bodies or discs (written from TotalSpineSeg's levels)."""
+
+    label = i.name.split(":", 1)[-1]
+    return bool(i.protocol) and protocols[i.protocol].dataset == "cspineseg" and label.startswith(("body ", "disc "))
+
+
 def label_sets(ids: list[LabelID], protocols: dict[str, Protocol], case_datasets: dict[str, str],
-               case_protocols: dict[str, str] | None = None) -> dict:
+               case_protocols: dict[str, str] | None = None, agnostic: bool = False) -> dict:
     """label_sets.json: what B's trainer and loss need, and nothing patient-level. The trainer samples by
-    case_protocols (or, for that ablation, case_datasets)."""
+    case_protocols (or, for that ablation, case_datasets). agnostic reads every per-level CSpineSeg label as its
+    protocol's plain body or disc (label_sets_agnostic.json, for the b-agnostic arm), so one dataset serves both."""
+
+    def fine(i: LabelID) -> frozenset[int]:
+        label = i.name.split(":", 1)[-1]
+        if agnostic and _per_level_cspineseg(i, protocols):
+            return protocols[i.protocol].sets[label.split(" ", 1)[0]]
+        return i.fine
+
+    id_of = {i.name: i.id for i in ids}
+
+    def group(i: LabelID) -> int:  # a per-level CSpineSeg label counts in its plain label's Dice
+        if _per_level_cspineseg(i, protocols):
+            return id_of[f"{i.protocol}:{i.name.split(':', 1)[1].split(' ', 1)[0]}"]
+        return i.id
 
     return {
         "fine_classes": list(FINE),
         "protocols": {p.name: {"dataset": p.dataset, "weight": p.weight, "source": p.source}
                       for p in protocols.values()},
         "ids": [{"id": i.id, "name": i.name, "protocol": i.protocol, "background": i.background,
-                 "fine": sorted(i.fine)} for i in ids],
+                 "fine": sorted(fine(i)), "group": group(i)} for i in ids],
+        "levels": "agnostic" if agnostic else "as labelled",
         "case_datasets": case_datasets,
         "case_protocols": case_protocols or {},
     }
@@ -506,11 +531,86 @@ def cspineseg_regions(values: np.ndarray, affine: np.ndarray, ids: dict[str, int
     return values
 
 
+def level_ids(ids: list[LabelID], protocol: str = "cspineseg-expert") -> dict[str, int]:
+    """The protocol's body and disc label IDs, plain and per level, by label: what tss_levels writes."""
+
+    prefix = f"{protocol}:"
+    return {i.name.removeprefix(prefix): i.id for i in ids
+            if i.name.startswith(prefix) and i.name.removeprefix(prefix).split(" ", 1)[0] in ("body", "disc")}
+
+
+def tss_levels(values: np.ndarray, tss: np.ndarray, affine: np.ndarray, ids: dict[str, int], coverage: float = 0.5,
+               purity: float = 0.9, min_voxels: int = 50) -> tuple[np.ndarray, str | None]:
+    """One CSpineSeg expert exam's body and disc pieces named with TotalSpineSeg's levels, on the same grid, when
+    the exam is consistent (a supervisor's review, 2026-11-16); else the labels unchanged and why not. Consistent:
+    - every piece of at least min_voxels is mostly TotalSpineSeg's structure of the same kind (coverage);
+    - one level holds at least purity of it, and lies in C2 to T4 (bodies) or C2-C3 to T4-T5 (discs);
+    - each kind's levels are contiguous and run head to foot; pieces share a level only at the same height, as
+      halves of one body do;
+    - each disc lies between its two bodies.
+    Smaller pieces keep the plain label."""
+
+    from scipy import ndimage
+
+    from .labelmaps import TOTALSPINESEG, world_axis
+
+    height = np.broadcast_to(world_axis(values.shape, affine, 2), values.shape)
+    structure = ndimage.generate_binary_structure(3, 1)
+    plan = []
+    for kind, label, names in (("vertebra", "body", CSPINESEG_BODIES), ("disc", "disc", CSPINESEG_DISCS)):
+        named = {v: s.level for v, s in TOTALSPINESEG.labels.items() if s.kind == kind and s.level}
+        pieces, count = ndimage.label(values == ids[label], structure=structure)
+        sizes = np.bincount(pieces.ravel(), minlength=count + 1)
+        for piece in range(1, count + 1):
+            if sizes[piece] < min_voxels:
+                continue
+            inside = pieces == piece
+            hits = tss[inside]
+            hits = hits[np.isin(hits, list(named))]
+            if hits.size < coverage * sizes[piece]:
+                return values, f"a {label} mostly outside TotalSpineSeg's {kind}s"
+            found, counts = np.unique(hits, return_counts=True)
+            if counts.max() < purity * hits.size:
+                return values, f"a {label} across two levels"
+            level = named[int(found[np.argmax(counts)])]
+            if level not in names:
+                return values, f"a {label} outside C2 to T4"
+            h = height[inside]
+            plan.append((inside, label, level, float(h.max()), float(h.min()), float(h.mean())))
+    if not any(p[1] == "body" for p in plan):
+        return values, "no body"
+    for label, order in (("body", VERTEBRAE), ("disc", DISCS)):
+        mine = sorted((p for p in plan if p[1] == label), key=lambda p: -p[5])  # head first
+        index = [order.index(p[2]) for p in mine]
+        if index and sorted(set(index)) != list(range(min(index), max(index) + 1)):
+            return values, f"{label} levels not contiguous"
+        for (_, _, a, a_top, a_bottom, _), (_, _, b, b_top, b_bottom, _) in zip(mine, mine[1:]):
+            if order.index(b) < order.index(a):
+                return values, f"{label} levels out of head-to-foot order"
+            if b == a and not (b_top >= a_bottom and a_top >= b_bottom):
+                return values, f"one {label} level at two heights"
+    bodies: dict[str, list[float]] = {}
+    for _, label, level, _, _, mean in plan:
+        if label == "body":
+            bodies.setdefault(level, []).append(mean)
+    for _, label, level, _, _, mean in plan:
+        if label == "disc":
+            upper, lower = level.split("-")
+            if (upper in bodies and mean >= min(bodies[upper])) or (lower in bodies and mean <= max(bodies[lower])):
+                return values, "a disc not between its bodies"
+    out = np.asarray(values).copy()
+    for inside, label, level, *_ in plan:
+        out[inside] = ids[f"{label} {level}"]
+    return out, None
+
+
 def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None, naive: bool = False,
-               regions: dict[str, int] | None = None) -> str | None:
-    """Write one case in RAS voxel order; returns why it could not be written, or None. Training labels become
-    label IDs (naive: baseline 4's single classes, as IDs of NAIVE_PROTOCOLS); a test case's label keeps its own
-    values, for scoring."""
+               regions: dict[str, int] | None = None, levels: Path | None = None,
+               levels_ids: dict[str, int] | None = None) -> tuple[str | None, str | None]:
+    """Write one case in RAS voxel order. Returns (why it could not be written or None, the outcome of
+    TotalSpineSeg's levels or None). Training labels become label IDs (naive: baseline 4's single classes, as IDs
+    of NAIVE_PROTOCOLS); a test case's label keeps its own values, for scoring. With levels, TotalSpineSeg's output
+    for the exam, a CSpineSeg expert exam's pieces take its levels where they are consistent (tss_levels)."""
 
     from .nnunet import same_grid
 
@@ -518,10 +618,11 @@ def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | N
     label = load_image(case.label) if case.label is not None else None
     if label is not None:
         if image.shape[:3] != label.shape[:3]:
-            return f"shape {image.shape[:3]} vs {label.shape[:3]}"
+            return f"shape {image.shape[:3]} vs {label.shape[:3]}", None
         if not same_grid(image.affine, label.affine, image.shape[:3]):
-            return "the label's header puts it off the image's grid"
+            return "the label's header puts it off the image's grid", None
     data, labels, affine = to_ras(image, label)
+    outcome = None
     if not np.issubdtype(data.dtype, np.integer):
         data = data.astype(np.float32)
     split = "Tr" if case.split == "train" else "Ts"
@@ -536,22 +637,30 @@ def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | N
             values = to_label_ids(labels, table)
             if regions is not None:
                 values = cspineseg_regions(values, affine, regions)
+            if levels is not None and levels_ids is not None:
+                tss_image = load_image(levels)
+                if tss_image.shape[:3] != image.shape[:3] or not same_grid(image.affine, tss_image.affine, image.shape[:3]):
+                    outcome = "TotalSpineSeg's output on another grid"
+                else:
+                    _, tss, _ = to_ras(image, tss_image)
+                    values, reason = tss_levels(values, np.rint(tss).astype(np.int64), affine, levels_ids)
+                    outcome = reason or "levels"
         else:
             values = np.rint(np.asarray(labels, dtype=np.float64)).astype(np.int16)
         save_nifti(values, affine, folder / f"labels{split}" / f"{case_id}.nii.gz")
-    return None
+    return None, outcome
 
 
-def _write_job(job: tuple) -> str | None:
+def _write_job(job: tuple) -> tuple[str | None, str | None]:
     try:
         return write_case(*job)
     except Exception as error:  # one unreadable file should not stop the other 1,700
-        return f"{type(error).__name__}: {error}"
+        return f"{type(error).__name__}: {error}", None
 
 
 def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, name: str | None = None,
                     folds: int = 5, workers: int = 1, protocols: dict[str, Protocol] | None = None,
-                    naive: bool = False) -> dict:
+                    naive: bool = False, levels_dir: Path | None = None) -> dict:
     """Write DatasetNNN_<name> under out_root (nnU-Net's nnUNet_raw) and return a summary. Training cases go to
     imagesTr and labelsTr with label IDs, test cases to imagesTs (and labelsTs, with their own values, when they
     have labels). Also writes label_sets.json, splits_final.json (copy both into the preprocessed folder) and
@@ -570,13 +679,22 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
     cases = sorted(cases, key=lambda c: (c.split != "train", c.dataset, c.source_id))
     case_ids = [f"B_{n + 1:04d}" for n in range(len(cases))]
     regions = {} if naive else region_ids(ids, protocols)
-    jobs = [(c, case_id, folder, tables.get(c.protocol), naive, regions.get(c.protocol))
-            for c, case_id in zip(cases, case_ids)]
+    expert_levels = level_ids(ids) if levels_dir is not None and not naive else None
+
+    def levels_of(c: Case) -> Path | None:
+        if expert_levels is None or c.protocol != "cspineseg-expert" or c.split != "train":
+            return None
+        return existing_nifti(Path(levels_dir) / f"{c.output_name or c.source_id}.nii.gz")  # None: stays level-agnostic
+
+    jobs = [(c, case_id, folder, tables.get(c.protocol), naive, regions.get(c.protocol), levels_of(c),
+             expert_levels) for c, case_id in zip(cases, case_ids)]
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
             outcomes = list(pool.map(_write_job, jobs, chunksize=4))
     else:
         outcomes = [_write_job(job) for job in jobs]
+    level_outcomes = [levels for _, levels in outcomes]
+    outcomes = [problem for problem, _ in outcomes]
     problems = [f"{c.dataset} {c.source_id}: {outcome}" for c, outcome in zip(cases, outcomes) if outcome]
     written = [(c, case_id) for c, case_id, outcome in zip(cases, case_ids, outcomes) if not outcome]
     fold_of = assign_folds([c for c, _ in written], folds)
@@ -596,18 +714,28 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
                                      "(label_sets.json); test = CSpineSeg's 76 test exams and held-out sets",
         "licence": "Mixed; CSpineSeg is under the MIDRC Data Use Agreement: do not redistribute",
     }, indent=2) + "\n", encoding="utf-8")
-    (folder / "label_sets.json").write_text(json.dumps(label_sets(
-        ids, id_protocols, {m["case_id"]: m["dataset"] for m in training},
-        {m["case_id"]: "naive" if naive else m["protocol"] for m in training}), indent=2) + "\n", encoding="utf-8")
+    for file, agnostic in (("label_sets.json", False), ("label_sets_agnostic.json", True)):
+        (folder / file).write_text(json.dumps(label_sets(
+            ids, id_protocols, {m["case_id"]: m["dataset"] for m in training},
+            {m["case_id"]: "naive" if naive else m["protocol"] for m in training}, agnostic=agnostic),
+            indent=2) + "\n", encoding="utf-8")
     (folder / "splits_final.json").write_text(json.dumps(splits, indent=2) + "\n", encoding="utf-8")
     (folder / "case_id_mapping.json").write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
     count: dict[str, int] = {}
     for m in mapping:
         key = f"{m['dataset']} {m['split']}"
         count[key] = count.get(key, 0) + 1
-    return {"dataset": folder.name, "training": len(training), "test": len(mapping) - len(training),
-            "cases": dict(sorted(count.items())), "label_ids": len(ids), "not_written": len(problems),
-            "problems": problems}
+    summary = {"dataset": folder.name, "training": len(training), "test": len(mapping) - len(training),
+               "cases": dict(sorted(count.items())), "label_ids": len(ids), "not_written": len(problems),
+               "problems": problems}
+    if expert_levels is not None:
+        tally: dict[str, int] = {}
+        for c, outcome, problem in zip(cases, level_outcomes, outcomes):
+            if c.protocol == "cspineseg-expert" and c.split == "train" and not problem:
+                key = outcome or "no TotalSpineSeg output"
+                tally[key] = tally.get(key, 0) + 1
+        summary["TotalSpineSeg levels"] = dict(sorted(tally.items()))
+    return summary
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -627,23 +755,28 @@ def membership(sets: dict) -> np.ndarray:
 def marginal_dice(prediction: np.ndarray, target: np.ndarray, sets: dict) -> dict[str, float]:
     """Dice of each label in target, reading B's prediction (fine classes) through the label's set. A voxel of
     another label counts as a false positive only when its own label rules the predicted class out, so B is not
-    penalised for an unlabelled T3 body on a CSpineSeg exam. Background labels are left out."""
+    penalised for an unlabelled T3 body below a CSpineSeg exam's annotated range. Background labels are left out.
+    CSpineSeg's per-level bodies and discs count in their plain label's Dice (label_sets.json's "group"): a voxel
+    of "body C5" is a true positive only as body_C5, and the result keeps the plain label's name."""
 
     member = membership(sets)
     prediction, target = np.asarray(prediction, dtype=np.int64), np.asarray(target, dtype=np.int64)
     allowed = member[target, prediction]
-    result = {}
+    names = {entry["id"]: entry["name"] for entry in sets["ids"]}
+    groups: dict[int, list[int]] = {}  # a per-level CSpineSeg label counts in its plain label's Dice
     for entry in sets["ids"]:
-        if entry["protocol"] is None or entry["background"]:
-            continue
-        own = target == entry["id"]
+        if entry["protocol"] is not None and not entry["background"]:
+            groups.setdefault(entry.get("group", entry["id"]), []).append(entry["id"])
+    result = {}
+    for head, members in groups.items():
+        own = np.isin(target, members)
         if not own.any():
             continue
-        inside = member[entry["id"]][prediction]
-        tp = int((inside & own).sum())
-        fn = int((~inside & own).sum())
-        fp = int((inside & ~own & ~allowed).sum())
-        result[entry["name"]] = 2 * tp / (2 * tp + fp + fn)
+        classes = member[members].any(0)  # the group's classes
+        tp = int((allowed & own).sum())  # on the group's voxels, inside each voxel's own set
+        fn = int((~allowed & own).sum())
+        fp = int((classes[prediction] & ~own & ~allowed).sum())
+        result[names[head]] = 2 * tp / (2 * tp + fp + fn)
     return result
 
 

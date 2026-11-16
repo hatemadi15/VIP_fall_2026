@@ -116,8 +116,7 @@ def cspineseg_scores(prediction: np.ndarray, target: np.ndarray, sets: dict, pro
     out of the plain Dice, as marginal Dice lets them be anything."""
 
     prediction, target = np.asarray(prediction, dtype=np.int64), np.asarray(target, dtype=np.int64)
-    ids = {e["name"]: e["id"] for e in sets["ids"]}
-    reference = {"body": target == ids[f"{protocol}:body"], "disc": target == ids[f"{protocol}:disc"]}
+    reference = {part: np.isin(target, structure_ids(sets, protocol, part)) for part in ("body", "disc")}
     marginal = marginal_dice(prediction, target, sets)
     keep = target != UNKNOWN
     scores: dict[str, float | None] = {}
@@ -292,3 +291,34 @@ def region_heights(values: np.ndarray, height: np.ndarray, regions: dict[str, in
         if inside.any() and not bool(np.all(rule(height[inside]))):
             broken.append(name)
     return seen, broken
+
+
+def structure_ids(sets: dict, protocol: str, part: str) -> list[int]:
+    """A CSpineSeg protocol's label IDs for its bodies or its discs: the plain label and, where TotalSpineSeg's
+    levels named them (multidataset.tss_levels), the per-level ones."""
+
+    prefix = f"{protocol}:{part}"
+    return [e["id"] for e in sets["ids"] if e["name"] == prefix or e["name"].startswith(prefix + " ")]
+
+
+def level_agreement(prediction: np.ndarray, target: np.ndarray, sets: dict, protocol: str = "cspineseg-expert",
+                    min_voxels: int = 50) -> tuple[int, int]:
+    """On an exam whose bodies carry TotalSpineSeg's levels: how many of its per-level bodies B names with the same
+    vertebra level, by the level B gives most of the body's voxels, and how many there are. (0, 0) when the exam
+    has none."""
+
+    prediction, target = np.asarray(prediction, dtype=np.int64), np.asarray(target, dtype=np.int64)
+    prefix = f"{protocol}:body "
+    agreed = checked = 0
+    for entry in sets["ids"]:
+        if not entry["name"].startswith(prefix):
+            continue
+        own = target == entry["id"]
+        if int(own.sum()) < min_voxels:
+            continue
+        given = VERTEBRA_INDEX[prediction[own]]
+        given = given[given >= 0]
+        checked += 1
+        if given.size and VERTEBRAE[int(np.bincount(given).argmax())] == entry["name"].removeprefix(prefix):
+            agreed += 1
+    return agreed, checked

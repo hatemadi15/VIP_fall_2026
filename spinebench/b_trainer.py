@@ -54,6 +54,7 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
     sampling_by = "protocol"  # or "dataset": the groups whose shares of the draws are set by sampling_power
     sampling_power = 0.5  # square-root sampling; 1.0 is nnU-Net's uniform draw over cases
     equal_weights = False  # True gives every protocol loss weight 1
+    sets_name = "label_sets.json"  # label_sets_agnostic.json reads CSpineSeg's per-level labels as plain
 
     # nnU-Net records a trainer's arguments by reading this signature, so it must be nnUNetTrainer's own.
     def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
@@ -66,9 +67,9 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
                                     ("SPINEBENCH_VAL_ITERATIONS", "num_val_iterations_per_epoch")):
             if os.environ.get(variable):
                 setattr(self, attribute, int(os.environ[variable]))
-        sets_file = Path(self.preprocessed_dataset_folder_base) / "label_sets.json"
+        sets_file = Path(self.preprocessed_dataset_folder_base) / self.sets_name
         if not sets_file.is_file():
-            raise RuntimeError(f"B's trainer needs {sets_file}: copy label_sets.json from the raw dataset folder")
+            raise RuntimeError(f"B's trainer needs {sets_file}: copy {self.sets_name} from the raw dataset folder")
         self.label_sets = json.loads(sets_file.read_text(encoding="utf-8"))
         if self.equal_weights:
             for protocol in self.label_sets["protocols"].values():
@@ -154,6 +155,14 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
         self.print_to_log_file("B: nnU-Net's 'Mean Validation Dice' above compares label IDs with fine classes and "
                                f"means nothing. For model choices: {summary['for_selection']}; every protocol: "
                                f"{summary['protocols']} ({summary['cases']} cases; validation/summary_b.json)")
+
+
+class nnUNetTrainer_spinebenchB_agnostic(nnUNetTrainer_spinebenchB):
+    """The fix of 2026-11-16 without TotalSpineSeg's levels: CSpineSeg's background by region and its bodies and
+    discs as C2 to T4, but every per-level CSpineSeg label read as plain body or disc (label_sets_agnostic.json).
+    Trained beside the default arm on the same data, which reads them by level."""
+
+    sets_name = "label_sets_agnostic.json"
 
 
 class nnUNetTrainer_spinebenchB_uniform(nnUNetTrainer_spinebenchB):

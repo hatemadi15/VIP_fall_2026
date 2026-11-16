@@ -112,7 +112,7 @@ def all_cases(tmp_path: Path, heldout: float = 0.5):
 def test_every_label_is_read_as_the_set_of_classes_it_may_stand_for() -> None:
     assert len(md.FINE) == 73 and md.FINE[:5] == ("background", "C1", "body_C2", "posterior_C2", "disc_C2-C3")
     ids = md.label_ids()
-    assert [i.id for i in ids] == list(range(len(ids))) and len(ids) == 115
+    assert [i.id for i in ids] == list(range(len(ids))) and len(ids) == 135
     regions = [i for i in ids if i.protocol == "cspineseg-expert" and i.name.split(":")[1].startswith("background")]
     assert len(regions) == 4 and all(i.background for i in regions)  # every region is background to the loss
     cspine = md.PROTOCOLS["cspineseg-expert"]
@@ -148,9 +148,9 @@ def test_b_writes_one_ras_dataset_with_label_ids_folds_by_group_and_held_out_tes
     assert problems == [] and not any(c.dataset == "spider" and c.source_id == "1_t1" for c in cases)
     summary = md.write_b_dataset(cases, tmp_path / "raw", 201, folds=2)
     folder = tmp_path / "raw" / "Dataset201_SpineB"
-    assert summary["not_written"] == 0 and summary["label_ids"] == 115
+    assert summary["not_written"] == 0 and summary["label_ids"] == 135
     dataset = json.loads((folder / "dataset.json").read_text())
-    assert sorted(dataset["labels"].values()) == list(range(115)) and dataset["labels"]["background"] == 0
+    assert sorted(dataset["labels"].values()) == list(range(135)) and dataset["labels"]["background"] == 0
     mapping = json.loads((folder / "case_id_mapping.json").read_text())
     sets = json.loads((folder / "label_sets.json").read_text())
     ids = {i["name"]: i for i in sets["ids"]}
@@ -551,3 +551,136 @@ def test_cspineseg_regions_split_the_background_by_height_in_millimetres() -> No
     assert (out[0, 0, 10:50] == regions["body"]).all()  # labels are untouched
     empty = md.cspineseg_regions(np.full((2, 2, 4), regions["background"]), affine, regions)
     assert (empty == regions["background bottom"]).all()  # no mask, no rule: the most permissive background
+
+
+
+def tss_column(levels: list[str], shape: tuple[int, int, int] = (4, 4, 80), height: int = 8, gap: int = 3):
+    """A CSpineSeg expert exam's plain body and disc IDs stacked on the third axis (superior), the head first, and
+    TotalSpineSeg's labels for the same structures, with the given levels."""
+
+    ids = md.level_ids(md.label_ids())
+    tss_value = {s.level: v for v, s in labelmaps.TOTALSPINESEG.labels.items() if s.level}
+    tss_disc = {s.level: v for v, s in labelmaps.TOTALSPINESEG.labels.items() if s.kind == "disc" and s.level}
+    values = np.zeros(shape, dtype=np.int64)
+    tss = np.zeros(shape, dtype=np.int64)
+    pieces = []
+    for k, level in enumerate(levels):
+        top = shape[2] - k * (height + gap)
+        values[:, :, top - height:top] = ids["body"]
+        tss[:, :, top - height:top] = tss_value[level]
+        below = md.VERTEBRAE[md.VERTEBRAE.index(level) + 1]
+        if k < len(levels) - 1:
+            values[:, :, top - height - gap:top - height] = ids["disc"]
+            tss[:, :, top - height - gap:top - height] = tss_disc[f"{level}-{below}"]
+        pieces.append((top - height, top))
+    return values, tss, ids, pieces
+
+
+def test_tss_levels_name_a_consistent_exams_bodies_and_discs() -> None:
+    values, tss, ids, pieces = tss_column(["C3", "C4", "C5", "C6"])
+    out, reason = md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)
+    assert reason is None
+    bottom, top = pieces[1]
+    assert (out[:, :, bottom:top] == ids["body C4"]).all()
+    assert (out[:, :, bottom - 3:bottom] == ids["disc C4-C5"]).all()
+
+
+def test_tss_levels_leave_an_inconsistent_exam_level_agnostic() -> None:
+    values, tss, ids, pieces = tss_column(["C3", "C5", "C6"])  # TotalSpineSeg skips C4
+    tss[values == ids["disc"]] = 0
+    values[values == ids["disc"]] = 0  # bodies only, so the gap is the one rule broken
+    out, reason = md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)
+    assert reason == "body levels not contiguous" and (out == values).all()
+    values, tss, ids, pieces = tss_column(["C3", "C4", "C5"])
+    bottom, top = pieces[0]
+    tss[:, :, bottom:bottom + 4] = {s.level: v for v, s in labelmaps.TOTALSPINESEG.labels.items() if s.level}["C4"]
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body across two levels"
+    values, tss, ids, _ = tss_column(["T3", "T4", "T5"])
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body outside C2 to T4"
+    values, tss, ids, _ = tss_column(["C3", "C4", "C5"])
+    flipped = tss[:, :, ::-1].copy()  # TotalSpineSeg's levels upside down
+    assert md.tss_levels(values, flipped, np.eye(4), ids, min_voxels=10)[1] in (
+        "body levels out of head-to-foot order", "a disc not between its bodies", "a body mostly outside TotalSpineSeg's vertebras")
+
+
+def test_tss_levels_accept_one_body_in_two_halves_at_the_same_height() -> None:
+    values, tss, ids, pieces = tss_column(["C3", "C4", "C5"])
+    bottom, top = pieces[1]
+    values[1:3, :, bottom:top] = 0  # C4's body in two halves, left and right, at one height
+    tss[1:3, :, bottom:top] = 0
+    out, reason = md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)
+    assert reason is None and (out[0, :, bottom:top] == ids["body C4"]).all() and (out[3, :, bottom:top] == ids["body C4"]).all()
+
+
+def test_label_sets_read_per_level_labels_in_their_group_and_agnostically_as_plain() -> None:
+    ids = md.label_ids()
+    levels, agnostic = md.label_sets(ids, md.PROTOCOLS, {}), md.label_sets(ids, md.PROTOCOLS, {}, agnostic=True)
+    by_name = {e["name"]: e for e in levels["ids"]}
+    plain = by_name["cspineseg-expert:body"]
+    assert by_name["cspineseg-expert:body C5"]["fine"] == [md.BODY["C5"]]
+    assert by_name["cspineseg-expert:body C5"]["group"] == plain["id"] and plain["group"] == plain["id"]
+    agnostic_by_name = {e["name"]: e for e in agnostic["ids"]}
+    assert agnostic_by_name["cspineseg-expert:body C5"]["fine"] == plain["fine"]
+    assert agnostic_by_name["whole-spine:disc C2-C3"]["fine"] == by_name["whole-spine:disc C2-C3"]["fine"]
+    assert by_name["whole-spine:C5"]["group"] == by_name["whole-spine:C5"]["id"]  # every other label is its own group
+
+
+def test_marginal_dice_counts_a_per_level_label_in_its_plain_labels_dice() -> None:
+    ids = md.label_ids()
+    levels, agnostic = md.label_sets(ids, md.PROTOCOLS, {}), md.label_sets(ids, md.PROTOCOLS, {}, agnostic=True)
+    id_of = {i.name: i.id for i in ids}
+    target = np.array([id_of["cspineseg-expert:body C5"], id_of["cspineseg-expert:body C6"]])
+    wrong_level = np.array([md.BODY["C5"], md.BODY["C5"]])  # the C6 body named C5
+    assert md.marginal_dice(wrong_level, target, levels) == {"cspineseg-expert:body": pytest.approx(2 / 3)}
+    assert md.marginal_dice(wrong_level, target, agnostic) == {"cspineseg-expert:body": 1.0}
+
+
+def test_the_losss_dice_matches_marginal_dice_with_per_level_groups() -> None:
+    torch = pytest.importorskip("torch")
+    from spinebench.marginal import MarginalLoss
+
+    ids = md.label_ids()
+    sets = md.label_sets(ids, md.PROTOCOLS, {})
+    id_of = {i.name: i.id for i in ids}
+    target = np.array([id_of["cspineseg-expert:body C5"], id_of["cspineseg-expert:body C6"], id_of["cspineseg-expert:disc"],
+                       id_of["cspineseg-expert:background"], id_of["cspineseg-expert:body"]])
+    prediction = np.array([md.BODY["C5"], md.BODY["C5"], md.DISC["C5-C6"], md.BODY["C7"], md.BODY["C3"]])
+    expected = md.marginal_dice(prediction, target, sets)
+    one_hot = torch.zeros(1, len(md.FINE), 1, 1, len(target))
+    one_hot[0, torch.tensor(prediction), 0, 0, torch.arange(len(target))] = 1.0
+    loss = MarginalLoss(sets, smooth=0.0)
+    dice = loss.dice(one_hot, torch.tensor(target).view(1, 1, 1, -1), None)
+    assert float(dice) == pytest.approx(np.mean(list(expected.values())), abs=1e-6)  # one protocol, weight 1
+
+
+def test_b_writes_totalspinesegs_levels_on_a_consistent_expert_exam_and_counts_the_rest(tmp_path: Path) -> None:
+    """tss_levels end to end: TotalSpineSeg's output, named after the exam's image, on the exam's own grid."""
+
+    values, tss, ids, _ = tss_column(["C3", "C4", "C5"], gap=4)  # discs of 64 voxels, over the writer's 50
+    mask = np.where(values == ids["body"], 1, np.where(values == ids["disc"], 2, 0)).astype(np.int16)
+    affine = np.diag([-1.0, -1.0, 1.0, 1.0])  # LPS-like, so B's writer must reorient TotalSpineSeg's output too
+    cases = []
+    for k, stem in enumerate(("exam-one", "exam-two")):
+        image = save(np.random.default_rng(k).random(mask.shape).astype(np.float32), affine, tmp_path / "img" / f"{stem}.nii.gz")
+        label = save(mask, affine, tmp_path / "msk" / f"{stem}_SEG.nii.gz")
+        cases.append(md.Case("cspineseg", f"series-{k}", f"patient:{k}", image, label, "cspineseg-expert", "train", "",
+                             stem, "expert"))
+    save(tss.astype(np.int16), affine, tmp_path / "tss" / "exam-one.nii.gz")  # exam-two has no TotalSpineSeg output
+    summary = md.write_b_dataset(cases, tmp_path / "raw", 201, folds=2, levels_dir=tmp_path / "tss")
+    assert summary["TotalSpineSeg levels"] == {"levels": 1, "no TotalSpineSeg output": 1}
+    folder = tmp_path / "raw" / summary["dataset"]
+    mapping = {m["source_id"]: m["case_id"] for m in json.loads((folder / "case_id_mapping.json").read_text())}
+    sets = json.loads((folder / "label_sets.json").read_text())
+    names = {e["id"]: e["name"] for e in sets["ids"]}
+    written = {names[int(v)] for v in np.unique(nib.load(str(folder / "labelsTr" / f"{mapping['series-0']}.nii.gz")).dataobj)}
+    assert {"cspineseg-expert:body C3", "cspineseg-expert:body C5", "cspineseg-expert:disc C4-C5"} <= written
+    plain = {names[int(v)] for v in np.unique(nib.load(str(folder / "labelsTr" / f"{mapping['series-1']}.nii.gz")).dataobj)}
+    assert "cspineseg-expert:body" in plain and not any(n.startswith("cspineseg-expert:body ") for n in plain)
+    agnostic = json.loads((folder / "label_sets_agnostic.json").read_text())
+    assert agnostic["levels"] == "agnostic" and sets["levels"] == "as labelled"
+
+
+def test_the_agnostic_arm_reads_its_own_label_sets() -> None:
+    assert kaggle.B_TRAINERS["b-agnostic"] == "nnUNetTrainer_spinebenchB_agnostic"
+    source = (ROOT / "spinebench" / "b_trainer.py").read_text(encoding="utf-8")
+    assert 'sets_name = "label_sets_agnostic.json"' in source and "Path(self.preprocessed_dataset_folder_base) / self.sets_name" in source
