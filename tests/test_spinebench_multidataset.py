@@ -112,7 +112,13 @@ def all_cases(tmp_path: Path, heldout: float = 0.5):
 def test_every_label_is_read_as_the_set_of_classes_it_may_stand_for() -> None:
     assert len(md.FINE) == 73 and md.FINE[:5] == ("background", "C1", "body_C2", "posterior_C2", "disc_C2-C3")
     ids = md.label_ids()
-    assert [i.id for i in ids] == list(range(len(ids))) and len(ids) == 109
+    assert [i.id for i in ids] == list(range(len(ids))) and len(ids) == 115
+    regions = [i for i in ids if i.protocol == "cspineseg-expert" and i.name.split(":")[1].startswith("background")]
+    assert len(regions) == 4 and all(i.background for i in regions)  # every region is background to the loss
+    cspine = md.PROTOCOLS["cspineseg-expert"]
+    assert md.BODY["T3"] not in cspine.sets["background"] and md.POSTERIOR["C4"] in cspine.sets["background"]
+    assert md.BODY["T3"] in cspine.sets["background bottom"] and md.C1 in cspine.sets["background above"]
+    assert cspine.sets["body"] == {md.BODY[v] for v in md.CSPINESEG_BODIES} and md.BODY["L2"] not in cspine.sets["body"]
     whole = md.PROTOCOLS["whole-spine"]
     assert whole.sets[whole.values[41]] == {md.C1} and whole.sets[whole.values[40]] == {md.BODY["C2"], md.POSTERIOR["C2"]}
     assert whole.values[224] == "disc C2-C3" and whole.values[92] == "S1" and whole.values[200] == "background"
@@ -121,10 +127,15 @@ def test_every_label_is_read_as_the_set_of_classes_it_may_stand_for() -> None:
     spider = md.PROTOCOLS["spider"]
     assert spider.values[1] == spider.values[25] == "vertebra" and spider.values[100] == "background"
     assert md.BODY["S1"] in spider.sets["background"]  # SPIDER leaves the sacrum unlabelled
-    background = md.PROTOCOLS["cspineseg-expert"].sets["background"]
-    may = ("C1", "posterior_C4", "body_T2", "disc_T1-T2", "body_L3")
-    may_not = ("body_C2", "body_T1", "disc_C2-C3", "disc_C7-T1")
-    assert all(md.INDEX[n] in background for n in may) and not any(md.INDEX[n] in background for n in may_not)
+    rules = {  # CSpineSeg's background by region (2026-11-16): what each may and may not be
+        "background": (("posterior_C4",), ("C1", "body_T2", "body_C2", "disc_C2-C3", "body_L3")),
+        "background above": (("C1",), ("posterior_C4", "body_C2", "disc_C2-C3")),
+        "background top": (("C1", "posterior_C2"), ("body_C2", "body_T2", "disc_C2-C3")),
+        "background bottom": (("posterior_C4", "body_T2", "disc_T1-T2", "body_L3"), ("C1", "body_C2", "disc_C2-C3")),
+    }
+    for region, (may, may_not) in rules.items():
+        allowed = md.PROTOCOLS["cspineseg-expert"].sets[region]
+        assert all(md.INDEX[n] in allowed for n in may) and not any(md.INDEX[n] in allowed for n in may_not), region
     table = md.value_table(whole, ids)
     labels = md.to_label_ids(np.array([0, 41, 224, 999, -3, 200]), table)
     names = [ids[v].name for v in labels]
@@ -137,9 +148,9 @@ def test_b_writes_one_ras_dataset_with_label_ids_folds_by_group_and_held_out_tes
     assert problems == [] and not any(c.dataset == "spider" and c.source_id == "1_t1" for c in cases)
     summary = md.write_b_dataset(cases, tmp_path / "raw", 201, folds=2)
     folder = tmp_path / "raw" / "Dataset201_SpineB"
-    assert summary["not_written"] == 0 and summary["label_ids"] == 109
+    assert summary["not_written"] == 0 and summary["label_ids"] == 115
     dataset = json.loads((folder / "dataset.json").read_text())
-    assert sorted(dataset["labels"].values()) == list(range(109)) and dataset["labels"]["background"] == 0
+    assert sorted(dataset["labels"].values()) == list(range(115)) and dataset["labels"]["background"] == 0
     mapping = json.loads((folder / "case_id_mapping.json").read_text())
     sets = json.loads((folder / "label_sets.json").read_text())
     ids = {i["name"]: i for i in sets["ids"]}
@@ -201,8 +212,8 @@ def test_b_output_scores_through_its_own_label_map() -> None:
 def test_marginal_dice_does_not_count_classes_a_voxel_may_be() -> None:
     sets = md.label_sets(md.label_ids(), md.PROTOCOLS, {})
     ids = {i["name"]: i["id"] for i in sets["ids"]}
-    target = np.array([ids["cspineseg-expert:body"], ids["cspineseg-expert:background"]])
-    allowed = np.array([md.BODY["C4"], md.BODY["T3"]])  # an unlabelled T3 body is allowed
+    target = np.array([ids["cspineseg-expert:body"], ids["cspineseg-expert:background bottom"]])
+    allowed = np.array([md.BODY["C4"], md.BODY["T3"]])  # below the annotated range, an unlabelled T3 body is allowed
     ruled_out = np.array([md.BODY["C4"], md.BODY["C5"]])  # a C5 body would have been labelled
     assert md.marginal_dice(allowed, target, sets) == {"cspineseg-expert:body": 1.0}
     assert md.marginal_dice(ruled_out, target, sets)["cspineseg-expert:body"] == pytest.approx(2 / 3)
@@ -416,11 +427,11 @@ def test_the_marginal_dice_term_rewards_allowed_classes_on_cspineseg_background(
         logits = torch.full((1, len(md.FINE), 1, 1, 2), -20.0)
         logits[0, md.BODY["C4"], 0, 0, 0] = 20.0  # the labelled body: right
         logits[0, md.INDEX[background_guess], 0, 0, 1] = 20.0  # the background voxel
-        target = torch.tensor([[[[[ids["cspineseg-expert:body"], ids["cspineseg-expert:background"]]]]]])
+        target = torch.tensor([[[[[ids["cspineseg-expert:body"], ids["cspineseg-expert:background bottom"]]]]]])
         return float(loss(logits, target))
 
-    # Mean over CSpineSeg's two labels; disc, absent and not predicted, scores 1. T3 may be unlabelled, so no false
-    # positive; C5 would have been labelled, so body Dice is 2 / 3.
+    # Mean over CSpineSeg's two labels; disc, absent and not predicted, scores 1. Below the annotated range T3 may be
+    # unlabelled, so no false positive; C5 would have been labelled, so body Dice is 2 / 3.
     assert dice_loss("body_T3") == pytest.approx(-1.0, abs=1e-4)
     assert dice_loss("body_C5") == pytest.approx(-(2 / 3 + 1) / 2, abs=1e-4)
     assert dice_loss("posterior_C4") == pytest.approx(-1.0, abs=1e-4)
@@ -519,3 +530,24 @@ def test_b_data_saves_its_test_images_when_no_test_case_has_labels(tmp_path: Pat
     labelled = md.write_b_dataset(held_out, tmp_path / "held" / "raw", 201, folds=2)
     assert kaggle.keep_test_files(tmp_path / "held" / "raw" / labelled["dataset"],
                                   tmp_path / "held" / "keep") == ["imagesTs", "labelsTs"]
+
+
+def test_cspineseg_regions_split_the_background_by_height_in_millimetres() -> None:
+    """The 2026-11-16 fix: above the annotated range background or C1; in its top 20 mm also posterior bone; inside
+    only background or posterior bone; in its bottom 10 mm and below also lower bodies and discs."""
+
+    ids = md.label_ids()
+    regions = md.region_ids(ids)["cspineseg-expert"]
+    affine = np.diag([1.0, 1.0, 2.0, 1.0])  # 2 mm voxels along the third axis, which points superior
+    values = np.full((2, 2, 60), regions["background"], dtype=np.int64)
+    values[0, 0, 10:50] = regions["body"]  # the annotated range: heights 20 to 98 mm
+    out = md.cspineseg_regions(values, affine, regions)
+    column = out[1, 1]  # a background column beside the range
+    height = 2.0 * np.arange(60)
+    assert (column[height > 98] == regions["background above"]).all()
+    assert (column[(height <= 98) & (height > 78)] == regions["background top"]).all()
+    assert (column[(height < 30)] == regions["background bottom"]).all()
+    assert (column[(height >= 30) & (height <= 78)] == regions["background"]).all()
+    assert (out[0, 0, 10:50] == regions["body"]).all()  # labels are untouched
+    empty = md.cspineseg_regions(np.full((2, 2, 4), regions["background"]), affine, regions)
+    assert (empty == regions["background bottom"]).all()  # no mask, no rule: the most permissive background
