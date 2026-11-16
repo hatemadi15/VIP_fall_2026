@@ -10,6 +10,9 @@
 - whole_spine_scores: one whole-spine subject's mean per-level Dice, its level-agnostic Dice (every vertebra one
   class, every disc another) and, for each vertebra, the level B gave most of it, so a level shift shows as a high
   level-agnostic and a low per-level Dice.
+- class_counts, class_groups and level_order: which of B's classes fill a reference structure, and whether the
+  vertebra levels B gives run head to foot, so a wrong naming of CSpineSeg's levels, which marginal Dice cannot see
+  (CSpineSeg's labels are a body or a disc of any level), shows up.
 
 Every function takes arrays and label_sets.json's dict and returns numbers: no names, so the caller decides what
 is printed. Run them on Kaggle with the b-audit stage; per-case tables stay in the notebook's output.
@@ -47,7 +50,11 @@ VERTEBRA_INDEX, DISC_INDEX = _levels()
 
 
 def _provenance(row: dict) -> str:
-    return row.get("stratum") or row.get("protocol", "").rsplit("-", 1)[-1]
+    """"expert" or "silver" for a CSpineSeg case. The split manifest calls silver masks "model-generated", and a
+    training case's protocol says cspineseg-expert or cspineseg-silver."""
+
+    value = row.get("stratum") or row.get("protocol", "").removeprefix("cspineseg-")
+    return "expert" if value == "expert" else "silver"
 
 
 def split_audit(mapping: list[dict], fold: int = 0) -> dict:
@@ -182,3 +189,52 @@ def dropping_largest(differences: list[float], most: int = 3) -> list[float]:
 
     ordered = sorted(differences, reverse=True)
     return [float(np.mean(ordered[k:])) for k in range(0, min(most, len(ordered) - 1) + 1)]
+
+
+def class_counts(prediction: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """How many voxels inside mask B gave each fine class."""
+
+    return np.bincount(np.asarray(prediction, dtype=np.int64)[mask], minlength=len(FINE))[:len(FINE)]
+
+
+def class_groups(counts: np.ndarray) -> dict[str, int]:
+    """Fine-class voxel counts by kind: background, C1, posterior elements, bodies of C2 to T1 (CSpineSeg's
+    annotated range), of T2 to T12 and of L1 to S1, discs from C2-C3 to C7-T1 and below."""
+
+    groups: dict[str, int] = {}
+    for value, name in enumerate(FINE):
+        if name in ("background", "C1"):
+            group = name
+        elif name.startswith("posterior_"):
+            group = "posterior elements"
+        elif name.startswith("body_"):
+            level = name.removeprefix("body_")
+            group = ("bodies C2-T1" if BODY[level] in CSPINESEG_BODIES else
+                     "bodies T2-T12" if level.startswith("T") else "bodies L1-S1")
+        else:
+            group = "discs C2-C3 to C7-T1" if DISC[name.removeprefix("disc_")] in CSPINESEG_DISCS else "discs below T1"
+        groups[group] = groups.get(group, 0) + int(counts[value])
+    return groups
+
+
+def level_order(prediction: np.ndarray, mask: np.ndarray, min_voxels: int = 100) -> float | None:
+    """Whether the vertebra levels B gives inside mask run head to foot: the correlation between each level's index
+    (C1 = 0, counting down) and its mean height on the third voxel axis, which RAS order makes superior. Named in
+    the right order, lower levels sit lower and the correlation is near -1; near +1, B names them upside down.
+    None with fewer than three levels of min_voxels voxels."""
+
+    levels = VERTEBRA_INDEX[np.asarray(prediction, dtype=np.int64)]
+    inside = mask & (levels >= 0)
+    if not inside.any():
+        return None
+    height = np.nonzero(inside)[2]
+    named = levels[inside]
+    counts = np.bincount(named, minlength=len(VERTEBRAE))
+    sums = np.bincount(named, weights=height, minlength=len(VERTEBRAE))
+    present = np.nonzero(counts >= min_voxels)[0]
+    if present.size < 3:
+        return None
+    heights = sums[present] / counts[present]
+    if np.ptp(heights) == 0:  # every level at one height: no order to read
+        return None
+    return float(np.corrcoef(present, heights)[0, 1])

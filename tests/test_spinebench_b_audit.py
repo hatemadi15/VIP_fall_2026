@@ -19,9 +19,13 @@ ID = {i.name: i.id for i in IDS}
 
 
 def row(case: str, dataset: str, group: str, fold: int | None, split: str = "train", provenance: str = "") -> dict:
+    """A case_id_mapping.json row. CSpineSeg's stratum is the split manifest's provenance, which calls silver masks
+    "model-generated"."""
+
     protocol = f"cspineseg-{provenance}" if dataset == "cspineseg" and split == "train" else ""
+    stratum = {"expert": "expert", "silver": "model-generated"}.get(provenance, "")
     return {"case_id": case, "dataset": dataset, "group": group, "fold": fold, "split": split,
-            "stratum": provenance, "protocol": protocol}
+            "stratum": stratum, "protocol": protocol}
 
 
 def clean_mapping() -> list[dict]:
@@ -174,7 +178,39 @@ def test_b_audit_stage_scores_both_arms_and_names_no_subject(tmp_path: Path, mon
     assert "b, plain Dice per exam: mean 1.0000" in log
     assert "whole-spine subject 1: b per-level" in log and "sub-ws01" not in log
     assert "whole-spine subjects in fold 0: 1; scored: 1" in log
+    assert "b, what B called CSpineSeg's reference bodies: background 0.0%" not in log
+    assert "b, what B called CSpineSeg's reference bodies: bodies C2-T1 100.0%" in log
+    assert "CSpineSeg, b: B's vertebra levels run head to foot" in log
     out = tmp_path / "working" / "b_audit"
     assert json.loads((out / "split_audit.json").read_text())["clean"] is True
     assert "B_0002" in (out / "whole_spine.csv").read_text()
     assert (out / "cspineseg_expert.csv").read_text().count("B_0001") == 2
+
+
+def column(order: list[str], shape: tuple[int, int, int] = (3, 3, 40), height: int = 8) -> tuple[np.ndarray, np.ndarray]:
+    """Bodies stacked on the third axis, which RAS makes superior: the first named level at the top."""
+
+    mask = np.zeros(shape, dtype=bool)
+    prediction = np.zeros(shape, dtype=np.int64)
+    for k, level in enumerate(order):
+        top = shape[2] - k * (height + 2)
+        mask[:, :, top - height:top] = True
+        prediction[:, :, top - height:top] = md.BODY[level]
+    return prediction, mask
+
+
+def test_level_order_reads_whether_levels_run_head_to_foot() -> None:
+    right, mask = column(["C3", "C4", "C5", "C6"])
+    assert audit.level_order(right, mask, min_voxels=10) == pytest.approx(-1.0)
+    upside_down, _ = column(["C6", "C5", "C4", "C3"])
+    assert audit.level_order(upside_down, mask, min_voxels=10) == pytest.approx(1.0)
+    two, two_mask = column(["C3", "C4"])
+    assert audit.level_order(two, two_mask, min_voxels=10) is None  # fewer than three levels
+
+
+def test_class_groups_sort_bodies_by_range() -> None:
+    prediction, mask = column(["C7", "T1", "T2", "L1"])
+    groups = audit.class_groups(audit.class_counts(prediction, mask))
+    block = 3 * 3 * 8
+    assert (groups["bodies C2-T1"], groups["bodies T2-T12"], groups["bodies L1-S1"]) == (2 * block, block, block)
+    assert groups["background"] == 0 and groups["discs C2-C3 to C7-T1"] == 0
