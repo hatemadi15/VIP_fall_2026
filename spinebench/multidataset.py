@@ -6,9 +6,10 @@ its posterior elements and the disc below it. A dataset's label is read as the s
 for, so no protocol is converted into another; the marginal loss (spinebench.marginal) only asks the model to
 put its probability inside that set.
 
-- CSpineSeg labels bodies (1) and discs (2), from C2 down; the masks reach about T2-T3 (a 2026-11-16 check of all
-  1,178 training exams: median craniocaudal extent 179 mm, 8-9 discs). Its bodies and discs may take levels C2 to
-  CSPINESEG_LAST only. Its background is read by where it lies (cspineseg_regions): above the annotated range,
+- CSpineSeg labels bodies (1) and discs (2), from C2 down; the masks reach about T2-T4 (a 2026-11-16 check of all
+  1,178 training exams: median craniocaudal extent 179 mm, 8-9 discs), and T5 to T7 in a sixth of the expert exams
+  (TotalSpineSeg's levels). Its bodies and discs may take levels C2 to CSPINESEG_LAST only. Its background is
+  read by where it lies (cspineseg_regions): above the annotated range,
   background or C1; in its top TOP_MM, also posterior elements, as C1's arch lies beside the dens; inside, only
   background or posterior elements, never a body; in its bottom BOTTOM_MM and below, also lower bodies and discs,
   left unlabelled there. Before that fix (B2, 2026-11-16), every background voxel could be any lower body, and B
@@ -77,7 +78,8 @@ class Protocol:
         return next(iter(self.sets))
 
 
-CSPINESEG_LAST = "T4"  # the lowest level a CSpineSeg body may take; its disc below is the lowest disc
+CSPINESEG_LAST = "T8"  # the lowest level a CSpineSeg body may take; its disc below is the lowest disc (a supervisor's
+# review, 2026-11-16: TotalSpineSeg puts the lowest annotated body at T5 to T7 in 68 of the 414 expert exams)
 TOP_MM, BOTTOM_MM = 20.0, 10.0  # the margins of the annotated range where C1, or lower bodies, may lie
 CSPINESEG_BODIES = tuple(VERTEBRAE[VERTEBRAE.index("C2"):VERTEBRAE.index(CSPINESEG_LAST) + 1])
 CSPINESEG_DISCS = tuple(DISCS[:DISCS.index(f"{CSPINESEG_LAST}-{VERTEBRAE[VERTEBRAE.index(CSPINESEG_LAST) + 1]}") + 1])
@@ -540,11 +542,18 @@ def level_ids(ids: list[LabelID], protocol: str = "cspineseg-expert") -> dict[st
 
 
 def tss_levels(values: np.ndarray, tss: np.ndarray, affine: np.ndarray, ids: dict[str, int], coverage: float = 0.5,
-               purity: float = 0.9, min_voxels: int = 50) -> tuple[np.ndarray, str | None]:
+               purity: float = 0.9, min_voxels: int = 50, spill: float = 0.25) -> tuple[np.ndarray, str | None]:
     """One CSpineSeg expert exam's body and disc pieces named with TotalSpineSeg's levels, on the same grid, when
     the exam is consistent (a supervisor's review, 2026-11-16); else the labels unchanged and why not. Consistent:
     - every piece of at least min_voxels is mostly TotalSpineSeg's structure of the same kind (coverage);
-    - one level holds at least purity of it, and lies in C2 to T4 (bodies) or C2-C3 to T4-T5 (discs);
+    - a disc piece holds one level, with at least purity of it;
+    - a body piece holds one body per level, as CSpineSeg's masks often join neighbouring bodies into one piece:
+      each level that holds at least `spill` of the piece's largest level is one of its bodies, and the piece is
+      cut between them, each voxel going to the nearest; the smaller levels are spill and join the nearest body.
+      Its bodies hold at least purity of it together, their levels are contiguous, and CSpineSeg's own disc of
+      each level between two of them is there, so the cut follows an annotated disc, not a split in one body;
+    - the levels lie in CSpineSeg's range, C2 to T8 (bodies) or C2-C3 to T8-T9 (discs), and no body reaches below
+      it, even as spill: an exam whose masks reach further, such as the one that reaches T10, stays level-agnostic;
     - each kind's levels are contiguous and run head to foot; pieces share a level only at the same height, as
       halves of one body do;
     - each disc lies between its two bodies.
@@ -555,52 +564,78 @@ def tss_levels(values: np.ndarray, tss: np.ndarray, affine: np.ndarray, ids: dic
     from .labelmaps import TOTALSPINESEG, world_axis
 
     height = np.broadcast_to(world_axis(values.shape, affine, 2), values.shape)
+    spacing = np.linalg.norm(np.asarray(affine, dtype=np.float64)[:3, :3], axis=0)
     structure = ndimage.generate_binary_structure(3, 1)
-    plan = []
+    plan, cuts = [], []
+
+    def below(level: str) -> bool:  # a vertebra below CSpineSeg's range, such as T10, L6 or the sacrum
+        return level not in VERTEBRAE or VERTEBRAE.index(level) > VERTEBRAE.index(CSPINESEG_LAST)
+
     for kind, label, names in (("vertebra", "body", CSPINESEG_BODIES), ("disc", "disc", CSPINESEG_DISCS)):
         named = {v: s.level for v, s in TOTALSPINESEG.labels.items() if s.kind == kind and s.level}
         pieces, count = ndimage.label(values == ids[label], structure=structure)
         sizes = np.bincount(pieces.ravel(), minlength=count + 1)
-        for piece in range(1, count + 1):
-            if sizes[piece] < min_voxels:
+        for piece, box in enumerate(ndimage.find_objects(pieces), start=1):
+            if box is None or sizes[piece] < min_voxels:
                 continue
-            inside = pieces == piece
-            hits = tss[inside]
+            inside, local = pieces[box] == piece, tss[box]
+            hits = local[inside]
             hits = hits[np.isin(hits, list(named))]
             if hits.size < coverage * sizes[piece]:
                 return values, f"a {label} mostly outside TotalSpineSeg's {kind}s"
             found, counts = np.unique(hits, return_counts=True)
-            if counts.max() < purity * hits.size:
+            if label == "disc":
+                bodies = [int(found[np.argmax(counts)])]
+            else:
+                bodies = [int(v) for v, c in zip(found, counts) if c >= max(spill * counts.max(), min_voxels)]
+            if counts[np.isin(found, bodies)].sum() < purity * hits.size:
                 return values, f"a {label} across two levels"
-            level = named[int(found[np.argmax(counts)])]
-            if level not in names:
-                return values, f"a {label} outside C2 to T4"
-            h = height[inside]
-            plan.append((inside, label, level, float(h.max()), float(h.min()), float(h.mean())))
-    if not any(p[1] == "body" for p in plan):
+            if any(named[v] not in names for v in bodies):
+                return values, f"a {label} outside C2 to {CSPINESEG_LAST}"
+            if label == "body" and any(c >= min_voxels and below(named[int(v)]) for v, c in zip(found, counts)):
+                return values, f"a body reaching below {CSPINESEG_LAST}"
+            index = sorted(names.index(named[v]) for v in bodies)
+            if index != list(range(index[0], index[0] + len(index))):
+                return values, "a body across levels not contiguous"
+            cuts += [f"{names[i]}-{names[i + 1]}" for i in index[:-1]]
+            if len(bodies) == 1:
+                parts = {bodies[0]: inside}
+            else:  # cut the piece between its bodies: each voxel to the nearest voxel of one of them
+                seed = np.zeros(inside.shape, dtype=np.int64)
+                for k, v in enumerate(bodies, start=1):
+                    seed[inside & (local == v)] = k
+                _, nearest = ndimage.distance_transform_edt(seed == 0, sampling=spacing, return_indices=True)
+                cut = seed[tuple(nearest)]
+                parts = {v: inside & (cut == k) for k, v in enumerate(bodies, start=1)}
+            for v, part in parts.items():
+                h = height[box][part]
+                plan.append((box, part, label, named[v], float(h.max()), float(h.min()), float(h.mean())))
+    if not any(p[2] == "body" for p in plan):
         return values, "no body"
+    if not set(cuts) <= {p[3] for p in plan if p[2] == "disc"}:
+        return values, "a body piece across levels with no disc between them"
     for label, order in (("body", VERTEBRAE), ("disc", DISCS)):
-        mine = sorted((p for p in plan if p[1] == label), key=lambda p: -p[5])  # head first
-        index = [order.index(p[2]) for p in mine]
+        mine = sorted((p for p in plan if p[2] == label), key=lambda p: -p[6])  # head first
+        index = [order.index(p[3]) for p in mine]
         if index and sorted(set(index)) != list(range(min(index), max(index) + 1)):
             return values, f"{label} levels not contiguous"
-        for (_, _, a, a_top, a_bottom, _), (_, _, b, b_top, b_bottom, _) in zip(mine, mine[1:]):
+        for (*_, a, a_top, a_bottom, _), (*_, b, b_top, b_bottom, _) in zip(mine, mine[1:]):
             if order.index(b) < order.index(a):
                 return values, f"{label} levels out of head-to-foot order"
             if b == a and not (b_top >= a_bottom and a_top >= b_bottom):
                 return values, f"one {label} level at two heights"
-    bodies: dict[str, list[float]] = {}
-    for _, label, level, _, _, mean in plan:
+    bodies_at: dict[str, list[float]] = {}
+    for *_, label, level, _, _, mean in plan:
         if label == "body":
-            bodies.setdefault(level, []).append(mean)
-    for _, label, level, _, _, mean in plan:
+            bodies_at.setdefault(level, []).append(mean)
+    for *_, label, level, _, _, mean in plan:
         if label == "disc":
             upper, lower = level.split("-")
-            if (upper in bodies and mean >= min(bodies[upper])) or (lower in bodies and mean <= max(bodies[lower])):
+            if (upper in bodies_at and mean >= min(bodies_at[upper])) or (lower in bodies_at and mean <= max(bodies_at[lower])):
                 return values, "a disc not between its bodies"
     out = np.asarray(values).copy()
-    for inside, label, level, *_ in plan:
-        out[inside] = ids[f"{label} {level}"]
+    for box, part, label, level, *_ in plan:
+        out[box][part] = ids[f"{label} {level}"]
     return out, None
 
 
