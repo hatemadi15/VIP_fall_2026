@@ -159,7 +159,7 @@ class nnUNetTrainer_spinebenchB(nnUNetTrainer):
 
 class nnUNetTrainer_spinebenchB_agnostic(nnUNetTrainer_spinebenchB):
     """The fix of 2026-11-16 without TotalSpineSeg's levels: CSpineSeg's background by region and its bodies and
-    discs as C2 to T4, but every per-level CSpineSeg label read as plain body or disc (label_sets_agnostic.json).
+    discs as C2 to T8, but every per-level CSpineSeg label read as plain body or disc (label_sets_agnostic.json).
     Trained beside the default arm on the same data, which reads them by level."""
 
     sets_name = "label_sets_agnostic.json"

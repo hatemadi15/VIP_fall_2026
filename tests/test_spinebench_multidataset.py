@@ -112,7 +112,7 @@ def all_cases(tmp_path: Path, heldout: float = 0.5):
 def test_every_label_is_read_as_the_set_of_classes_it_may_stand_for() -> None:
     assert len(md.FINE) == 73 and md.FINE[:5] == ("background", "C1", "body_C2", "posterior_C2", "disc_C2-C3")
     ids = md.label_ids()
-    assert [i.id for i in ids] == list(range(len(ids))) and len(ids) == 135
+    assert [i.id for i in ids] == list(range(len(ids))) and len(ids) == 143
     regions = [i for i in ids if i.protocol == "cspineseg-expert" and i.name.split(":")[1].startswith("background")]
     assert len(regions) == 4 and all(i.background for i in regions)  # every region is background to the loss
     cspine = md.PROTOCOLS["cspineseg-expert"]
@@ -148,9 +148,9 @@ def test_b_writes_one_ras_dataset_with_label_ids_folds_by_group_and_held_out_tes
     assert problems == [] and not any(c.dataset == "spider" and c.source_id == "1_t1" for c in cases)
     summary = md.write_b_dataset(cases, tmp_path / "raw", 201, folds=2)
     folder = tmp_path / "raw" / "Dataset201_SpineB"
-    assert summary["not_written"] == 0 and summary["label_ids"] == 135
+    assert summary["not_written"] == 0 and summary["label_ids"] == 143
     dataset = json.loads((folder / "dataset.json").read_text())
-    assert sorted(dataset["labels"].values()) == list(range(135)) and dataset["labels"]["background"] == 0
+    assert sorted(dataset["labels"].values()) == list(range(143)) and dataset["labels"]["background"] == 0
     mapping = json.loads((folder / "case_id_mapping.json").read_text())
     sets = json.loads((folder / "label_sets.json").read_text())
     ids = {i["name"]: i for i in sets["ids"]}
@@ -592,15 +592,47 @@ def test_tss_levels_leave_an_inconsistent_exam_level_agnostic() -> None:
     out, reason = md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)
     assert reason == "body levels not contiguous" and (out == values).all()
     values, tss, ids, pieces = tss_column(["C3", "C4", "C5"])
-    bottom, top = pieces[0]
+    bottom, _ = pieces[0]
     tss[:, :, bottom:bottom + 4] = {s.level: v for v, s in labelmaps.TOTALSPINESEG.labels.items() if s.level}["C4"]
-    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body across two levels"
-    values, tss, ids, _ = tss_column(["T3", "T4", "T5"])
-    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body outside C2 to T4"
+    # Half of C3's body is C4 to TotalSpineSeg, and so is the next body: C4 at two heights.
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "one body level at two heights"
+    values, tss, ids, _ = tss_column(["T7", "T8", "T9"])
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body outside C2 to T8"
+    values, tss, ids, pieces = tss_column(["T6", "T7", "T8"])
+    tss[0:2, :, pieces[2][0]] = {s.level: v for v, s in labelmaps.TOTALSPINESEG.labels.items() if s.level}["T9"]
+    # 8 of T8's 128 voxels in T9: spill, but below CSpineSeg's range, so the exam stays level-agnostic
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=5)[1] == "a body reaching below T8"
     values, tss, ids, _ = tss_column(["C3", "C4", "C5"])
     flipped = tss[:, :, ::-1].copy()  # TotalSpineSeg's levels upside down
     assert md.tss_levels(values, flipped, np.eye(4), ids, min_voxels=10)[1] in (
         "body levels out of head-to-foot order", "a disc not between its bodies", "a body mostly outside TotalSpineSeg's vertebras")
+
+
+def test_tss_levels_cut_a_piece_that_joins_two_bodies_between_them() -> None:
+    values, tss, ids, pieces = tss_column(["C3", "C4", "C5"])
+    (c4_bottom, c4_top), (c3_bottom, _) = pieces[1], pieces[0]
+    values[:, 0, c4_top:c3_bottom] = ids["body"]  # CSpineSeg's C3 and C4 touch along the disc's front edge
+    out, reason = md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)
+    assert reason is None
+    assert (out[:, :, c3_bottom:c3_bottom + 8] == ids["body C3"]).all() and (out[:, :, c4_bottom:c4_top] == ids["body C4"]).all()
+    bridge = out[:, 0, c4_top:c3_bottom]
+    assert np.isin(bridge, [ids["body C3"], ids["body C4"]]).all()  # each voxel to the nearer body
+    assert (out[:, 1:, c4_top:c3_bottom] == ids["disc C3-C4"]).all()
+
+
+def test_tss_levels_let_a_little_spill_join_its_body_but_not_a_skipped_level() -> None:
+    tss_value = {s.level: v for v, s in labelmaps.TOTALSPINESEG.labels.items() if s.level}
+    values, tss, ids, pieces = tss_column(["C3", "C4", "C5"])
+    bottom, top = pieces[2]
+    tss[0:2, :, bottom] = tss_value["C6"]  # 8 of C5's 128 voxels: spill into the next vertebra
+    out, reason = md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)
+    assert reason is None and (out[:, :, bottom:top] == ids["body C5"]).all()
+    tss[:, :, bottom:bottom + 4] = tss_value["C7"]  # half of C5's body two levels down
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body across levels not contiguous"
+    values, tss, ids, pieces = tss_column(["C3", "C4", "C5"])
+    bottom, top = pieces[2]
+    tss[:, :, bottom:bottom + 2] = tss_value["C6"]  # a quarter of C5 is C6 to TotalSpineSeg, with no disc between
+    assert md.tss_levels(values, tss, np.eye(4), ids, min_voxels=10)[1] == "a body piece across levels with no disc between them"
 
 
 def test_tss_levels_accept_one_body_in_two_halves_at_the_same_height() -> None:
