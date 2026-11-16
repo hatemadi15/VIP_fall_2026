@@ -385,18 +385,34 @@ def nnunet_env(raw: Path, preprocessed: Path, results: Path, processes: int | No
     return env
 
 
-def stage_nnunet_prepare(subset: str = "gold", dataset_id: int = 101, limit: int | None = None) -> None:
+def stage_nnunet_prepare(subset: str = "gold", dataset_id: int = 101, limit: int | None = None,
+                         folds_from_b: bool = False) -> None:
+    """An in-domain CSpineSeg dataset for nnU-Net: subset picks the exams (nnunet.SUBSETS). folds_from_b takes the
+    folds, and the training exams, from B's case mapping instead (attach spinebench-b-data or b-prepare's part 1),
+    for in-domain models on B's split: subset "development" (expert exams, gold-only) or "development+silver" (B's
+    CSpineSeg exams, gold and silver), with their own dataset IDs, such as 111 and 112."""
+
     from .nnunet import SUBSETS, select, write_dataset
 
     pip(NNUNET)
     rows = manifest()
+    folds = None
+    if folds_from_b:
+        mapping_path = first(f"nnUNet_raw/Dataset{B_DATASET_ID:03d}_*/case_id_mapping.json", depth=6)
+        if mapping_path is None:
+            raise SystemExit("Attach B's data (spinebench-b-data, or b-prepare's part 1): its case_id_mapping.json "
+                             "holds B's folds.")
+        folds = {m["source_id"]: int(m["fold"]) for m in json.loads(mapping_path.read_text(encoding="utf-8"))
+                 if m["dataset"] == "cspineseg" and m["split"] == "train"}
+        log(f"folds from B's case mapping: {len(folds)} CSpineSeg exams")
     if limit:  # smoke test: a few training exams and two test exams
         train, test = select(rows, subset)
         keep = {r["series_submitter_id"] for r in train[:limit] + test[:2]}
         rows = [r for r in rows if r["series_submitter_id"] in keep]
     raw = SCRATCH / "nnUNet_raw"
     try:
-        summary = write_dataset(rows, cspineseg_root(), raw, subset, dataset_id)
+        summary = write_dataset(rows, cspineseg_root(), raw, subset, dataset_id,
+                                name=f"{SUBSETS[subset]}BFolds" if folds_from_b else None, folds=folds)
     except SystemExit as error:  # it names the exams; keep them out of the log
         write_csv([{"problem": line.strip()} for line in str(error).splitlines()[1:]], WORKING / "nnunet_problems.csv")
         raise SystemExit(f"{str(error).splitlines()[0]} They are listed in nnunet_problems.csv in this version's output.") from None
@@ -405,7 +421,7 @@ def stage_nnunet_prepare(subset: str = "gold", dataset_id: int = 101, limit: int
     env = nnunet_env(raw, preprocessed, WORKING / "nnUNet_results")
     subprocess.run(["nnUNetv2_plan_and_preprocess", "-d", str(dataset_id), "-pl", PLANNER, "-c", CONFIGURATION,
                     "-np", "4", "--verify_dataset_integrity"], check=True, env=env)
-    name = f"Dataset{dataset_id:03d}_{SUBSETS[subset]}"
+    name = f"Dataset{dataset_id:03d}_{SUBSETS[subset]}{'BFolds' if folds_from_b else ''}"
     shutil.copy2(raw / name / "splits_final.json", preprocessed / name / "splits_final.json")
     keep = WORKING / "nnUNet_raw" / name  # for nnunet-predict: the test images and the case mapping
     shutil.copytree(raw / name / "imagesTs", keep / "imagesTs", dirs_exist_ok=True)

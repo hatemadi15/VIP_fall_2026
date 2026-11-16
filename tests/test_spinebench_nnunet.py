@@ -130,3 +130,20 @@ def test_masks_on_their_images_grid_get_its_header(tmp_path: Path) -> None:
     save(labels, mask_path, slice_off)
     with pytest.raises(SystemExit, match="not rounding"):
         nnunet.write_dataset(rows, tmp_path / "kaggle", tmp_path / "raw2", "gold", 102)
+
+
+def test_write_dataset_takes_given_folds_and_only_their_exams(tmp_path: Path) -> None:
+    """An in-domain model on B's split: B's folds per series, and only the exams B has."""
+
+    kaggle_copy(tmp_path / "kaggle", MANIFEST)
+    folds = {"000003": 0, "000004": 0, "000005": 1, "000006": 1}  # 000007 is not in B's data
+    summary = nnunet.write_dataset(MANIFEST, tmp_path / "kaggle", tmp_path / "raw", "development+silver", 112,
+                                   name="CSpineSegDevSilverBFolds", folds=folds)
+    assert summary["training"] == 4 and summary["training exams without a given fold, left out"] == 1
+    folder = tmp_path / "raw" / "Dataset112_CSpineSegDevSilverBFolds"
+    mapping = {m["case_id"]: m["series_submitter_id"] for m in json.loads((folder / "case_id_mapping.json").read_text())
+               if m["split"] == "train"}
+    splits = json.loads((folder / "splits_final.json").read_text())
+    assert len(splits) == 2
+    assert sorted(mapping[c] for c in splits[0]["val"]) == ["000003", "000004"]  # one patient's exams stay together
+    assert sorted(mapping[c] for c in splits[0]["train"]) == ["000005", "000006"]
