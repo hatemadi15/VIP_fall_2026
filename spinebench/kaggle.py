@@ -48,7 +48,8 @@ NNUNET = "nnunetv2==2.8.1"
 PLANS, PLANNER, CONFIGURATION = "nnUNetResEncUNetMPlans", "nnUNetPlannerResEncM", "3d_fullres"
 TRAINER = "nnUNetTrainer_spinebench"
 # B's trainer and its ablation arms (spinebench/b_trainer.py), by the name a stage's "trainer" option takes.
-B_TRAINERS = {"b": "nnUNetTrainer_spinebenchB", "b-uniform": "nnUNetTrainer_spinebenchB_uniform",
+B_TRAINERS = {"b": "nnUNetTrainer_spinebenchB", "b-agnostic": "nnUNetTrainer_spinebenchB_agnostic",
+              "b-uniform": "nnUNetTrainer_spinebenchB_uniform",
               "b-perdataset": "nnUNetTrainer_spinebenchB_perdataset",
               "b-equalweights": "nnUNetTrainer_spinebenchB_equalweights",
               "b-token": "nnUNetTrainer_spinebenchB_token"}
@@ -493,14 +494,15 @@ def keep_test_files(folder: Path, keep: Path) -> list[str]:
         if (folder / sub).is_dir():
             shutil.copytree(folder / sub, keep / sub, dirs_exist_ok=True)
             copied.append(sub)
-    for file in ("dataset.json", "case_id_mapping.json", "splits_final.json", "label_sets.json"):
-        shutil.copy2(folder / file, keep / file)
+    for file in ("dataset.json", "case_id_mapping.json", "splits_final.json", "label_sets.json", "label_sets_agnostic.json"):
+        if (folder / file).exists():
+            shutil.copy2(folder / file, keep / file)
     return copied
 
 
 def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None, heldout: float = 0.0,
                     spider_series: tuple[str, ...] = ("t2",), limit: int | None = None, workers: int = 4,
-                    naive: bool = False) -> None:
+                    naive: bool = False, tss_levels: bool = False) -> None:
     """B's nnU-Net data (plan, Section 5.3; spinebench.multidataset): CSpineSeg's development and silver exams,
     whole-spine (folds by subject), spine-generic (folds by site group, balanced over vendors) and SPIDER's public T2
     studies; CSpineSeg's 76 test exams and the neck-positions images as test images. B is scored on whole-spine and
@@ -512,7 +514,12 @@ def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None
     which is deterministic, then preprocesses only its share of the training cases. Training attaches every part.
 
     naive writes baseline 4 instead, naive pooling (spinebench.baselines), as dataset 202: the same cases and
-    folds, every label forced onto one of B's classes by heuristics. Train it with "trainer": "b"."""
+    folds, every label forced onto one of B's classes by heuristics. Train it with "trainer": "b".
+
+    tss_levels names each CSpineSeg expert training exam's bodies and discs with TotalSpineSeg's levels where they
+    are consistent (multidataset.tss_levels; a supervisor's review, 2026-11-16): attach TotalSpineSeg's tool run.
+    The "b" arm then learns CSpineSeg's levels partly from TotalSpineSeg, which the paper must say; "b-agnostic"
+    reads the same labels as plain body and disc."""
 
     from . import multidataset as md
 
@@ -521,8 +528,14 @@ def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None
     dataset_id = dataset_id or (NAIVE_DATASET_ID if naive else B_DATASET_ID)
     pip(NNUNET)
     cases, problems = b_cases(heldout, tuple(spider_series), limit)
+    levels_dir = None
+    if tss_levels:
+        levels_dir = first("predictions/totalspineseg", depth=6)
+        if levels_dir is None:
+            raise SystemExit("tss_levels needs TotalSpineSeg's tool run attached: its predictions/totalspineseg folder.")
+        log(f"TotalSpineSeg's levels from {sum(1 for _ in levels_dir.glob('*.nii*'))} of its outputs")
     raw = SCRATCH / "nnUNet_raw"
-    summary = md.write_b_dataset(cases, raw, dataset_id, workers=workers, naive=naive)
+    summary = md.write_b_dataset(cases, raw, dataset_id, workers=workers, naive=naive, levels_dir=levels_dir)
     problems += summary.pop("problems")
     if problems:  # they name exams and subjects; keep them out of the log
         write_csv([{"problem": p} for p in problems], WORKING / "b_problems.csv")
@@ -551,8 +564,9 @@ def stage_b_prepare(part: int = 1, parts: int = 1, dataset_id: int | None = None
         log(f"part {part} of {parts}: {len(mine)} of {len(cases_here)} training cases")
     subprocess.run(["nnUNetv2_preprocess", "-d", str(dataset_id), "-plans_name", PLANS, "-c", CONFIGURATION,
                     "-np", str(workers)], check=True, env=env)
-    for file in ("dataset.json", "splits_final.json", "label_sets.json"):  # the whole dataset's, in every part
-        shutil.copy2(folder / file, preprocessed / name / file)
+    for file in ("dataset.json", "splits_final.json", "label_sets.json", "label_sets_agnostic.json"):  # in every part
+        if (folder / file).exists():
+            shutil.copy2(folder / file, preprocessed / name / file)
     if part == 1:
         keep_test_files(folder, WORKING / "nnUNet_raw" / name)
     log(f"preprocessed {name}" + (f", part {part} of {parts}," if parts > 1 else "") + f" into {preprocessed / name}")
@@ -1039,20 +1053,34 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
     classes = {t: {"bodies": np.zeros(len(sets["fine_classes"]), dtype=np.int64),
                    "discs": np.zeros(len(sets["fine_classes"]), dtype=np.int64)} for t in trainers}
     orders: dict[str, dict[str, list]] = {"CSpineSeg": {t: [] for t in trainers}, "whole-spine": {t: [] for t in trainers}}
-    ids = {e["name"]: e["id"] for e in sets["ids"]}
+    body_ids = audit.structure_ids(sets, "cspineseg-expert", "body")
+    disc_ids = audit.structure_ids(sets, "cspineseg-expert", "disc")
+    agreement = {t: [0, 0] for t in trainers}
+    with_levels = 0
     for row, target, arrays, affine in pairs(expert):
-        bodies, discs = target == ids["cspineseg-expert:body"], target == ids["cspineseg-expert:disc"]
+        bodies, discs = np.isin(target, body_ids), np.isin(target, disc_ids)
+        named = False
         for trainer, prediction in arrays.items():
+            agreed, checked = audit.level_agreement(prediction, target, sets)
+            agreement[trainer][0] += agreed
+            agreement[trainer][1] += checked
+            named = named or checked > 0
             scores = audit.cspineseg_scores(prediction, target, sets, affine=affine)
             classes[trainer]["bodies"] += audit.class_counts(prediction, bodies)
             classes[trainer]["discs"] += audit.class_counts(prediction, discs)
             orders["CSpineSeg"][trainer].append(audit.level_order(prediction, bodies))
             rows.append({"case_id": row["case_id"], "trainer": trainer, **scores,
-                         "level order": orders["CSpineSeg"][trainer][-1]})
+                         "level order": orders["CSpineSeg"][trainer][-1], "levels agreed": agreed,
+                         "levels checked": checked})
             marginal[trainer].append({k.removeprefix("marginal "): v for k, v in scores.items()
                                       if k in ("marginal body", "marginal disc") and v is not None})
+        with_levels += named
     write_csv(rows, out / "cspineseg_expert.csv")
-    log(f"CSpineSeg expert exams in fold {fold}: {len(expert)}; scored: {len(rows) // max(len(trainers), 1)}")
+    log(f"CSpineSeg expert exams in fold {fold}: {len(expert)}; scored: {len(rows) // max(len(trainers), 1)}; "
+        f"with TotalSpineSeg's levels: {with_levels}")
+    for trainer, (agreed, checked) in agreement.items():
+        if checked:
+            log(f"{trainer}: bodies named with TotalSpineSeg's level: {agreed} of {checked} ({100 * agreed / checked:.1f}%)")
     for trainer in trainers:
         mine = [r for r in rows if r["trainer"] == trainer]
         log(f"{trainer}: marginal Dice, as summary_b.json: {f(audit.per_label_mean(marginal[trainer]))} "

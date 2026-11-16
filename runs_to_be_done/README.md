@@ -50,7 +50,7 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
-| B-indomain | In-domain nnU-Net on B's own split, fold 0: gold-only (dataset 111) and gold plus silver (112), one per T4. B's comparator with the same scoring ([runbook](../docs/kaggle_runbook.md), stage B2) | CPU for the two data notebooks, then GPU, ~23 h | Code 29 or later; `duke-cspineseg-private` and `spinebench-b-data` | Hadi |
+| B-indomain | In-domain nnU-Net on B's own split, fold 0: gold-only (dataset 111) and gold plus silver (112), one per T4. B's comparator with the same scoring ([runbook](../docs/kaggle_runbook.md), stage B2) | CPU for the two data notebooks, then GPU, ~23 h | Code 29 or later; `duke-cspineseg-private` and `spinebench-b-data`. Share the notebooks with `hatemmadi` | Open: anyone with ~23 GPU-hours this week (Hadi's quota is used up) |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -170,7 +170,9 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
   - add Fawzi to the GitHub repository (Settings, Collaborators), so Fawzi can update this board.
 
 **Decisions on record:**
-- 2026-11-16 (Hadi's review of B2): `b` provisionally. B's CSpineSeg background is read by region and its bodies by level range (code 30). B3 starts only when a fold 0 trained with it passes the B2 report's checks. The order: the fixed fold 0, in-domain models on B's split (Hadi's account), B3, then the ablations, dropped if time runs short. Open: the level range (C2-T1 as approved, or C2-T4 as far as the masks reach) and the fixed run's second version, as step 3's count from C2 needs the practice points.
+- 2026-11-16 (Hadi's review of B2): `b` provisionally. B's CSpineSeg background is read by region and its bodies by level range (code 30). B3 starts only when a fold 0 trained with it passes the B2 report's checks. The order: the fixed fold 0, in-domain models on B's split, B3, then the ablations, dropped if time runs short.
+- 2026-11-16 (Hadi's second answer): the level range is C2 to T4, as far as the masks reach. The fixed run's second version takes CSpineSeg's levels from TotalSpineSeg, only on exams where they are consistent; the others stay level-agnostic (code 31, runbook, stage B2). Counting from C2 and a C2 anchor are out: the top body looks like C2 in only half the exams. The 3D gate waits for the fixed fold 0 and a 2D model on the fixed data. The in-domain models run on a teammate's account, as Hadi's quota is used up.
+- **Flag: B learns CSpineSeg's levels partly from TotalSpineSeg** (from 2026-11-16). No claim that B beats TotalSpineSeg on level accuracy without saying so; the paper reports it openly (plan, Section 5.3).
 - 2026-11-13: one owner per model ([MODELS.md](MODELS.md)); each owner builds their own. Hatem and Claude do nnU-Net, the shared datasets and the scoring (Hatem).
 - 2026-11-13: the 3D gate's rule, fixed before any 2D result exists (Fable review).
 - 2026-11-13: AUC and ROC are reported, for level presence ([METRICS.md](METRICS.md); Hatem).

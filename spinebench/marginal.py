@@ -66,6 +66,13 @@ class MarginalLoss(nn.Module):
         self.register_buffer("set_outside", ~(members.unsqueeze(2) & group_masks.unsqueeze(0)).any(1), persistent=False)
         self.dice_ids = [torch.tensor([entry["id"] for entry in ids if entry["protocol"] == p and not entry["background"]])
                          for p in protocols]
+        # Dice groups: a per-level CSpineSeg label counts in its plain label's Dice (label_sets.json's "group");
+        # every other label is a group of its own, so its Dice is as before.
+        self.dice_groups = []
+        for labels in self.dice_ids:
+            heads = sorted({ids[int(l)].get("group", int(l)) for l in labels.tolist()})
+            self.dice_groups.append(torch.tensor([[float(ids[int(l)].get("group", int(l)) == h) for l in labels.tolist()]
+                                                  for h in heads]))  # groups x labels
         self.weight_ce, self.weight_dice, self.smooth, self.batch_dice = weight_ce, weight_dice, smooth, batch_dice
 
     @staticmethod
@@ -116,9 +123,15 @@ class MarginalLoss(nn.Module):
                 continue
             rows = sample_protocol == protocol
             sets = self.members[labels].float()  # labels x fine
-            tp = (sums[rows][:, labels] * sets).sum(-1)
-            fn = counts[rows][:, labels] - tp
-            fp = ruled_out[rows] @ sets.T
+            grouping = self.dice_groups[protocol].to(target.device, flat.dtype)  # groups x labels
+            union = (grouping @ sets).clamp_max(1)  # groups x fine: each group's classes
+            mine = sums[rows][:, labels]  # samples x labels x fine
+            tp = (mine * sets).sum(-1) @ grouping.T  # each voxel inside its own label's set
+            fn = counts[rows][:, labels] @ grouping.T - tp
+            # False positives: the group's classes where a voxel outside the group rules them out. For a group of
+            # one label the group's own voxels rule out nothing in its set, so this is the label's own count.
+            own_ruled = torch.einsum("blf,gl->bgf", mine * (1 - sets), grouping)
+            fp = ruled_out[rows] @ union.T - (own_ruled * union).sum(-1)
             if self.batch_dice:
                 tp, fp, fn = tp.sum(0), fp.sum(0), fn.sum(0)
             dc = (2 * tp + self.smooth) / (2 * tp + fp + fn + self.smooth).clamp_min(1e-8)

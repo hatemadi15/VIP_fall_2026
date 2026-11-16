@@ -290,3 +290,15 @@ def test_b_label_check_stage_prints_each_region_and_its_rule(tmp_path: Path, mon
     assert "whole-spine:C5 may be: posterior C5 to C5 (1), bodies C5 to C5 (1)" in log
     assert "cspineseg-expert:background above may be: background, C1" in log
     assert "cspineseg-expert exam 1:" in log and "| rules hold" in log and "every region keeps its rule" in log
+
+
+def test_level_agreement_counts_bodies_b_names_as_totalspineseg_does() -> None:
+    target = np.full((3, 3, 40), ID["cspineseg-expert:background"], dtype=np.int64)
+    prediction = np.zeros_like(target)
+    for k, (level, named) in enumerate((("C3", "C3"), ("C4", "C5"), ("C5", "C5"))):
+        target[:, :, 30 - 10 * k:36 - 10 * k] = ID[f"cspineseg-expert:body {level}"]
+        prediction[:, :, 30 - 10 * k:36 - 10 * k] = md.BODY[named]
+    assert audit.level_agreement(prediction, target, SETS, min_voxels=10) == (2, 3)
+    assert set(audit.structure_ids(SETS, "cspineseg-expert", "body")) >= {ID["cspineseg-expert:body"], ID["cspineseg-expert:body C4"]}
+    scores = audit.cspineseg_scores(prediction, target, SETS)
+    assert scores["plain body"] == pytest.approx(1.0)  # per-level references count as bodies for the plain Dice
