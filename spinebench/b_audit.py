@@ -252,3 +252,43 @@ def level_order(prediction: np.ndarray, mask: np.ndarray, min_voxels: int = 100)
     if np.ptp(heights) == 0:  # every level at one height: no order to read
         return None
     return float(np.corrcoef(present, heights)[0, 1])
+
+
+def describe_classes(indices, fine: list[str] | tuple[str, ...]) -> str:
+    """A set of fine classes in words, kind by kind with its first and last level and how many, for example
+    "background, C1, posterior C2 to S1 (23)". Fine classes run head to foot, so first and last bound the levels."""
+
+    names = [fine[i] for i in sorted(indices)]
+    parts = [name for name in ("background", "C1") if name in names]
+    for prefix, word in (("posterior_", "posterior"), ("body_", "bodies"), ("disc_", "discs")):
+        levels = [n.removeprefix(prefix) for n in names if n.startswith(prefix)]
+        if levels:
+            parts.append(f"{word} {levels[0]} to {levels[-1]} ({len(levels)})")
+    return ", ".join(parts) or "nothing"
+
+
+def region_heights(values: np.ndarray, height: np.ndarray, regions: dict[str, int], top_mm: float,
+                   bottom_mm: float) -> tuple[dict[str, tuple[int, float, float]], list[str]]:
+    """For one CSpineSeg exam's label IDs: each region's voxel count and lowest and highest height, in mm from the
+    annotated range's top, and the rules any voxel breaks (above the top; within top_mm of it; between the
+    margins; within bottom_mm of the bottom or below). Empty lists mean every rule holds."""
+
+    foreground = (values == regions["body"]) | (values == regions["disc"])
+    if not foreground.any():
+        return {}, ["no body or disc"]
+    top, bottom = float(height[foreground].max()), float(height[foreground].min())
+    seen, broken = {}, []
+    for name, label_id in regions.items():
+        inside = values == label_id
+        if inside.any():
+            h = height[inside]
+            seen[name] = (int(inside.sum()), float(h.min()) - top, float(h.max()) - top)
+    eps = 1e-6
+    rules = {"background above": lambda h: h > top, "background top": lambda h: (h <= top + eps) & (h > top - top_mm - eps),
+             "background": lambda h: (h >= bottom + bottom_mm - eps) & (h <= top - top_mm + eps),
+             "background bottom": lambda h: h < bottom + bottom_mm + eps}
+    for name, rule in rules.items():
+        inside = values == regions[name]
+        if inside.any() and not bool(np.all(rule(height[inside]))):
+            broken.append(name)
+    return seen, broken

@@ -6,9 +6,13 @@ its posterior elements and the disc below it. A dataset's label is read as the s
 for, so no protocol is converted into another; the marginal loss (spinebench.marginal) only asks the model to
 put its probability inside that set.
 
-- CSpineSeg labels bodies (1) and discs (2) of any level. Its background (0) may also be C1, posterior elements,
-  or a body or disc below T1: annotation was expected from C2 through T1 only (docs/dataset_guide.md), so lower
-  levels may be left unlabelled.
+- CSpineSeg labels bodies (1) and discs (2), from C2 down; the masks reach about T2-T3 (a 2026-11-16 check of all
+  1,178 training exams: median craniocaudal extent 179 mm, 8-9 discs). Its bodies and discs may take levels C2 to
+  CSPINESEG_LAST only. Its background is read by where it lies (cspineseg_regions): above the annotated range,
+  background or C1; in its top TOP_MM, also posterior elements, as C1's arch lies beside the dens; inside, only
+  background or posterior elements, never a body; in its bottom BOTTOM_MM and below, also lower bodies and discs,
+  left unlabelled there. Before that fix (B2, 2026-11-16), every background voxel could be any lower body, and B
+  painted bodies on posterior bone and named CSpineSeg's levels with placeholders (spinebench/b_audit.py).
 - whole-spine and spine-generic label each vertebra and disc by level. A vertebra is its body or its posterior
   elements. Cord and canal are background, which B does not split.
 - SPIDER numbers vertebrae and discs from the bottom of the image, so its labels are "a vertebra" and "a disc",
@@ -73,15 +77,24 @@ class Protocol:
         return next(iter(self.sets))
 
 
+CSPINESEG_LAST = "T4"  # the lowest level a CSpineSeg body may take; its disc below is the lowest disc
+TOP_MM, BOTTOM_MM = 20.0, 10.0  # the margins of the annotated range where C1, or lower bodies, may lie
+CSPINESEG_BODIES = tuple(VERTEBRAE[VERTEBRAE.index("C2"):VERTEBRAE.index(CSPINESEG_LAST) + 1])
+CSPINESEG_DISCS = tuple(DISCS[:DISCS.index(f"{CSPINESEG_LAST}-{VERTEBRAE[VERTEBRAE.index(CSPINESEG_LAST) + 1]}") + 1])
+REGIONS = ("background", "background above", "background top", "background bottom")  # inside first
+
+
 def _cspineseg(name: str, weight: float) -> Protocol:
-    below_t1 = VERTEBRAE[VERTEBRAE.index("T2"):]
-    discs_below_t1 = DISCS[DISCS.index("T1-T2"):]
-    background = frozenset({BACKGROUND, C1, *POSTERIOR.values(), *(BODY[v] for v in below_t1),
-                            *(DISC[d] for d in discs_below_t1)})
-    return Protocol(name, "cspineseg", weight,
-                    {"background": background, "body": frozenset(BODY.values()), "disc": ALL_DISCS},
-                    {0: "background", 1: "body", 2: "disc"},
-                    "CSpineSeg descriptor: 1 body, 2 disc; annotation expected from C2 through T1, C1 excluded")
+    posterior = frozenset(POSTERIOR.values())
+    lower = frozenset({*(BODY[v] for v in VERTEBRAE[VERTEBRAE.index("T1"):]), *(DISC[d] for d in DISCS[DISCS.index("C7-T1"):])})
+    sets = {"background": frozenset({BACKGROUND}) | posterior,  # inside the annotated range
+            "background above": frozenset({BACKGROUND, C1}),
+            "background top": frozenset({BACKGROUND, C1}) | posterior,
+            "background bottom": frozenset({BACKGROUND}) | posterior | lower,
+            "body": frozenset(BODY[v] for v in CSPINESEG_BODIES),
+            "disc": frozenset(DISC[d] for d in CSPINESEG_DISCS)}
+    return Protocol(name, "cspineseg", weight, sets, {0: "background", 1: "body", 2: "disc"},
+                    f"CSpineSeg descriptor: 1 body, 2 disc, from C2; read as C2 to {CSPINESEG_LAST}, background by region")
 
 
 def _per_level(name: str, weight: float, labelmap: LabelMap) -> Protocol:
@@ -142,7 +155,7 @@ def label_ids(protocols: dict[str, Protocol] | None = None) -> list[LabelID]:
     for protocol in protocols.values():
         for label, fine in protocol.sets.items():
             ids.append(LabelID(len(ids), f"{protocol.name}:{label}", protocol.name, fine,
-                               label == protocol.background))
+                               label == protocol.background or label.startswith("background")))
     if len(ids) > 255:
         raise ValueError(f"{len(ids)} label IDs do not fit the uint8 label files")
     return ids
@@ -461,8 +474,40 @@ def save_nifti(array: np.ndarray, affine: np.ndarray, path: Path) -> None:
     nib.save(image, str(path))
 
 
-def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None, naive: bool = False
-               ) -> str | None:
+def region_ids(ids: list[LabelID], protocols: dict[str, Protocol] | None = None) -> dict[str, dict[str, int]]:
+    """For each CSpineSeg protocol, the label IDs cspineseg_regions needs: body, disc and each of REGIONS."""
+
+    protocols = PROTOCOLS if protocols is None else protocols
+    id_of = {i.name: i.id for i in ids}
+    return {name: {label: id_of[f"{name}:{label}"] for label in ("body", "disc", *REGIONS)}
+            for name, protocol in protocols.items() if protocol.dataset == "cspineseg"}
+
+
+def cspineseg_regions(values: np.ndarray, affine: np.ndarray, ids: dict[str, int], top_mm: float = TOP_MM,
+                      bottom_mm: float = BOTTOM_MM) -> np.ndarray:
+    """A CSpineSeg exam's label IDs with its background split by height (the module docstring): ids maps
+    "body", "disc" and each of REGIONS to the protocol's label ID. Height is the world superior coordinate, so it
+    does not depend on the voxel order. An exam with no body or disc keeps no rule: its background becomes
+    "background bottom", the most permissive."""
+
+    from .labelmaps import world_axis
+
+    values = np.asarray(values).copy()
+    background = values == ids["background"]
+    foreground = (values == ids["body"]) | (values == ids["disc"])
+    if not foreground.any():
+        values[background] = ids["background bottom"]
+        return values
+    height = np.broadcast_to(world_axis(values.shape, affine, 2), values.shape)
+    top, bottom = float(height[foreground].max()), float(height[foreground].min())
+    values[background & (height > top)] = ids["background above"]
+    values[background & (height <= top) & (height > top - top_mm)] = ids["background top"]
+    values[background & (height < bottom + bottom_mm)] = ids["background bottom"]
+    return values
+
+
+def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None, naive: bool = False,
+               regions: dict[str, int] | None = None) -> str | None:
     """Write one case in RAS voxel order; returns why it could not be written, or None. Training labels become
     label IDs (naive: baseline 4's single classes, as IDs of NAIVE_PROTOCOLS); a test case's label keeps its own
     values, for scoring."""
@@ -489,6 +534,8 @@ def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | N
             values = np.where(fine >= 0, fine + 2, UNKNOWN).astype(np.uint8)  # NAIVE IDs: 2 + class
         elif case.split == "train":
             values = to_label_ids(labels, table)
+            if regions is not None:
+                values = cspineseg_regions(values, affine, regions)
         else:
             values = np.rint(np.asarray(labels, dtype=np.float64)).astype(np.int16)
         save_nifti(values, affine, folder / f"labels{split}" / f"{case_id}.nii.gz")
@@ -522,7 +569,9 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
     folder = out_root / f"Dataset{dataset_id:03d}_{name}"
     cases = sorted(cases, key=lambda c: (c.split != "train", c.dataset, c.source_id))
     case_ids = [f"B_{n + 1:04d}" for n in range(len(cases))]
-    jobs = [(c, case_id, folder, tables.get(c.protocol), naive) for c, case_id in zip(cases, case_ids)]
+    regions = {} if naive else region_ids(ids, protocols)
+    jobs = [(c, case_id, folder, tables.get(c.protocol), naive, regions.get(c.protocol))
+            for c, case_id in zip(cases, case_ids)]
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
             outcomes = list(pool.map(_write_job, jobs, chunksize=4))

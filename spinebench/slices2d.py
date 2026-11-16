@@ -167,9 +167,9 @@ INDEX_FIELDS = ("case_id", "dataset", "protocol", "fold", "slices", "height", "w
 def _export_job(job: tuple) -> tuple[dict | None, dict | None, str | None]:
     """One case: (index row, geometry, None), or (None, None, why it could not be written)."""
 
-    entry, case, table, cases_dir, spacing_mm = job
+    entry, case, table, cases_dir, spacing_mm, regions = job
     try:
-        from .multidataset import load_image, to_label_ids, to_ras
+        from .multidataset import cspineseg_regions, load_image, to_label_ids, to_ras
         from .nnunet import same_grid
 
         image, label = load_image(case.image), load_image(case.label)
@@ -180,7 +180,10 @@ def _export_job(job: tuple) -> tuple[dict | None, dict | None, str | None]:
         data, labels, affine = to_ras(image, label)
         if not np.issubdtype(data.dtype, np.integer):
             data = data.astype(np.float32)
-        cut = to_slices(data, affine, to_label_ids(labels, table), spacing_mm)
+        values = to_label_ids(labels, table)
+        if regions is not None:  # CSpineSeg's background by region, exactly as B's own data
+            values = cspineseg_regions(values, affine, regions)
+        cut = to_slices(data, affine, values, spacing_mm)
         np.savez_compressed(cases_dir / f"{entry['case_id']}.npz", image=cut["image"], labels=cut["labels"])
         geometry = cut["geometry"]
         row = {"case_id": entry["case_id"], "dataset": entry["dataset"], "protocol": entry["protocol"],
@@ -211,6 +214,7 @@ def export_cases(entries: list[dict], cases: list, out: Path, label_sets_path: P
     if [i.name for i in ids] != [entry["name"] for entry in sorted(sets["ids"], key=lambda e: e["id"])]:
         raise SystemExit("label_sets.json does not match this code's label IDs: use the code version B1 ran with.")
     tables = {name: md.value_table(protocol, ids) for name, protocol in md.PROTOCOLS.items()}
+    regions = md.region_ids(ids)
     by_key = {(c.dataset, c.source_id): c for c in cases}
     out = Path(out)
     cases_dir = out / "cases"
@@ -223,7 +227,7 @@ def export_cases(entries: list[dict], cases: list, out: Path, label_sets_path: P
         elif entry["protocol"] not in tables:
             problems.append(f"{entry['case_id']}: unknown protocol {entry['protocol']!r}")
         else:
-            jobs.append((entry, case, tables[entry["protocol"]], cases_dir, spacing_mm))
+            jobs.append((entry, case, tables[entry["protocol"]], cases_dir, spacing_mm, regions.get(entry["protocol"])))
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
             outcomes = list(pool.map(_export_job, jobs, chunksize=4))

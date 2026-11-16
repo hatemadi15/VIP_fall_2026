@@ -121,7 +121,8 @@ def cspineseg_exam():
 
 def test_cspineseg_scores_marginal_forgives_unlabelled_levels_plain_counts_them() -> None:
     target, prediction = cspineseg_exam()
-    prediction[:, 31:37, :] = md.BODY["T2"]  # a T2 body, which CSpineSeg's background may hold
+    target[:, 31:, :] = ID["cspineseg-expert:background bottom"]  # below the annotated range, as the writer marks it
+    prediction[:, 31:37, :] = md.BODY["T2"]  # a T2 body, which that background may hold
     scores = audit.cspineseg_scores(prediction, target, SETS)
     assert scores["marginal body"] == pytest.approx(1.0)
     assert scores["plain C2-T1 body"] == pytest.approx(1.0)
@@ -231,3 +232,61 @@ def test_cspineseg_scores_extent_is_the_score_stages_dice_and_drops_what_lies_be
     assert scores["plain body"] < 1.0
     assert scores["extent body"] == pytest.approx(1.0) and scores["extent disc"] == pytest.approx(1.0)
     assert "extent macro" not in audit.cspineseg_scores(prediction, target, SETS)
+
+
+def test_marginal_dice_counts_a_body_painted_inside_the_annotated_range() -> None:
+    """The 2026-11-16 fix: inside CSpineSeg's annotated range, background may be posterior bone but no body."""
+
+    target, prediction = cspineseg_exam()
+    prediction[:, 29:30, :] = md.POSTERIOR["C7"]  # posterior bone on background: allowed
+    assert audit.cspineseg_scores(prediction, target, SETS)["marginal body"] == pytest.approx(1.0)
+    prediction[:, 29:30, :] = md.BODY["T3"]  # a body painted on the same background: counted
+    assert audit.cspineseg_scores(prediction, target, SETS)["marginal body"] < 1.0
+
+
+def test_describe_classes_names_each_kind_with_its_levels() -> None:
+    assert audit.describe_classes(SETS["ids"][ID["whole-spine:C5"]]["fine"], SETS["fine_classes"]) == \
+        "posterior C5 to C5 (1), bodies C5 to C5 (1)"
+    inside = audit.describe_classes(SETS["ids"][ID["cspineseg-expert:background"]]["fine"], SETS["fine_classes"])
+    assert inside.startswith("background, posterior C2 to S1") and "bodies" not in inside
+
+
+def test_region_heights_report_each_region_and_a_broken_rule() -> None:
+    regions = md.region_ids(md.label_ids())["cspineseg-expert"]
+    affine = np.diag([1.0, 1.0, 2.0, 1.0])
+    values = np.full((2, 2, 60), regions["background"], dtype=np.int64)
+    values[0, 0, 10:50] = regions["body"]
+    values = md.cspineseg_regions(values, affine, regions)
+    height = np.broadcast_to(kaggle_world_axis(values.shape, affine), values.shape)
+    seen, broken = audit.region_heights(values, height, regions, md.TOP_MM, md.BOTTOM_MM)
+    assert broken == [] and seen["background above"][1] > 0 and seen["background bottom"][1] < -60
+    values[1, 1, 59] = regions["background"]  # an inside-background voxel above the range breaks its rule
+    assert audit.region_heights(values, height, regions, md.TOP_MM, md.BOTTOM_MM)[1] == ["background"]
+
+
+def kaggle_world_axis(shape, affine):
+    from spinebench.labelmaps import world_axis
+
+    return world_axis(shape, affine, 2)
+
+
+def test_b_label_check_stage_prints_each_region_and_its_rule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                              capsys: pytest.CaptureFixture) -> None:
+    nib = pytest.importorskip("nibabel")
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    raw = tmp_path / "input" / "prep-1" / "nnUNet_raw" / "Dataset201_SpineB"
+    raw.mkdir(parents=True)
+    (raw / "case_id_mapping.json").write_text(json.dumps([row("B_0001", "cspineseg", "patient:1", 0, provenance="expert")]))
+    (raw / "label_sets.json").write_text(json.dumps(SETS))
+    regions = md.region_ids(md.label_ids())["cspineseg-expert"]
+    values = np.full((2, 2, 60), regions["background"], dtype=np.uint8)
+    values[0, 0, 10:50] = regions["body"]
+    affine = np.diag([1.0, 1.0, 2.0, 1.0])
+    gt = tmp_path / "input" / "prep-1" / "nnUNet_preprocessed" / "Dataset201_SpineB" / "gt_segmentations"
+    gt.mkdir(parents=True)
+    nib.save(nib.Nifti1Image(md.cspineseg_regions(values, affine, regions).astype(np.uint8), affine), str(gt / "B_0001.nii.gz"))
+    kaggle.stage_b_label_check()
+    log = capsys.readouterr().out
+    assert "whole-spine:C5 may be: posterior C5 to C5 (1), bodies C5 to C5 (1)" in log
+    assert "cspineseg-expert:background above may be: background, C1" in log
+    assert "cspineseg-expert exam 1:" in log and "| rules hold" in log and "every region keeps its rule" in log
