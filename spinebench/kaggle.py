@@ -1147,13 +1147,15 @@ def stage_b_label_check(dataset_id: int = B_DATASET_ID, cases: int = 4) -> None:
     b-prepare output. Prints how whole-spine, spine-generic and SPIDER read a vertebra and their background, from
     the written label_sets.json; then, for the first cases CSpineSeg exams of each provenance, each region's
     voxels, its heights from the annotated range's top and the classes it allows, and whether every voxel keeps
-    its region's rule. Exams are numbered, not named."""
+    its region's rule. On exams that carry TotalSpineSeg's levels (b-prepare's tss_levels), the levels their bodies
+    and discs take, which must run unbroken head to foot. Exams are numbered, not named."""
 
     import nibabel as nib
     import numpy as np
 
     from . import b_audit as audit
     from .labelmaps import world_axis
+    from .levels import DISCS, VERTEBRAE
     from .multidataset import BOTTOM_MM, REGIONS, TOP_MM, existing_nifti
 
     raw = first(f"nnUNet_raw/Dataset{dataset_id:03d}_*/case_id_mapping.json", depth=6)
@@ -1168,9 +1170,14 @@ def stage_b_label_check(dataset_id: int = B_DATASET_ID, cases: int = 4) -> None:
         if name in by_name:
             log(f"{name} may be: {audit.describe_classes(by_name[name]['fine'], fine)}")
     mapping = json.loads(raw.read_text(encoding="utf-8"))
-    broken_total = 0
+    broken_total, named_total = 0, 0
+
+    def span(levels: list[str]) -> str:
+        return f"{levels[0]} to {levels[-1]} ({len(levels)})" if levels else "none"
+
     for protocol in ("cspineseg-expert", "cspineseg-silver"):
         regions = {label: by_name[f"{protocol}:{label}"]["id"] for label in ("body", "disc", *REGIONS)}
+        structures = audit.structure_ids(sets, protocol, "body") + audit.structure_ids(sets, protocol, "disc")
         for label in ("body", "disc", *REGIONS):
             log(f"{protocol}:{label} may be: {audit.describe_classes(by_name[f'{protocol}:{label}']['fine'], fine)}")
         rows = [m for m in mapping if m["dataset"] == "cspineseg" and m["split"] == "train" and m["protocol"] == protocol]
@@ -1182,11 +1189,20 @@ def stage_b_label_check(dataset_id: int = B_DATASET_ID, cases: int = 4) -> None:
             image = nib.load(str(path))
             values = np.asarray(image.dataobj)
             height = np.broadcast_to(world_axis(values.shape, image.affine, 2), values.shape)
-            seen, broken = audit.region_heights(values, height, {k: v for k, v in regions.items()}, TOP_MM, BOTTOM_MM)
+            seen, broken = audit.region_heights(values, height, regions, TOP_MM, BOTTOM_MM, structures)
+            bodies = audit.reference_levels(values, height, sets, protocol, "body")
+            discs = audit.reference_levels(values, height, sets, protocol, "disc")
+            if bodies or discs:  # TotalSpineSeg's levels (b-prepare's tss_levels): one unbroken run, head to foot
+                named_total += 1
+                if not (audit.levels_in_order(bodies, VERTEBRAE) and audit.levels_in_order(discs, DISCS)):
+                    broken.append("levels out of order")
             broken_total += len(broken)
             parts = [f"{name} {count} voxels at {low:.0f} to {high:.0f} mm" for name, (count, low, high) in seen.items()]
-            log(f"{protocol} exam {number}:", "; ".join(parts), "| rules hold" if not broken else f"| RULES BROKEN: {broken}")
-    log("every region keeps its rule" if broken_total == 0 else f"{broken_total} region rules broken, above")
+            named = f"bodies {span(bodies)}, discs {span(discs)}" if bodies or discs else "level-agnostic"
+            log(f"{protocol} exam {number}:", "; ".join(parts), f"| {named}",
+                "| rules hold" if not broken else f"| RULES BROKEN: {broken}")
+    log("every region keeps its rule" if broken_total == 0 else f"{broken_total} region rules broken, above",
+        f"| {named_total} exams checked carry TotalSpineSeg's levels")
 
 
 def stage_baseline_two_stage(masks: str = "nnunet-cspinesegmix", levels: str = "totalspineseg",
