@@ -267,12 +267,14 @@ def describe_classes(indices, fine: list[str] | tuple[str, ...]) -> str:
 
 
 def region_heights(values: np.ndarray, height: np.ndarray, regions: dict[str, int], top_mm: float,
-                   bottom_mm: float) -> tuple[dict[str, tuple[int, float, float]], list[str]]:
+                   bottom_mm: float, structures: list[int] | None = None) -> tuple[dict[str, tuple[int, float, float]], list[str]]:
     """For one CSpineSeg exam's label IDs: each region's voxel count and lowest and highest height, in mm from the
     annotated range's top, and the rules any voxel breaks (above the top; within top_mm of it; between the
-    margins; within bottom_mm of the bottom or below). Empty lists mean every rule holds."""
+    margins; within bottom_mm of the bottom or below). Empty lists mean every rule holds. structures are the IDs
+    whose voxels make the annotated range (structure_ids: the per-level bodies and discs too); by default the
+    plain body and disc."""
 
-    foreground = (values == regions["body"]) | (values == regions["disc"])
+    foreground = np.isin(values, structures if structures is not None else [regions["body"], regions["disc"]])
     if not foreground.any():
         return {}, ["no body or disc"]
     top, bottom = float(height[foreground].max()), float(height[foreground].min())
@@ -299,6 +301,27 @@ def structure_ids(sets: dict, protocol: str, part: str) -> list[int]:
 
     prefix = f"{protocol}:{part}"
     return [e["id"] for e in sets["ids"] if e["name"] == prefix or e["name"].startswith(prefix + " ")]
+
+
+def reference_levels(values: np.ndarray, height: np.ndarray, sets: dict, protocol: str, part: str) -> list[str]:
+    """The levels a CSpineSeg reference's per-level labels give its bodies or its discs, head first by mean height:
+    empty for an exam left level-agnostic (multidataset.tss_levels)."""
+
+    prefix = f"{protocol}:{part} "
+    found = []
+    for entry in sets["ids"]:
+        if entry["name"].startswith(prefix):
+            inside = values == entry["id"]
+            if inside.any():
+                found.append((-float(height[inside].mean()), entry["name"][len(prefix):]))
+    return [level for _, level in sorted(found)]
+
+
+def levels_in_order(levels: list[str], order: tuple[str, ...] | list[str]) -> bool:
+    """Whether levels, head first, are one unbroken run of order (VERTEBRAE or DISCS), each level once."""
+
+    index = [list(order).index(level) for level in levels]
+    return index == list(range(index[0], index[0] + len(index))) if index else True
 
 
 def level_agreement(prediction: np.ndarray, target: np.ndarray, sets: dict, protocol: str = "cspineseg-expert",

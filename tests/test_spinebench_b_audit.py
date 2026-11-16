@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from spinebench import b_audit as audit  # noqa: E402
 from spinebench import kaggle  # noqa: E402
 from spinebench import multidataset as md  # noqa: E402
+from spinebench.levels import DISCS, VERTEBRAE  # noqa: E402
 
 IDS = md.label_ids()
 SETS = md.label_sets(IDS, md.PROTOCOLS, {})
@@ -264,6 +265,34 @@ def test_region_heights_report_each_region_and_a_broken_rule() -> None:
     assert audit.region_heights(values, height, regions, md.TOP_MM, md.BOTTOM_MM)[1] == ["background"]
 
 
+def test_region_heights_read_the_range_from_per_level_pieces_too() -> None:
+    regions = md.region_ids(md.label_ids())["cspineseg-expert"]
+    affine = np.diag([1.0, 1.0, 2.0, 1.0])
+    values = np.full((2, 2, 60), regions["background"], dtype=np.int64)
+    values[0, 0, 10:50] = regions["body"]
+    values = md.cspineseg_regions(values, affine, regions)
+    values[values == regions["body"]] = ID["cspineseg-expert:body C4"]  # the piece named by TotalSpineSeg's levels
+    height = np.broadcast_to(kaggle_world_axis(values.shape, affine), values.shape)
+    assert audit.region_heights(values, height, regions, md.TOP_MM, md.BOTTOM_MM)[1] == ["no body or disc"]
+    structures = audit.structure_ids(SETS, "cspineseg-expert", "body") + audit.structure_ids(SETS, "cspineseg-expert", "disc")
+    assert audit.region_heights(values, height, regions, md.TOP_MM, md.BOTTOM_MM, structures)[1] == []
+
+
+def test_reference_levels_run_head_first_and_their_order_is_checked() -> None:
+    values = np.full((2, 2, 40), ID["cspineseg-expert:background"], dtype=np.int64)
+    for k, level in enumerate(("C3", "C4", "C5")):  # RAS: a higher third index is higher up
+        values[:, :, 34 - 10 * k:38 - 10 * k] = ID[f"cspineseg-expert:body {level}"]
+    values[:, :, 30:32] = ID["cspineseg-expert:disc C3-C4"]
+    height = np.broadcast_to(kaggle_world_axis(values.shape, np.eye(4)), values.shape)
+    bodies = audit.reference_levels(values, height, SETS, "cspineseg-expert", "body")
+    assert bodies == ["C3", "C4", "C5"] and audit.levels_in_order(bodies, VERTEBRAE)
+    assert audit.reference_levels(values, height, SETS, "cspineseg-expert", "disc") == ["C3-C4"]
+    assert audit.reference_levels(values, height, SETS, "cspineseg-silver", "body") == []
+    assert not audit.levels_in_order(["C3", "C5"], VERTEBRAE)  # a level missing between two
+    assert not audit.levels_in_order(["C4", "C3"], VERTEBRAE)  # upside down
+    assert audit.levels_in_order([], DISCS)
+
+
 def kaggle_world_axis(shape, affine):
     from spinebench.labelmaps import world_axis
 
@@ -289,7 +318,20 @@ def test_b_label_check_stage_prints_each_region_and_its_rule(tmp_path: Path, mon
     log = capsys.readouterr().out
     assert "whole-spine:C5 may be: posterior C5 to C5 (1), bodies C5 to C5 (1)" in log
     assert "cspineseg-expert:background above may be: background, C1" in log
-    assert "cspineseg-expert exam 1:" in log and "| rules hold" in log and "every region keeps its rule" in log
+    assert "cspineseg-expert exam 1:" in log and "| level-agnostic | rules hold" in log
+    assert "every region keeps its rule | 0 exams checked carry TotalSpineSeg's levels" in log
+
+    named = md.cspineseg_regions(values, affine, regions).astype(np.uint8)  # TotalSpineSeg's levels, as b-prepare names them
+    named[0, 0, 30:50], named[0, 0, 10:30] = ID["cspineseg-expert:body C3"], ID["cspineseg-expert:body C4"]
+    nib.save(nib.Nifti1Image(named, affine), str(gt / "B_0001.nii.gz"))
+    kaggle.stage_b_label_check()
+    log = capsys.readouterr().out
+    assert "| bodies C3 to C4 (2), discs none | rules hold" in log
+    assert "every region keeps its rule | 1 exams checked carry TotalSpineSeg's levels" in log
+    named[0, 0, 30:50], named[0, 0, 10:30] = ID["cspineseg-expert:body C4"], ID["cspineseg-expert:body C3"]
+    nib.save(nib.Nifti1Image(named, affine), str(gt / "B_0001.nii.gz"))
+    kaggle.stage_b_label_check()
+    assert "RULES BROKEN: ['levels out of order']" in capsys.readouterr().out
 
 
 def test_level_agreement_counts_bodies_b_names_as_totalspineseg_does() -> None:
