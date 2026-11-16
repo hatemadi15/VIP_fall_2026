@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from spinebench import b_audit as audit  # noqa: E402
+from spinebench import kaggle  # noqa: E402
+from spinebench import multidataset as md  # noqa: E402
+
+IDS = md.label_ids()
+SETS = md.label_sets(IDS, md.PROTOCOLS, {})
+ID = {i.name: i.id for i in IDS}
+
+
+def row(case: str, dataset: str, group: str, fold: int | None, split: str = "train", provenance: str = "") -> dict:
+    protocol = f"cspineseg-{provenance}" if dataset == "cspineseg" and split == "train" else ""
+    return {"case_id": case, "dataset": dataset, "group": group, "fold": fold, "split": split,
+            "stratum": provenance, "protocol": protocol}
+
+
+def clean_mapping() -> list[dict]:
+    return [row("B_0001", "cspineseg", "patient:1", 0, provenance="expert"),
+            row("B_0002", "cspineseg", "patient:1", 0, provenance="silver"),  # a validation patient's silver exam
+            row("B_0003", "cspineseg", "patient:2", 0, provenance="expert"),
+            row("B_0004", "cspineseg", "patient:3", 1, provenance="expert"),
+            row("B_0005", "cspineseg", "patient:4", 2, provenance="silver"),
+            row("B_0006", "cspineseg", "patient:5", None, "test", "expert"),
+            row("B_0007", "whole-spine", "subject:a", 0),
+            row("B_0008", "whole-spine", "subject:b", 3)]
+
+
+def test_split_audit_passes_a_split_that_keeps_every_patient_on_one_side() -> None:
+    report = audit.split_audit(clean_mapping())
+    assert report["clean"]
+    cspineseg = report["cspineseg"]
+    assert cspineseg["cases"] == {"validation": 3, "training": 2, "test": 1}
+    assert cspineseg["validation patients"] == {
+        "expert exams": 2, "silver exams": 1, "patients": 2, "patients with more than one exam": 1, "their exams": 2,
+        "silver exams of validation patients in training": 0, "exams of validation patients in training or test": 0}
+    assert report["whole-spine"]["shared groups"] == {"validation and training": 0, "test and training": 0,
+                                                      "test and validation": 0}
+
+
+def test_split_audit_flags_a_silver_exam_of_a_validation_patient_in_training_and_a_test_patient_in_training() -> None:
+    mapping = clean_mapping() + [row("B_0009", "cspineseg", "patient:1", 4, provenance="silver"),
+                                 row("B_0010", "cspineseg", "patient:5", 1, provenance="silver")]
+    report = audit.split_audit(mapping)
+    assert not report["clean"]
+    shared = report["cspineseg"]["shared groups"]
+    assert shared["validation and training"] == 1 and shared["test and training"] == 1
+    assert report["cspineseg"]["validation patients"]["silver exams of validation patients in training"] == 1
+
+
+def spine(levels: list[str], shape: tuple[int, int, int] = (4, 60, 4), height: int = 8, gap: int = 4):
+    """A reference column of whole-spine vertebrae stacked head to foot along axis 1, with a disc below each."""
+
+    target = np.full(shape, ID["whole-spine:background"], dtype=np.int64)
+    blocks = {}
+    for k, level in enumerate(levels):
+        top = k * (height + gap)
+        blocks[level] = (top, top + height)
+        target[:, top:top + height, :] = ID[f"whole-spine:{level}"]
+        disc = f"{level}-{md.VERTEBRAE[md.VERTEBRAE.index(level) + 1]}"
+        target[:, top + height:top + height + gap, :] = ID[f"whole-spine:disc {disc}"]
+    return target, blocks
+
+
+def test_whole_spine_scores_tell_a_level_shift_from_bad_segmentation() -> None:
+    levels = ["C3", "C4", "C5", "C6"]
+    target, blocks = spine(levels)
+    exact = np.zeros_like(target)
+    shifted = np.zeros_like(target)
+    for level, (top, bottom) in blocks.items():
+        below = md.VERTEBRAE[md.VERTEBRAE.index(level) + 1]
+        exact[:, top:bottom, :] = md.BODY[level]
+        exact[:, bottom:bottom + 4, :] = md.DISC[f"{level}-{below}"]
+        shifted[:, top:bottom, :] = md.BODY[below]  # every vertebra called one level lower
+        shifted[:, bottom:bottom + 4, :] = md.DISC[f"{below}-{md.VERTEBRAE[md.VERTEBRAE.index(below) + 1]}"]
+    right = audit.whole_spine_scores(exact, target, SETS, min_voxels=10)
+    assert right["per-level dice"] == pytest.approx(1.0) and right["agnostic dice"] == pytest.approx(1.0)
+    assert (right["shifted"], right["missed"], right["vertebrae checked"]) == (0, 0, 4)
+    wrong = audit.whole_spine_scores(shifted, target, SETS, min_voxels=10)
+    assert wrong["agnostic dice"] == pytest.approx(1.0)  # the right voxels, the wrong names
+    assert wrong["per-level dice"] == pytest.approx(0.0)
+    assert (wrong["shifted"], wrong["offsets"]) == (4, [1])
+    assert set(wrong["labels"]) == {*levels, "disc C3-C4", "disc C4-C5", "disc C5-C6", "disc C6-C7"}
+
+
+def test_whole_spine_scores_count_a_vertebra_given_no_bone_as_missed_and_skip_slivers() -> None:
+    target, blocks = spine(["C3", "C4"])
+    prediction = np.zeros_like(target)
+    top, bottom = blocks["C3"]
+    prediction[:, top:bottom, :] = md.BODY["C3"]
+    scores = audit.whole_spine_scores(prediction, target, SETS, min_voxels=10)
+    assert (scores["shifted"], scores["missed"]) == (0, 1)
+    assert audit.whole_spine_scores(prediction, target, SETS, min_voxels=10 ** 6)["vertebrae checked"] == 0
+
+
+def cspineseg_exam():
+    target = np.full((3, 40, 3), ID["cspineseg-expert:background"], dtype=np.int64)
+    prediction = np.zeros_like(target)
+    for k, level in enumerate(["C5", "C6", "C7"]):
+        top = k * 10
+        target[:, top:top + 6, :] = ID["cspineseg-expert:body"]
+        target[:, top + 6:top + 9, :] = ID["cspineseg-expert:disc"]
+        below = md.VERTEBRAE[md.VERTEBRAE.index(level) + 1]
+        prediction[:, top:top + 6, :] = md.BODY[level]
+        prediction[:, top + 6:top + 9, :] = md.DISC[f"{level}-{below}"]
+    return target, prediction
+
+
+def test_cspineseg_scores_marginal_forgives_unlabelled_levels_plain_counts_them() -> None:
+    target, prediction = cspineseg_exam()
+    prediction[:, 31:37, :] = md.BODY["T2"]  # a T2 body, which CSpineSeg's background may hold
+    scores = audit.cspineseg_scores(prediction, target, SETS)
+    assert scores["marginal body"] == pytest.approx(1.0)
+    assert scores["plain C2-T1 body"] == pytest.approx(1.0)
+    assert scores["plain body"] == pytest.approx(2 * 162 / (2 * 162 + 54))  # the T2 body's 54 voxels count against B
+    assert scores["marginal disc"] == scores["plain disc"] == pytest.approx(1.0)
+    assert scores["plain macro"] == pytest.approx((scores["plain body"] + 1.0) / 2)
+
+
+def test_cspineseg_scores_leave_unknown_reference_voxels_out_of_plain_dice() -> None:
+    target, prediction = cspineseg_exam()
+    target[:, 31:37, :] = md.UNKNOWN
+    prediction[:, 31:37, :] = md.BODY["T2"]
+    assert audit.cspineseg_scores(prediction, target, SETS)["plain body"] == pytest.approx(1.0)
+
+
+def test_per_label_mean_and_dropping_largest() -> None:
+    assert audit.per_label_mean([{"a": 1.0, "b": 0.5}, {"a": 0.0}]) == pytest.approx((0.5 + 0.5) / 2)
+    assert audit.dropping_largest([0.5, 0.0, 0.1, 0.2]) == pytest.approx([0.2, 0.1, 0.05, 0.0])
+
+
+def test_b_audit_stage_scores_both_arms_and_names_no_subject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                             capsys: pytest.CaptureFixture) -> None:
+    nib = pytest.importorskip("nibabel")
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    raw = tmp_path / "input" / "prep-1" / "nnUNet_raw" / "Dataset201_SpineB"
+    raw.mkdir(parents=True)
+    mapping = [row("B_0001", "cspineseg", "patient:1", 0, provenance="expert"),
+               row("B_0002", "whole-spine", "subject:sub-ws01", 0), row("B_0003", "whole-spine", "subject:b", 1)]
+    (raw / "case_id_mapping.json").write_text(json.dumps(mapping))
+    (raw / "label_sets.json").write_text(json.dumps(SETS))
+    exam_target, exam_prediction = cspineseg_exam()
+    spine_target, blocks = spine(["C3", "C4"])
+    spine_prediction = np.zeros_like(spine_target)
+    for level, (top, bottom) in blocks.items():
+        spine_prediction[:, top:bottom, :] = md.BODY[level]
+
+    def save(array: np.ndarray, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        nib.save(nib.Nifti1Image(array.astype(np.uint8), np.eye(4)), str(path))
+
+    save(exam_target, tmp_path / "input" / "prep-1" / "nnUNet_preprocessed" / "Dataset201_SpineB" / "gt_segmentations" / "B_0001.nii.gz")
+    save(spine_target, tmp_path / "input" / "prep-2" / "nnUNet_preprocessed" / "Dataset201_SpineB" / "gt_segmentations" / "B_0002.nii.gz")
+    for trainer in ("b", "b-uniform"):
+        fold = (tmp_path / "input" / "train" / "nnUNet_results" / "Dataset201_SpineB" /
+                f"{kaggle.B_TRAINERS[trainer]}__{kaggle.PLANS}__{kaggle.CONFIGURATION}" / "fold_0" / "validation")
+        save(exam_prediction, fold / "B_0001.nii.gz")
+        save(spine_prediction, fold / "B_0002.nii.gz")
+        (fold / "summary_b.json").write_text(json.dumps({"for_selection": {"cspineseg-expert": 1.0, "whole-spine": 0.5}}))
+    kaggle.stage_b_audit(min_voxels=10)
+    log = capsys.readouterr().out
+    assert "split: every group is on one side" in log
+    assert "CSpineSeg expert exams in fold 0: 1; scored: 1" in log
+    assert "b, plain Dice per exam: mean 1.0000" in log
+    assert "whole-spine subject 1: b per-level" in log and "sub-ws01" not in log
+    assert "whole-spine subjects in fold 0: 1; scored: 1" in log
+    out = tmp_path / "working" / "b_audit"
+    assert json.loads((out / "split_audit.json").read_text())["clean"] is True
+    assert "B_0002" in (out / "whole_spine.csv").read_text()
+    assert (out / "cspineseg_expert.csv").read_text().count("B_0001") == 2
