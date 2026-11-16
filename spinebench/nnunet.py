@@ -163,10 +163,17 @@ def write_on_image_grid(label: Path, image: Path, destination: Path) -> None:
 
 
 def write_dataset(manifest: list[dict[str, str]], data_root: Path, out_root: Path, subset: str,
-                  dataset_id: int, name: str | None = None, check: bool = True) -> dict[str, object]:
-    """Write DatasetNNN_<name> under out_root (nnU-Net's nnUNet_raw) and return a summary."""
+                  dataset_id: int, name: str | None = None, check: bool = True,
+                  folds: dict[str, int] | None = None) -> dict[str, object]:
+    """Write DatasetNNN_<name> under out_root (nnU-Net's nnUNet_raw) and return a summary. folds, series ->
+    fold, replaces the patient-level folds with given ones, such as B's (an in-domain model on B's split): then
+    only the training exams it holds are written, so the dataset has exactly those exams."""
 
     train, test = select(manifest, subset)
+    left_out = 0
+    if folds is not None:
+        kept = [r for r in train if r["series_submitter_id"] in folds]
+        left_out, train = len(train) - len(kept), kept
     index = nifti_index(data_root)
     name = name or SUBSETS[subset]
     folder = out_root / f"Dataset{dataset_id:03d}_{name}"
@@ -201,6 +208,16 @@ def write_dataset(manifest: list[dict[str, str]], data_root: Path, out_root: Pat
         "licence": "MIDRC Data Use Agreement: do not redistribute",
     }, indent=2) + "\n", encoding="utf-8")
     (folder / "case_id_mapping.json").write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
-    (folder / "splits_final.json").write_text(json.dumps(patient_folds(training), indent=2) + "\n", encoding="utf-8")
-    return {"dataset": folder.name, "training": len(training), "test": len(mapping) - len(training),
-            "expert_training": sum(m["provenance"] == "expert" for m in training)}
+    if folds is None:
+        splits = patient_folds(training)
+    else:
+        of = {m["case_id"]: folds[m["series_submitter_id"]] for m in training}
+        splits = [{"train": [c for c, f in of.items() if f != k], "val": [c for c, f in of.items() if f == k]}
+                  for k in range(max(of.values()) + 1)]
+    (folder / "splits_final.json").write_text(json.dumps(splits, indent=2) + "\n", encoding="utf-8")
+    summary = {"dataset": folder.name, "training": len(training), "test": len(mapping) - len(training),
+               "expert_training": sum(m["provenance"] == "expert" for m in training)}
+    if folds is not None:
+        summary["folds"] = "given"
+        summary["training exams without a given fold, left out"] = left_out
+    return summary
