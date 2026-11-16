@@ -107,9 +107,11 @@ def _mean(values: list[float | None]) -> float | None:
     return float(np.mean(values)) if values else None
 
 
-def cspineseg_scores(prediction: np.ndarray, target: np.ndarray, sets: dict,
-                     protocol: str = "cspineseg-expert") -> dict[str, float | None]:
-    """One CSpineSeg exam: body, disc and macro Dice, marginal, plain and plain C2-T1 (module docstring).
+def cspineseg_scores(prediction: np.ndarray, target: np.ndarray, sets: dict, protocol: str = "cspineseg-expert",
+                     affine: np.ndarray | None = None) -> dict[str, float | None]:
+    """One CSpineSeg exam: body, disc and macro Dice, marginal, plain and plain C2-T1 (module docstring), and with
+    affine, "extent": the score stage's own Dice (spinebench/evaluate.py), B's output in CSpineSeg's protocol with
+    everything outside the reference's craniocaudal extent removed, the scoring every model in the paper gets.
     prediction holds B's fine classes, target the exam's label IDs. Reference voxels of the unknown label are left
     out of the plain Dice, as marginal Dice lets them be anything."""
 
@@ -124,7 +126,19 @@ def cspineseg_scores(prediction: np.ndarray, target: np.ndarray, sets: dict,
     for name, bodies, discs in (("plain", ALL_BODIES, ALL_DISCS), ("plain C2-T1", CSPINESEG_BODIES, CSPINESEG_DISCS)):
         scores[f"{name} body"] = plain_dice(np.isin(prediction, sorted(bodies)), reference["body"], keep)
         scores[f"{name} disc"] = plain_dice(np.isin(prediction, sorted(discs)), reference["disc"], keep)
-    for name in ("marginal", "plain", "plain C2-T1"):
+    names = ["marginal", "plain", "plain C2-T1"]
+    if affine is not None:
+        from . import metrics
+        from .evaluate import crop_to_reference
+        from .labelmaps import SPINEBENCH_B, to_cspineseg
+
+        reference_values = np.where(reference["body"], 1, np.where(reference["disc"], 2, 0)).astype(np.uint8)
+        output = crop_to_reference(to_cspineseg(prediction, SPINEBENCH_B, affine), reference_values, affine)
+        for part, value in (("body", 1), ("disc", 2)):
+            dice = metrics.dice(output == value, reference_values == value)
+            scores[f"extent {part}"] = None if np.isnan(dice) else float(dice)
+        names.append("extent")
+    for name in names:
         pair = [scores[f"{name} body"], scores[f"{name} disc"]]
         scores[f"{name} macro"] = None if None in pair else float(np.mean(pair))
     return scores

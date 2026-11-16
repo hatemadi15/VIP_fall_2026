@@ -176,6 +176,7 @@ def test_b_audit_stage_scores_both_arms_and_names_no_subject(tmp_path: Path, mon
     assert "split: every group is on one side" in log
     assert "CSpineSeg expert exams in fold 0: 1; scored: 1" in log
     assert "b, plain Dice per exam: mean 1.0000" in log
+    assert "b, extent Dice per exam: mean 1.0000" in log
     assert "whole-spine subject 1: b per-level" in log and "sub-ws01" not in log
     assert "whole-spine subjects in fold 0: 1; scored: 1" in log
     assert "b, what B called CSpineSeg's reference bodies: background 0.0%" not in log
@@ -214,3 +215,19 @@ def test_class_groups_sort_bodies_by_range() -> None:
     block = 3 * 3 * 8
     assert (groups["bodies C2-T1"], groups["bodies T2-T12"], groups["bodies L1-S1"]) == (2 * block, block, block)
     assert groups["background"] == 0 and groups["discs C2-C3 to C7-T1"] == 0
+
+
+def test_cspineseg_scores_extent_is_the_score_stages_dice_and_drops_what_lies_below_the_reference() -> None:
+    target = np.full((3, 3, 40), ID["cspineseg-expert:background"], dtype=np.int64)
+    prediction = np.zeros_like(target)
+    for k, level in enumerate(["C5", "C6", "C7"]):  # head at the top of the third axis, which RAS makes superior
+        top = 40 - k * 10
+        target[:, :, top - 6:top] = ID["cspineseg-expert:body"]
+        target[:, :, top - 9:top - 6] = ID["cspineseg-expert:disc"]
+        prediction[:, :, top - 6:top] = md.BODY[level]
+        prediction[:, :, top - 9:top - 6] = md.DISC[f"{level}-{md.VERTEBRAE[md.VERTEBRAE.index(level) + 1]}"]
+    prediction[:, :, 2:8] = md.BODY["T2"]  # below the reference's lowest voxel, at height 11
+    scores = audit.cspineseg_scores(prediction, target, SETS, affine=np.eye(4))
+    assert scores["plain body"] < 1.0
+    assert scores["extent body"] == pytest.approx(1.0) and scores["extent disc"] == pytest.approx(1.0)
+    assert "extent macro" not in audit.cspineseg_scores(prediction, target, SETS)
