@@ -1019,10 +1019,19 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
 
     expert = [m for m in validation if m["dataset"] == "cspineseg" and m["protocol"] == "cspineseg-expert"]
     rows, marginal = [], {t: [] for t in trainers}
+    classes = {t: {"bodies": np.zeros(len(sets["fine_classes"]), dtype=np.int64),
+                   "discs": np.zeros(len(sets["fine_classes"]), dtype=np.int64)} for t in trainers}
+    orders: dict[str, dict[str, list]] = {"CSpineSeg": {t: [] for t in trainers}, "whole-spine": {t: [] for t in trainers}}
+    ids = {e["name"]: e["id"] for e in sets["ids"]}
     for row, target, arrays in pairs(expert):
+        bodies, discs = target == ids["cspineseg-expert:body"], target == ids["cspineseg-expert:disc"]
         for trainer, prediction in arrays.items():
             scores = audit.cspineseg_scores(prediction, target, sets)
-            rows.append({"case_id": row["case_id"], "trainer": trainer, **scores})
+            classes[trainer]["bodies"] += audit.class_counts(prediction, bodies)
+            classes[trainer]["discs"] += audit.class_counts(prediction, discs)
+            orders["CSpineSeg"][trainer].append(audit.level_order(prediction, bodies))
+            rows.append({"case_id": row["case_id"], "trainer": trainer, **scores,
+                         "level order": orders["CSpineSeg"][trainer][-1]})
             marginal[trainer].append({k.removeprefix("marginal "): v for k, v in scores.items()
                                       if k in ("marginal body", "marginal disc") and v is not None})
     write_csv(rows, out / "cspineseg_expert.csv")
@@ -1038,13 +1047,22 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
             log(f"{trainer}, {name} Dice per exam: mean {f(macro['mean'])}, SD {f(macro['sd'])}, median "
                 f"{f(macro['median'])}, 5th percentile {f(macro['p05'])}, min {f(macro['min'])}; body "
                 f"{f(parts['body'])}, disc {f(parts['disc'])}; {below} of {macro['n']} exams under 0.80")
+        for structure, counts in classes[trainer].items():
+            total = max(int(counts.sum()), 1)
+            groups = ", ".join(f"{group} {100 * n / total:.1f}%" for group, n in audit.class_groups(counts).items() if n)
+            top = ", ".join(f"{sets['fine_classes'][c]} {100 * counts[c] / total:.1f}%"
+                            for c in np.argsort(counts)[::-1][:8] if counts[c])
+            log(f"{trainer}, what B called CSpineSeg's reference {structure}: {groups}; most: {top}")
 
     whole = [m for m in validation if m["dataset"] == "whole-spine"]
     rows, labels = [], {t: [] for t in trainers}
+    vertebra_ids = sorted(e["id"] for e in sets["ids"] if e["protocol"] == "whole-spine"
+                          and e["name"].split(":", 1)[1] in audit.VERTEBRAE)
     for number, (row, target, arrays) in enumerate(pairs(whole), start=1):
         line = []
         for trainer, prediction in arrays.items():
             scores = audit.whole_spine_scores(prediction, target, sets, min_voxels=min_voxels)
+            orders["whole-spine"][trainer].append(audit.level_order(prediction, np.isin(target, vertebra_ids)))
             labels[trainer].append(scores.pop("labels"))
             rows.append({"case_id": row["case_id"], "subject": number, "trainer": trainer, **scores})
             line.append(f"{trainer} per-level {f(scores['per-level dice'], 3)}, agnostic {f(scores['agnostic dice'], 3)}, "
@@ -1070,6 +1088,13 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
         log(f"whole-spine, {first_arm} minus {second_arm} per subject: higher in {sum(d > 0 for d in differences)} "
             f"of {len(differences)}; mean gap {f(float(np.mean(differences)))}; without the 1, 2 and 3 largest gaps: "
             + ", ".join(f"{d:.4f}" for d in audit.dropping_largest(differences)[1:]))
+    for dataset, by_trainer in orders.items():
+        for trainer, values in by_trainer.items():
+            known = [v for v in values if v is not None]
+            log(f"{dataset}, {trainer}: B's vertebra levels run head to foot (r < -0.5) in "
+                f"{sum(v < -0.5 for v in known)}, foot to head (r > 0.5) in {sum(v > 0.5 for v in known)}, neither in "
+                f"{sum(-0.5 <= v <= 0.5 for v in known)}, of {len(values)} cases; fewer than three levels in "
+                f"{len(values) - len(known)}; median r {f(float(np.median(known)) if known else None, 2)}")
 
 
 def stage_baseline_two_stage(masks: str = "nnunet-cspinesegmix", levels: str = "totalspineseg",
