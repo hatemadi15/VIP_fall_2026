@@ -999,12 +999,13 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
             if reference is None or None in predictions.values():
                 missing += 1
                 continue
-            target = np.asarray(nib.load(str(reference)).dataobj)
+            image = nib.load(str(reference))
+            target = np.asarray(image.dataobj)
             arrays = {t: np.asarray(nib.load(str(p)).dataobj) for t, p in predictions.items()}
             if any(a.shape != target.shape for a in arrays.values()):
                 missing += 1
                 continue
-            yield row, target, arrays
+            yield row, target, arrays, image.affine
         if missing:
             log(f"{missing} cases left out: a reference or a prediction missing, or of another shape")
 
@@ -1023,10 +1024,10 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
                    "discs": np.zeros(len(sets["fine_classes"]), dtype=np.int64)} for t in trainers}
     orders: dict[str, dict[str, list]] = {"CSpineSeg": {t: [] for t in trainers}, "whole-spine": {t: [] for t in trainers}}
     ids = {e["name"]: e["id"] for e in sets["ids"]}
-    for row, target, arrays in pairs(expert):
+    for row, target, arrays, affine in pairs(expert):
         bodies, discs = target == ids["cspineseg-expert:body"], target == ids["cspineseg-expert:disc"]
         for trainer, prediction in arrays.items():
-            scores = audit.cspineseg_scores(prediction, target, sets)
+            scores = audit.cspineseg_scores(prediction, target, sets, affine=affine)
             classes[trainer]["bodies"] += audit.class_counts(prediction, bodies)
             classes[trainer]["discs"] += audit.class_counts(prediction, discs)
             orders["CSpineSeg"][trainer].append(audit.level_order(prediction, bodies))
@@ -1040,7 +1041,7 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
         mine = [r for r in rows if r["trainer"] == trainer]
         log(f"{trainer}: marginal Dice, as summary_b.json: {f(audit.per_label_mean(marginal[trainer]))} "
             f"(summary_b.json: {f(official[trainer].get('cspineseg-expert'))})")
-        for name in ("marginal", "plain", "plain C2-T1"):
+        for name in ("marginal", "plain", "plain C2-T1", "extent"):
             macro = audit.summary([r[f"{name} macro"] for r in mine])
             parts = {p: audit.summary([r[f"{name} {p}"] for r in mine])["mean"] for p in ("body", "disc")}
             below = sum(r[f"{name} macro"] is not None and r[f"{name} macro"] < 0.8 for r in mine)
@@ -1058,7 +1059,7 @@ def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple
     rows, labels = [], {t: [] for t in trainers}
     vertebra_ids = sorted(e["id"] for e in sets["ids"] if e["protocol"] == "whole-spine"
                           and e["name"].split(":", 1)[1] in audit.VERTEBRAE)
-    for number, (row, target, arrays) in enumerate(pairs(whole), start=1):
+    for number, (row, target, arrays, _) in enumerate(pairs(whole), start=1):
         line = []
         for trainer, prediction in arrays.items():
             scores = audit.whole_spine_scores(prediction, target, sets, min_voxels=min_voxels)
