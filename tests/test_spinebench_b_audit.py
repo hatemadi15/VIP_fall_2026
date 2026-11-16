@@ -19,14 +19,15 @@ SETS = md.label_sets(IDS, md.PROTOCOLS, {})
 ID = {i.name: i.id for i in IDS}
 
 
-def row(case: str, dataset: str, group: str, fold: int | None, split: str = "train", provenance: str = "") -> dict:
+def row(case: str, dataset: str, group: str, fold: int | None, split: str = "train", provenance: str = "",
+        source: str = "") -> dict:
     """A case_id_mapping.json row. CSpineSeg's stratum is the split manifest's provenance, which calls silver masks
-    "model-generated"."""
+    "model-generated"; its source ID is the exam's series ID."""
 
     protocol = f"cspineseg-{provenance}" if dataset == "cspineseg" and split == "train" else ""
     stratum = {"expert": "expert", "silver": "model-generated"}.get(provenance, "")
     return {"case_id": case, "dataset": dataset, "group": group, "fold": fold, "split": split,
-            "stratum": stratum, "protocol": protocol}
+            "stratum": stratum, "protocol": protocol, "source_id": source or case}
 
 
 def clean_mapping() -> list[dict]:
@@ -188,6 +189,49 @@ def test_b_audit_stage_scores_both_arms_and_names_no_subject(tmp_path: Path, mon
     assert json.loads((out / "split_audit.json").read_text())["clean"] is True
     assert "B_0002" in (out / "whole_spine.csv").read_text()
     assert (out / "cspineseg_expert.csv").read_text().count("B_0001") == 2
+
+
+def test_b_audit_stage_scores_in_domain_models_on_the_same_exams_and_pairs_them_with_b(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    nib = pytest.importorskip("nibabel")
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    raw = tmp_path / "input" / "prep-1" / "nnUNet_raw" / "Dataset201_SpineB"
+    raw.mkdir(parents=True)
+    (raw / "case_id_mapping.json").write_text(json.dumps([row("B_0001", "cspineseg", "patient:1", 0, provenance="expert",
+                                                              source="series-1")]))
+    (raw / "label_sets.json").write_text(json.dumps(SETS))
+    target, prediction = cspineseg_exam()
+
+    def save(array: np.ndarray, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        nib.save(nib.Nifti1Image(array.astype(np.uint8), np.eye(4)), str(path))
+
+    save(target, tmp_path / "input" / "prep-1" / "nnUNet_preprocessed" / "Dataset201_SpineB" / "gt_segmentations" / "B_0001.nii.gz")
+    for trainer in ("b", "b-uniform"):
+        save(prediction, tmp_path / "input" / "train" / "nnUNet_results" / "Dataset201_SpineB" /
+             f"{kaggle.B_TRAINERS[trainer]}__{kaggle.PLANS}__{kaggle.CONFIGURATION}" / "fold_0" / "validation" / "B_0001.nii.gz")
+    # The in-domain model: its own case ID for the same exam, CSpineSeg's values, and one of the three discs missed.
+    indomain = tmp_path / "input" / "indomain-prep"
+    folder = indomain / "nnUNet_raw" / "Dataset111_CSpineSegDevBFolds"
+    folder.mkdir(parents=True)
+    (folder / "case_id_mapping.json").write_text(json.dumps([{"case_id": "CSPINE_0001", "split": "train",
+                                                               "series_submitter_id": "series-1"}]))
+    values = np.where(target == ID["cspineseg-expert:body"], 1, np.where(target == ID["cspineseg-expert:disc"], 2, 0))
+    save(values, indomain / "nnUNet_preprocessed" / "Dataset111_CSpineSegDevBFolds" / "gt_segmentations" / "CSPINE_0001.nii.gz")
+    missed = values.copy()
+    missed[:, 26:29, :] = 0  # the last disc
+    save(missed, tmp_path / "input" / "indomain-train" / "nnUNet_results" / "Dataset111_CSpineSegDevBFolds" /
+         f"{kaggle.TRAINER}__{kaggle.PLANS}__{kaggle.CONFIGURATION}" / "fold_0" / "validation" / "CSPINE_0001.nii.gz")
+    kaggle.stage_b_audit(min_voxels=10, indomain=(111, 112))
+    log = capsys.readouterr().out
+    assert "in-domain 111, extent Dice per exam: mean 0.9000" in log and "body 1.0000, disc 0.8000; 1 of 1 exams" in log
+    assert "b minus in-domain 111, extent Dice per exam: mean 0.1000, median 0.1000; b higher in 1 of 1 exams" in log
+    assert "in-domain 112: not scored" in log and "series-1" not in log
+    assert "B_0001" in (tmp_path / "working" / "b_audit" / "indomain_expert.csv").read_text()
+    kaggle.stage_b_audit(trainers=(), indomain=(111,))  # the in-domain model alone, before B's fold exists
+    log = capsys.readouterr().out
+    assert "in-domain 111, extent Dice per exam: mean 0.9000" in log and "minus" not in log and "whole-spine" not in log
 
 
 def column(order: list[str], shape: tuple[int, int, int] = (3, 3, 40), height: int = 8) -> tuple[np.ndarray, np.ndarray]:

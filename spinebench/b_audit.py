@@ -127,19 +127,33 @@ def cspineseg_scores(prediction: np.ndarray, target: np.ndarray, sets: dict, pro
         scores[f"{name} disc"] = plain_dice(np.isin(prediction, sorted(discs)), reference["disc"], keep)
     names = ["marginal", "plain", "plain C2-T1"]
     if affine is not None:
-        from . import metrics
-        from .evaluate import crop_to_reference
         from .labelmaps import SPINEBENCH_B, to_cspineseg
 
         reference_values = np.where(reference["body"], 1, np.where(reference["disc"], 2, 0)).astype(np.uint8)
-        output = crop_to_reference(to_cspineseg(prediction, SPINEBENCH_B, affine), reference_values, affine)
-        for part, value in (("body", 1), ("disc", 2)):
-            dice = metrics.dice(output == value, reference_values == value)
-            scores[f"extent {part}"] = None if np.isnan(dice) else float(dice)
+        scores.update(extent_dice(to_cspineseg(prediction, SPINEBENCH_B, affine), reference_values, affine))
         names.append("extent")
     for name in names:
         pair = [scores[f"{name} body"], scores[f"{name} disc"]]
         scores[f"{name} macro"] = None if None in pair else float(np.mean(pair))
+    return scores
+
+
+def extent_dice(output: np.ndarray, reference: np.ndarray, affine: np.ndarray) -> dict[str, float | None]:
+    """The score stage's Dice (spinebench/evaluate.py) for one CSpineSeg exam, both in CSpineSeg's protocol (1 body,
+    2 disc): the output cropped to the reference's craniocaudal extent, then body, disc and their mean. Every model
+    gets this scoring: B through to_cspineseg, an in-domain nnU-Net as it predicts."""
+
+    from . import metrics
+    from .evaluate import crop_to_reference
+
+    reference = np.asarray(reference, dtype=np.uint8)
+    output = crop_to_reference(np.asarray(output), reference, affine)
+    scores: dict[str, float | None] = {}
+    for part, value in (("body", 1), ("disc", 2)):
+        dice = metrics.dice(output == value, reference == value)
+        scores[f"extent {part}"] = None if np.isnan(dice) else float(dice)
+    pair = [scores["extent body"], scores["extent disc"]]
+    scores["extent macro"] = None if None in pair else float(np.mean(pair))
     return scores
 
 
