@@ -1,0 +1,184 @@
+"""Checks of B's out-of-fold numbers before anyone uses them (a supervisor's review of B2, 2026-11-16).
+
+- split_audit: whether a fold keeps every group (a patient, a subject or, for spine-generic, a group of sites) on
+  one side, per dataset, and whether a test patient has any training exam. For CSpineSeg it also counts the
+  validation patients with more than one exam, and where the silver exams of validation patients are.
+- cspineseg_scores: one CSpineSeg exam scored three ways. Marginal Dice is B's own (validation_summary). Plain
+  Dice collapses B's classes to body and disc at every level, so a vertebra CSpineSeg left unlabelled, such as a
+  T2 body, counts against B as it would against a model that knows no levels: that is the scoring to use for both
+  when comparing B with such a model. "Plain C2-T1" counts only CSpineSeg's annotated range, C2 to T1.
+- whole_spine_scores: one whole-spine subject's mean per-level Dice, its level-agnostic Dice (every vertebra one
+  class, every disc another) and, for each vertebra, the level B gave most of it, so a level shift shows as a high
+  level-agnostic and a low per-level Dice.
+
+Every function takes arrays and label_sets.json's dict and returns numbers: no names, so the caller decides what
+is printed. Run them on Kaggle with the b-audit stage; per-case tables stay in the notebook's output.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+
+import numpy as np
+
+from .levels import DISCS, VERTEBRAE
+from .multidataset import ALL_DISCS, BODY, DISC, FINE, UNKNOWN, marginal_dice
+
+ALL_BODIES = frozenset(BODY.values())
+CSPINESEG_BODIES = frozenset(BODY[v] for v in VERTEBRAE[VERTEBRAE.index("C2"):VERTEBRAE.index("T1") + 1])
+CSPINESEG_DISCS = frozenset(DISC[d] for d in DISCS[:DISCS.index("T1-T2")])
+
+
+def _levels() -> tuple[np.ndarray, np.ndarray]:
+    """Each fine class's vertebra index in VERTEBRAE, and its disc index in DISCS; -1 where it has none."""
+
+    vertebra, disc = np.full(len(FINE), -1, dtype=np.int64), np.full(len(FINE), -1, dtype=np.int64)
+    for value, name in enumerate(FINE):
+        if name == "C1":
+            vertebra[value] = VERTEBRAE.index("C1")
+        elif name.startswith(("body_", "posterior_")):
+            vertebra[value] = VERTEBRAE.index(name.split("_", 1)[1])
+        elif name.startswith("disc_"):
+            disc[value] = DISCS.index(name.split("_", 1)[1])
+    return vertebra, disc
+
+
+VERTEBRA_INDEX, DISC_INDEX = _levels()
+
+
+def _provenance(row: dict) -> str:
+    return row.get("stratum") or row.get("protocol", "").rsplit("-", 1)[-1]
+
+
+def split_audit(mapping: list[dict], fold: int = 0) -> dict:
+    """Patient-level checks of one fold of case_id_mapping.json: per dataset, the cases and groups of the fold's
+    validation, of its training and of the test set, and how many groups any two of them share. "clean" is True
+    when they share none."""
+
+    report: dict = {}
+    for dataset in sorted({m["dataset"] for m in mapping}):
+        rows = [m for m in mapping if m["dataset"] == dataset]
+        parts = {"validation": [m for m in rows if m["split"] == "train" and m["fold"] == fold],
+                 "training": [m for m in rows if m["split"] == "train" and m["fold"] != fold],
+                 "test": [m for m in rows if m["split"] == "test"]}
+        groups = {name: {m["group"] for m in part} for name, part in parts.items()}
+        entry = {"cases": {name: len(part) for name, part in parts.items()},
+                 "groups": {name: len(g) for name, g in groups.items()},
+                 "shared groups": {"validation and training": len(groups["validation"] & groups["training"]),
+                                   "test and training": len(groups["test"] & groups["training"]),
+                                   "test and validation": len(groups["test"] & groups["validation"])}}
+        if dataset == "cspineseg":
+            exams = Counter(m["group"] for m in parts["validation"])
+            of_validation = [m for m in rows if m["group"] in groups["validation"]]
+            entry["validation patients"] = {
+                "expert exams": sum(_provenance(m) == "expert" for m in parts["validation"]),
+                "silver exams": sum(_provenance(m) == "silver" for m in parts["validation"]),
+                "patients": len(exams),
+                "patients with more than one exam": sum(n > 1 for n in exams.values()),
+                "their exams": sum(n for n in exams.values() if n > 1),
+                "silver exams of validation patients in training": sum(
+                    _provenance(m) == "silver" and m["split"] == "train" and m["fold"] != fold for m in of_validation),
+                "exams of validation patients in training or test": sum(
+                    not (m["split"] == "train" and m["fold"] == fold) for m in of_validation),
+            }
+        report[dataset] = entry
+    report["clean"] = all(all(v == 0 for v in e["shared groups"].values()) for e in report.values())
+    return report
+
+
+def plain_dice(predicted: np.ndarray, reference: np.ndarray, keep: np.ndarray | None = None) -> float | None:
+    """3D Dice of two boolean masks over the voxels in keep (all if None); None when both are empty."""
+
+    if keep is not None:
+        predicted, reference = predicted & keep, reference & keep
+    total = int(predicted.sum()) + int(reference.sum())
+    return None if total == 0 else 2 * int((predicted & reference).sum()) / total
+
+
+def _mean(values: list[float | None]) -> float | None:
+    values = [v for v in values if v is not None]
+    return float(np.mean(values)) if values else None
+
+
+def cspineseg_scores(prediction: np.ndarray, target: np.ndarray, sets: dict,
+                     protocol: str = "cspineseg-expert") -> dict[str, float | None]:
+    """One CSpineSeg exam: body, disc and macro Dice, marginal, plain and plain C2-T1 (module docstring).
+    prediction holds B's fine classes, target the exam's label IDs. Reference voxels of the unknown label are left
+    out of the plain Dice, as marginal Dice lets them be anything."""
+
+    prediction, target = np.asarray(prediction, dtype=np.int64), np.asarray(target, dtype=np.int64)
+    ids = {e["name"]: e["id"] for e in sets["ids"]}
+    reference = {"body": target == ids[f"{protocol}:body"], "disc": target == ids[f"{protocol}:disc"]}
+    marginal = marginal_dice(prediction, target, sets)
+    keep = target != UNKNOWN
+    scores: dict[str, float | None] = {}
+    for part in ("body", "disc"):
+        scores[f"marginal {part}"] = marginal.get(f"{protocol}:{part}")
+    for name, bodies, discs in (("plain", ALL_BODIES, ALL_DISCS), ("plain C2-T1", CSPINESEG_BODIES, CSPINESEG_DISCS)):
+        scores[f"{name} body"] = plain_dice(np.isin(prediction, sorted(bodies)), reference["body"], keep)
+        scores[f"{name} disc"] = plain_dice(np.isin(prediction, sorted(discs)), reference["disc"], keep)
+    for name in ("marginal", "plain", "plain C2-T1"):
+        pair = [scores[f"{name} body"], scores[f"{name} disc"]]
+        scores[f"{name} macro"] = None if None in pair else float(np.mean(pair))
+    return scores
+
+
+def whole_spine_scores(prediction: np.ndarray, target: np.ndarray, sets: dict, protocol: str = "whole-spine",
+                       min_voxels: int = 500) -> dict:
+    """One whole-spine subject (module docstring). "per-level dice" is the mean of the marginal Dice of every
+    vertebra and disc in the reference; "labels" holds them by name, for the caller's per-label means. For the
+    level check, each vertebra of at least min_voxels (smaller ones are slivers at the image's edge) gets the
+    vertebra level B gave most of its voxels: "shifted" counts the vertebrae whose level differs, by "offsets"
+    (positive: B named a lower vertebra), and "missed" those where B put no vertebra at all."""
+
+    prediction, target = np.asarray(prediction, dtype=np.int64), np.asarray(target, dtype=np.int64)
+    entries = {e["id"]: e["name"].split(":", 1)[1] for e in sets["ids"]
+               if e["protocol"] == protocol and not e["background"]}
+    vertebrae = {i: name for i, name in entries.items() if name in VERTEBRAE}
+    discs = [i for i, name in entries.items() if name.startswith("disc ")]
+    labels = {name.split(":", 1)[1]: dice for name, dice in marginal_dice(prediction, target, sets).items()
+              if name.startswith(f"{protocol}:")}
+    keep = target != UNKNOWN
+    agnostic = [plain_dice(VERTEBRA_INDEX[prediction] >= 0, np.isin(target, sorted(vertebrae)), keep),
+                plain_dice(DISC_INDEX[prediction] >= 0, np.isin(target, sorted(discs)), keep)]
+    offsets: dict[str, int | None] = {}
+    for label_id, level in vertebrae.items():
+        own = target == label_id
+        if int(own.sum()) < min_voxels:
+            continue
+        given = VERTEBRA_INDEX[prediction[own]]
+        given = given[given >= 0]
+        offsets[level] = None if given.size == 0 else int(np.bincount(given).argmax()) - VERTEBRAE.index(level)
+    shifted = {level: offset for level, offset in offsets.items() if offset not in (0, None)}
+    return {"per-level dice": _mean(list(labels.values())), "labels": labels, "agnostic dice": _mean(agnostic),
+            "vertebrae checked": len(offsets), "shifted": len(shifted),
+            "missed": sum(offset is None for offset in offsets.values()),
+            "offsets": sorted(set(shifted.values()))}
+
+
+def summary(values: list[float | None]) -> dict[str, float | int | None]:
+    """n, mean, SD, median, 5th percentile and minimum of the values that are not None."""
+
+    kept = np.asarray([v for v in values if v is not None], dtype=np.float64)
+    if kept.size == 0:
+        return {"n": 0, "mean": None, "sd": None, "median": None, "p05": None, "min": None}
+    return {"n": int(kept.size), "mean": float(kept.mean()), "sd": float(kept.std(ddof=1)) if kept.size > 1 else 0.0,
+            "median": float(np.median(kept)), "p05": float(np.percentile(kept, 5)), "min": float(kept.min())}
+
+
+def per_label_mean(rows: list[dict[str, float]]) -> float | None:
+    """validation_summary's aggregate: each label's mean over the cases that hold it, then the mean of those."""
+
+    per_label: dict[str, list[float]] = {}
+    for labels in rows:
+        for label, dice in labels.items():
+            per_label.setdefault(label, []).append(dice)
+    return _mean([float(np.mean(v)) for v in per_label.values()])
+
+
+def dropping_largest(differences: list[float], most: int = 3) -> list[float]:
+    """The mean of paired differences, then again without the 1, 2, ... most largest ones: how much of a gap a few
+    subjects carry."""
+
+    ordered = sorted(differences, reverse=True)
+    return [float(np.mean(ordered[k:])) for k in range(0, min(most, len(ordered) - 1) + 1)]

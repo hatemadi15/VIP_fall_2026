@@ -940,6 +940,138 @@ def stage_b_collect(dataset_id: int = B_DATASET_ID, trainer: str = "b") -> None:
     log(f"out-of-fold predictions in {out}:", dict(sorted(counts.items())))
 
 
+def stage_b_audit(dataset_id: int = B_DATASET_ID, fold: int = 0, trainers: tuple[str, ...] = ("b", "b-uniform"),
+                  min_voxels: int = 500) -> None:
+    """Checks of one fold of B before its numbers are used (spinebench/b_audit.py; a supervisor's review of B2,
+    2026-11-16), on CPU. Attach every b-prepare output (part 1 holds the case mapping and label sets; each part
+    holds some of the references, nnU-Net's gt_segmentations) and the training output that holds the fold's
+    validation: for B2, spinebench-b-train-f0-s4.
+
+    1. The split: per dataset, the groups of the fold's validation, its training and the test set, and how many any
+       two share; for CSpineSeg, repeat exams and the silver exams of validation patients.
+    2. CSpineSeg's expert exams in the fold, each trainer scored with marginal, plain and plain C2-T1 Dice.
+    3. whole-spine's subjects in the fold, each trainer's per-level and level-agnostic Dice and level shifts.
+
+    The log gets counts and aggregates, and whole-spine subjects by number only. b_audit/ in the output gets the
+    per-case tables, by B's case IDs: like the case mapping, they stay on Kaggle."""
+
+    import nibabel as nib
+    import numpy as np
+
+    from . import b_audit as audit
+    from .multidataset import existing_nifti
+
+    raw = first(f"nnUNet_raw/Dataset{dataset_id:03d}_*/case_id_mapping.json", depth=6)
+    references = find_all(f"nnUNet_preprocessed/Dataset{dataset_id:03d}_*/gt_segmentations", depth=6)
+    results = merged_results()
+    if raw is None or not references or results is None:
+        raise SystemExit("Attach every b-prepare output and the training output that holds the fold's validation.")
+    mapping = json.loads(raw.read_text(encoding="utf-8"))
+    sets = json.loads((raw.parent / "label_sets.json").read_text(encoding="utf-8"))
+    out = WORKING / "b_audit"
+    out.mkdir(parents=True, exist_ok=True)
+    models = {t: f"{B_TRAINERS[t]}__{PLANS}__{CONFIGURATION}" for t in trainers}
+
+    split = audit.split_audit(mapping, fold)
+    (out / "split_audit.json").write_text(json.dumps(split, indent=2) + "\n", encoding="utf-8")
+    for dataset, entry in split.items():
+        if dataset != "clean":
+            log(f"split, {dataset}:", json.dumps(entry))
+    log("split: every group is on one side" if split["clean"] else "split: SOME GROUPS ARE ON TWO SIDES, above")
+
+    def reference_of(case_id: str) -> Path | None:
+        for folder in references:
+            found = existing_nifti(folder / f"{case_id}.nii.gz")
+            if found is not None:
+                return found
+        return None
+
+    def prediction_of(trainer: str, case_id: str) -> Path | None:
+        found = sorted(results.glob(f"Dataset{dataset_id:03d}_*/{models[trainer]}/fold_{fold}/validation/{case_id}.nii.gz"))
+        return found[0] if found else None
+
+    def pairs(rows: list[dict]):
+        """Each case's reference and every trainer's prediction, as arrays; cases missing one are counted."""
+        missing = 0
+        for row in rows:
+            reference = reference_of(row["case_id"])
+            predictions = {t: prediction_of(t, row["case_id"]) for t in trainers}
+            if reference is None or None in predictions.values():
+                missing += 1
+                continue
+            target = np.asarray(nib.load(str(reference)).dataobj)
+            arrays = {t: np.asarray(nib.load(str(p)).dataobj) for t, p in predictions.items()}
+            if any(a.shape != target.shape for a in arrays.values()):
+                missing += 1
+                continue
+            yield row, target, arrays
+        if missing:
+            log(f"{missing} cases left out: a reference or a prediction missing, or of another shape")
+
+    def f(value: float | None, digits: int = 4) -> str:
+        return "n/a" if value is None else f"{value:.{digits}f}"
+
+    validation = [m for m in mapping if m["split"] == "train" and m["fold"] == fold]
+    official = {}
+    for trainer, model in models.items():
+        found = sorted(results.glob(f"Dataset{dataset_id:03d}_*/{model}/fold_{fold}/validation/summary_b.json"))
+        official[trainer] = json.loads(found[0].read_text(encoding="utf-8"))["for_selection"] if found else {}
+
+    expert = [m for m in validation if m["dataset"] == "cspineseg" and m["protocol"] == "cspineseg-expert"]
+    rows, marginal = [], {t: [] for t in trainers}
+    for row, target, arrays in pairs(expert):
+        for trainer, prediction in arrays.items():
+            scores = audit.cspineseg_scores(prediction, target, sets)
+            rows.append({"case_id": row["case_id"], "trainer": trainer, **scores})
+            marginal[trainer].append({k.removeprefix("marginal "): v for k, v in scores.items()
+                                      if k in ("marginal body", "marginal disc") and v is not None})
+    write_csv(rows, out / "cspineseg_expert.csv")
+    log(f"CSpineSeg expert exams in fold {fold}: {len(expert)}; scored: {len(rows) // max(len(trainers), 1)}")
+    for trainer in trainers:
+        mine = [r for r in rows if r["trainer"] == trainer]
+        log(f"{trainer}: marginal Dice, as summary_b.json: {f(audit.per_label_mean(marginal[trainer]))} "
+            f"(summary_b.json: {f(official[trainer].get('cspineseg-expert'))})")
+        for name in ("marginal", "plain", "plain C2-T1"):
+            macro = audit.summary([r[f"{name} macro"] for r in mine])
+            parts = {p: audit.summary([r[f"{name} {p}"] for r in mine])["mean"] for p in ("body", "disc")}
+            below = sum(r[f"{name} macro"] is not None and r[f"{name} macro"] < 0.8 for r in mine)
+            log(f"{trainer}, {name} Dice per exam: mean {f(macro['mean'])}, SD {f(macro['sd'])}, median "
+                f"{f(macro['median'])}, 5th percentile {f(macro['p05'])}, min {f(macro['min'])}; body "
+                f"{f(parts['body'])}, disc {f(parts['disc'])}; {below} of {macro['n']} exams under 0.80")
+
+    whole = [m for m in validation if m["dataset"] == "whole-spine"]
+    rows, labels = [], {t: [] for t in trainers}
+    for number, (row, target, arrays) in enumerate(pairs(whole), start=1):
+        line = []
+        for trainer, prediction in arrays.items():
+            scores = audit.whole_spine_scores(prediction, target, sets, min_voxels=min_voxels)
+            labels[trainer].append(scores.pop("labels"))
+            rows.append({"case_id": row["case_id"], "subject": number, "trainer": trainer, **scores})
+            line.append(f"{trainer} per-level {f(scores['per-level dice'], 3)}, agnostic {f(scores['agnostic dice'], 3)}, "
+                        f"{scores['shifted']} of {scores['vertebrae checked']} vertebrae shifted"
+                        + (f" by {scores['offsets']}" if scores["offsets"] else "")
+                        + (f", {scores['missed']} missed" if scores["missed"] else ""))
+        log(f"whole-spine subject {number}:", "; ".join(line))
+    write_csv(rows, out / "whole_spine.csv")
+    subjects = len(rows) // max(len(trainers), 1)
+    log(f"whole-spine subjects in fold {fold}: {len(whole)}; scored: {subjects}")
+    for trainer in trainers:
+        mine = [r for r in rows if r["trainer"] == trainer]
+        log(f"{trainer}: per-label mean, as summary_b.json: {f(audit.per_label_mean(labels[trainer]))} "
+            f"(summary_b.json: {f(official[trainer].get('whole-spine'))}); per-subject mean "
+            f"{f(audit.summary([r['per-level dice'] for r in mine])['mean'])}; level-agnostic "
+            f"{f(audit.summary([r['agnostic dice'] for r in mine])['mean'])}; subjects with a shifted vertebra: "
+            f"{sum(r['shifted'] > 0 for r in mine)} of {len(mine)}; with a missed one: {sum(r['missed'] > 0 for r in mine)}")
+    if len(trainers) == 2 and subjects:
+        first_arm, second_arm = trainers
+        by_subject = {(r["subject"], r["trainer"]): r["per-level dice"] for r in rows}
+        differences = [by_subject[(s, first_arm)] - by_subject[(s, second_arm)] for s in range(1, subjects + 1)
+                       if by_subject[(s, first_arm)] is not None and by_subject[(s, second_arm)] is not None]
+        log(f"whole-spine, {first_arm} minus {second_arm} per subject: higher in {sum(d > 0 for d in differences)} "
+            f"of {len(differences)}; mean gap {f(float(np.mean(differences)))}; without the 1, 2 and 3 largest gaps: "
+            + ", ".join(f"{d:.4f}" for d in audit.dropping_largest(differences)[1:]))
+
+
 def stage_baseline_two_stage(masks: str = "nnunet-cspinesegmix", levels: str = "totalspineseg",
                              name: str = "two-stage") -> None:
     """Baseline 3 (plan, Section 5.3; spinebench.baselines.two_stage): M_mix's test masks with levels from
@@ -1135,7 +1267,7 @@ STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
     "nnunet-train": stage_nnunet_train,
-    "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect,
+    "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect, "b-audit": stage_b_audit,
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score,
