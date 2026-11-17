@@ -149,6 +149,7 @@ def test_b_audit_stage_scores_both_arms_and_names_no_subject(tmp_path: Path, mon
                                                              capsys: pytest.CaptureFixture) -> None:
     nib = pytest.importorskip("nibabel")
     monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")  # merged_results links there, not in /kaggle/temp
     monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
     raw = tmp_path / "input" / "prep-1" / "nnUNet_raw" / "Dataset201_SpineB"
     raw.mkdir(parents=True)
@@ -195,6 +196,7 @@ def test_b_audit_stage_scores_in_domain_models_on_the_same_exams_and_pairs_them_
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     nib = pytest.importorskip("nibabel")
     monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")  # merged_results links there, not in /kaggle/temp
     monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
     raw = tmp_path / "input" / "prep-1" / "nnUNet_raw" / "Dataset201_SpineB"
     raw.mkdir(parents=True)
@@ -347,6 +349,7 @@ def test_b_label_check_stage_prints_each_region_and_its_rule(tmp_path: Path, mon
                                                               capsys: pytest.CaptureFixture) -> None:
     nib = pytest.importorskip("nibabel")
     monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")  # merged_results links there, not in /kaggle/temp
     raw = tmp_path / "input" / "prep-1" / "nnUNet_raw" / "Dataset201_SpineB"
     raw.mkdir(parents=True)
     (raw / "case_id_mapping.json").write_text(json.dumps([row("B_0001", "cspineseg", "patient:1", 0, provenance="expert")]))

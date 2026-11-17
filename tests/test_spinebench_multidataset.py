@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import shutil
@@ -716,3 +717,78 @@ def test_the_agnostic_arm_reads_its_own_label_sets() -> None:
     assert kaggle.B_TRAINERS["b-agnostic"] == "nnUNetTrainer_spinebenchB_agnostic"
     source = (ROOT / "spinebench" / "b_trainer.py").read_text(encoding="utf-8")
     assert 'sets_name = "label_sets_agnostic.json"' in source and "Path(self.preprocessed_dataset_folder_base) / self.sets_name" in source
+
+
+def discs_column(discs: int, body_under_last: bool = True, tilt: float = 0.0, pitch: int = 20) -> np.ndarray:
+    """A CSpineSeg-like mask at 1 mm, head at high k: C2's body, then `discs` discs, each with the body under it.
+    tilt shifts each disc's height along the second axis, in mm per mm."""
+
+    shape = (4, 21, pitch * discs + 40)
+    labels = np.zeros(shape, dtype=np.int16)
+    top = shape[2] - 25
+    labels[:, :, top + 3:top + 15] = 1  # C2
+    for n in range(discs):
+        k = top - pitch * n
+        for j in range(shape[1]):
+            dk = round(tilt * (j - shape[1] // 2))
+            labels[:, j, k - 2 + dk:k + 1 + dk] = 2
+            if body_under_last or n < discs - 1:
+                labels[:, j, k - 18 + dk:k - 4 + dk] = 1
+    return labels
+
+
+def test_discs_are_counted_head_first_with_a_split_disc_as_one() -> None:
+    labels = discs_column(6)
+    labels[1:3, :, :] = np.where(labels[1:3] == 2, 0, labels[1:3])  # every disc split in two, at one height
+    height = np.broadcast_to(labelmaps.world_axis(labels.shape, np.eye(4), 2), labels.shape)
+    discs = md.discs_head_first(labels == 2, height, min_voxels=10)
+    assert len(discs) == 6 and all(a[1] > b[0] for a, b in itertools.pairwise(discs))  # head first, apart
+    tilted = discs_column(6, tilt=0.6)  # neighbouring discs overlap a little in height, but stay two
+    height = np.broadcast_to(labelmaps.world_axis(tilted.shape, np.eye(4), 2), tilted.shape)
+    assert len(md.discs_head_first(tilted == 2, height)) == 6
+
+
+def test_a_mask_is_beyond_cspinesegs_range_only_below_t8() -> None:
+    assert md.CSPINESEG_LAST == "T8" and len(md.CSPINESEG_DISCS) == 14
+    eye = np.eye(4)
+    assert not md.beyond_cspineseg_range(discs_column(9), eye)  # C2 to T4
+    assert not md.beyond_cspineseg_range(discs_column(13), eye)  # C2 to T8, the range's last body
+    assert not md.beyond_cspineseg_range(discs_column(14, body_under_last=False), eye)  # to the T8-T9 disc
+    assert md.beyond_cspineseg_range(discs_column(14), eye)  # T9's body under the range's last disc
+    assert md.beyond_cspineseg_range(discs_column(15), eye)  # the T9-T10 disc
+    assert md.beyond_cspineseg_range(discs_column(16, tilt=0.6), eye)
+
+
+def test_b_sets_aside_an_exam_beyond_the_range_without_moving_any_fold(tmp_path: Path) -> None:
+    """The exam that reaches T10 (a supervisor's review, 2026-11-17): set aside, after the folds are dealt."""
+
+    def write(root: Path, long_exam: int | None) -> tuple[dict, list[dict], Path]:
+        cases = []
+        for k in range(6):
+            mask = discs_column(16 if k == long_exam else 9)
+            image = save(np.random.default_rng(k).random(mask.shape).astype(np.float32), np.eye(4),
+                         root / "img" / f"exam-{k}.nii.gz")
+            label = save(mask, np.eye(4), root / "msk" / f"exam-{k}_SEG.nii.gz")
+            protocol = "cspineseg-expert" if k % 2 else "cspineseg-silver"
+            cases.append(md.Case("cspineseg", f"series-{k}", f"patient:{k}", image, label, protocol, "train", "",
+                                 f"exam-{k}", protocol.split("-")[1]))
+        summary = md.write_b_dataset(cases, root / "raw", 201, folds=2)
+        folder = root / "raw" / summary["dataset"]
+        return summary, json.loads((folder / "case_id_mapping.json").read_text()), folder
+
+    _, before, _ = write(tmp_path / "all", None)
+    summary, after, folder = write(tmp_path / "aside", 3)
+    assert summary["training"] == 5 and summary["not_written"] == 0
+    assert summary["set aside"] == {"cspineseg-expert: a mask reaching below T8": 1}
+    aside = next(m for m in after if m["source_id"] == "series-3")
+    assert aside["split"] == "excluded" and aside["exclusion"] == "a mask reaching below T8"
+    assert not (folder / "imagesTr" / f"{aside['case_id']}_0000.nii.gz").exists()
+    assert not (folder / "labelsTr" / f"{aside['case_id']}.nii.gz").exists()
+    keep = lambda rows: {m["source_id"]: (m["case_id"], m["fold"]) for m in rows if m["source_id"] != "series-3"}
+    assert keep(after) == keep(before)  # every other exam keeps its case ID and its fold
+    splits = json.loads((folder / "splits_final.json").read_text())
+    assert all(aside["case_id"] not in fold["train"] + fold["val"] for fold in splits)
+    assert sorted(splits[0]["val"] + splits[1]["val"]) == sorted(m["case_id"] for m in after if m["split"] == "train")
+    sets = json.loads((folder / "label_sets.json").read_text())
+    assert aside["case_id"] not in sets["case_datasets"]
+    assert json.loads((folder / "dataset.json").read_text())["numTraining"] == 5

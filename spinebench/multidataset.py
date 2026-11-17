@@ -13,7 +13,9 @@ put its probability inside that set.
   background or C1; in its top TOP_MM, also posterior elements, as C1's arch lies beside the dens; inside, only
   background or posterior elements, never a body; in its bottom BOTTOM_MM and below, also lower bodies and discs,
   left unlabelled there. Before that fix (B2, 2026-11-16), every background voxel could be any lower body, and B
-  painted bodies on posterior bone and named CSpineSeg's levels with placeholders (spinebench/b_audit.py).
+  painted bodies on posterior bone and named CSpineSeg's levels with placeholders (spinebench/b_audit.py). A
+  training mask that reaches below CSPINESEG_LAST (beyond_cspineseg_range; 4 of the 1,178, one reaching T10) is
+  set aside from B's training, under the plan's exclusion criteria (a supervisor's review, 2026-11-17).
 - whole-spine and spine-generic label each vertebra and disc by level. A vertebra is its body or its posterior
   elements. Cord and canal are background, which B does not split.
 - SPIDER numbers vertebrae and discs from the bottom of the image, so its labels are "a vertebra" and "a disc",
@@ -639,13 +641,60 @@ def tss_levels(values: np.ndarray, tss: np.ndarray, affine: np.ndarray, ids: dic
     return out, None
 
 
+def discs_head_first(disc: np.ndarray, height: np.ndarray, min_voxels: int = 50) -> list[tuple[float, float]]:
+    """A mask's discs, head first, as (top, bottom) heights in mm: its disc pieces of min_voxels or more, where
+    pieces that share at least half the height span of the smaller are pieces of one disc, as when the annotation
+    leaves a slice out. Adjacent discs share less, even tilted."""
+
+    from scipy import ndimage
+
+    pieces, count = ndimage.label(disc, structure=ndimage.generate_binary_structure(3, 1))
+    sizes = np.bincount(pieces.ravel(), minlength=count + 1)
+    spans = []
+    for piece, box in enumerate(ndimage.find_objects(pieces), start=1):
+        if box is None or sizes[piece] < min_voxels:
+            continue
+        h = height[box][pieces[box] == piece]
+        spans.append((float(h.max()), float(h.min())))
+    discs: list[list[float]] = []
+    for top, bottom in sorted(spans, key=lambda span: -span[0]):
+        if discs:
+            shared = min(discs[-1][0], top) - max(discs[-1][1], bottom)
+            if shared >= 0.5 * max(min(discs[-1][0] - discs[-1][1], top - bottom), 1e-6):
+                discs[-1][1] = min(discs[-1][1], bottom)
+                continue
+        discs.append([top, bottom])
+    return [(top, bottom) for top, bottom in discs]
+
+
+def beyond_cspineseg_range(labels: np.ndarray, affine: np.ndarray, mass: int = 200, margin_mm: float = 2.0) -> bool:
+    """Whether a CSpineSeg mask (1 body, 2 disc, in RAS voxel order) reaches below CSpineSeg's level range in B,
+    C2 to T8, where B's labels cannot state it truthfully: counted head first from C2-C3, where CSpineSeg's
+    annotation starts, more discs than the range holds (14, to T8-T9), or, with exactly 14, `mass` body voxels or
+    more lying margin_mm or more under the last one, as T9's body does. Such exams are set aside from B's training (a supervisor's
+    review, 2026-11-17: the exam that reaches T10 is one)."""
+
+    from .labelmaps import world_axis
+
+    labels = np.rint(np.asarray(labels)).astype(np.int16)
+    height = np.broadcast_to(world_axis(labels.shape, affine, 2), labels.shape)
+    discs = discs_head_first(labels == 2, height)
+    if len(discs) > len(CSPINESEG_DISCS):
+        return True
+    if len(discs) == len(CSPINESEG_DISCS):
+        return int((height[labels == 1] < discs[-1][1] - margin_mm).sum()) >= mass
+    return False
+
+
 def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | None, naive: bool = False,
                regions: dict[str, int] | None = None, levels: Path | None = None,
-               levels_ids: dict[str, int] | None = None) -> tuple[str | None, str | None]:
+               levels_ids: dict[str, int] | None = None) -> tuple[str | None, str | None, str | None]:
     """Write one case in RAS voxel order. Returns (why it could not be written or None, the outcome of
-    TotalSpineSeg's levels or None). Training labels become label IDs (naive: baseline 4's single classes, as IDs
-    of NAIVE_PROTOCOLS); a test case's label keeps its own values, for scoring. With levels, TotalSpineSeg's output
-    for the exam, a CSpineSeg expert exam's pieces take its levels where they are consistent (tss_levels)."""
+    TotalSpineSeg's levels or None, why it is set aside or None). Training labels become label IDs (naive:
+    baseline 4's single classes, as IDs of NAIVE_PROTOCOLS); a test case's label keeps its own values, for scoring.
+    With levels, TotalSpineSeg's output for the exam, a CSpineSeg expert exam's pieces take its levels where they
+    are consistent (tss_levels). A CSpineSeg training exam whose mask reaches below CSpineSeg's level range
+    (beyond_cspineseg_range) is set aside: nothing of it is written."""
 
     from .nnunet import same_grid
 
@@ -653,10 +702,13 @@ def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | N
     label = load_image(case.label) if case.label is not None else None
     if label is not None:
         if image.shape[:3] != label.shape[:3]:
-            return f"shape {image.shape[:3]} vs {label.shape[:3]}", None
+            return f"shape {image.shape[:3]} vs {label.shape[:3]}", None, None
         if not same_grid(image.affine, label.affine, image.shape[:3]):
-            return "the label's header puts it off the image's grid", None
+            return "the label's header puts it off the image's grid", None, None
     data, labels, affine = to_ras(image, label)
+    if case.split == "train" and case.dataset == "cspineseg" and labels is not None \
+            and beyond_cspineseg_range(labels, affine):
+        return None, None, f"a mask reaching below {CSPINESEG_LAST}"
     outcome = None
     if not np.issubdtype(data.dtype, np.integer):
         data = data.astype(np.float32)
@@ -683,14 +735,14 @@ def write_case(case: Case, case_id: str, folder: Path, table: dict[int, int] | N
         else:
             values = np.rint(np.asarray(labels, dtype=np.float64)).astype(np.int16)
         save_nifti(values, affine, folder / f"labels{split}" / f"{case_id}.nii.gz")
-    return None, outcome
+    return None, outcome, None
 
 
-def _write_job(job: tuple) -> tuple[str | None, str | None]:
+def _write_job(job: tuple) -> tuple[str | None, str | None, str | None]:
     try:
         return write_case(*job)
     except Exception as error:  # one unreadable file should not stop the other 1,700
-        return f"{type(error).__name__}: {error}", None
+        return f"{type(error).__name__}: {error}", None, None
 
 
 def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, name: str | None = None,
@@ -700,7 +752,11 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
     imagesTr and labelsTr with label IDs, test cases to imagesTs (and labelsTs, with their own values, when they
     have labels). Also writes label_sets.json, splits_final.json (copy both into the preprocessed folder) and
     case_id_mapping.json (patient-level; keep it with the data). naive writes baseline 4 instead: the same cases
-    and folds, every label forced onto one class (baselines.naive_classes), under one protocol."""
+    and folds, every label forced onto one class (baselines.naive_classes), under one protocol.
+
+    A CSpineSeg training exam whose mask reaches below CSpineSeg's level range is set aside (write_case): its
+    mapping entry has split "excluded" and the reason, and nothing of it is written. Folds are dealt before that,
+    over every case written or set aside, so setting an exam aside moves no other case's fold or case ID."""
 
     protocols = PROTOCOLS if protocols is None else protocols
     unknown = sorted({c.protocol for c in cases if c.protocol and c.protocol not in protocols})
@@ -728,15 +784,18 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
             outcomes = list(pool.map(_write_job, jobs, chunksize=4))
     else:
         outcomes = [_write_job(job) for job in jobs]
-    level_outcomes = [levels for _, levels in outcomes]
-    outcomes = [problem for problem, _ in outcomes]
+    level_outcomes = [levels for _, levels, _ in outcomes]
+    excluded = [aside for _, _, aside in outcomes]
+    outcomes = [problem for problem, _, _ in outcomes]
     problems = [f"{c.dataset} {c.source_id}: {outcome}" for c, outcome in zip(cases, outcomes) if outcome]
-    written = [(c, case_id) for c, case_id, outcome in zip(cases, case_ids, outcomes) if not outcome]
-    fold_of = assign_folds([c for c, _ in written], folds)
+    written = [(c, case_id, aside) for c, case_id, outcome, aside in zip(cases, case_ids, outcomes, excluded)
+               if not outcome]
+    fold_of = assign_folds([c for c, _, _ in written], folds)  # set-aside exams included: no other fold moves
     mapping = [{"case_id": case_id, "dataset": c.dataset, "source_id": c.source_id, "group": c.group,
-                "stratum": c.stratum, "protocol": c.protocol or "", "split": c.split, "test_set": c.test_set,
-                "fold": fold, "output_name": c.output_name or c.source_id}
-               for (c, case_id), fold in zip(written, fold_of)]
+                "stratum": c.stratum, "protocol": c.protocol or "", "split": "excluded" if aside else c.split,
+                "test_set": c.test_set, "fold": fold, "output_name": c.output_name or c.source_id,
+                **({"exclusion": aside} if aside else {})}
+               for (c, case_id, aside), fold in zip(written, fold_of)]
     training = [m for m in mapping if m["split"] == "train"]
     splits = [{"train": [m["case_id"] for m in training if m["fold"] != f],
                "val": [m["case_id"] for m in training if m["fold"] == f]} for f in range(folds)]
@@ -760,13 +819,19 @@ def write_b_dataset(cases: list[Case], out_root: Path, dataset_id: int = 201, na
     for m in mapping:
         key = f"{m['dataset']} {m['split']}"
         count[key] = count.get(key, 0) + 1
-    summary = {"dataset": folder.name, "training": len(training), "test": len(mapping) - len(training),
+    summary = {"dataset": folder.name, "training": len(training), "test": sum(m["split"] == "test" for m in mapping),
                "cases": dict(sorted(count.items())), "label_ids": len(ids), "not_written": len(problems),
                "problems": problems}
+    aside: dict[str, int] = {}
+    for m in mapping:
+        if m["split"] == "excluded":
+            key = f"{m['protocol']}: {m['exclusion']}"
+            aside[key] = aside.get(key, 0) + 1
+    summary["set aside"] = dict(sorted(aside.items()))
     if expert_levels is not None:
         tally: dict[str, int] = {}
-        for c, outcome, problem in zip(cases, level_outcomes, outcomes):
-            if c.protocol == "cspineseg-expert" and c.split == "train" and not problem:
+        for c, outcome, problem, why in zip(cases, level_outcomes, outcomes, excluded):
+            if c.protocol == "cspineseg-expert" and c.split == "train" and not problem and not why:
                 key = outcome or "no TotalSpineSeg output"
                 tally[key] = tally.get(key, 0) + 1
         summary["TotalSpineSeg levels"] = dict(sorted(tally.items()))
