@@ -50,7 +50,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
-| B-indomain | In-domain nnU-Net on B's own split, fold 0: gold-only (dataset 111) and gold plus silver (112), one per T4. B's comparator with the same scoring ([runbook](../docs/kaggle_runbook.md), stage B2) | CPU for the two data notebooks, then GPU, ~23 h | Code 29 or later; `duke-cspineseg-private` and `spinebench-b-data` in version 3, whose folds leave out the 4 set-aside exams. Share the notebooks with `hatemmadi` | Open: anyone with ~23 GPU-hours this week (Hadi's quota is used up) |
 
 A GPU run of about 23 hours takes most of an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -66,7 +65,8 @@ A GPU run of about 23 hours takes most of an account's weekly quota, so take one
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| — | Nothing is running | | | | |
+| B-fix-f0, session 1 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-17, 13:22 UTC | `hatemmadi/spinebench-bfix-train-f0`, version 1 | 8 hours, the account's last GPU hours this week: about 65 of 250 epochs per arm. Sessions 2 to 4 from 21 Nov, when the quota resets |
+| B-indomain data | The in-domain data on B's split: gold-only (dataset 111) and gold plus silver (112) | Hatem | 2026-11-17, 13:22 UTC | `hatemmadi/spinebench-indomain-prepare-111` and `-112`, version 1 | CPU. B's folds for 1,174 CSpineSeg exams: 111 leaves out the set-aside expert exam, 112 all 4 |
 
 ## Plan to 11 December, by person
 
@@ -80,16 +80,16 @@ Each owner's own model run is in bold. No model run starts on an account that st
 
 | Person | Owns | Week 1 (13–20 Nov) | Week 2 (20–27 Nov) | Week 3 (27 Nov–4 Dec) | Week 4 (4–11 Dec) |
 |---|---|---|---|---|---|
-| Hatem | nnU-Net | B1 and B7 data, the B0 smoke test, the 2D export and both shared datasets (all done). **B2, B's first training (~32 h)**, from 14 Nov | B2 ends on 15 Nov. Decides the 3D gate on 27 Nov | **`b-token` ablation (~30 h)** | Freeze A on 11 Dec; A10-test |
-| Youssuf | YOLO26 | A6-gold-f01 (~23 h); share `spinebench-train-gold-f23` | A7 predictions of both reference models (~6 h); B7-train (~30 h) | **YOLO26 fold 0 (6 h at most)**; reserve for reruns | Buffer |
-| Hadi | ResNet | A6-mix-f01 (~23 h) | **ResNet-34 fold 0 (~7 h)** | B3 folds 1 and 2 (~30 h) | Buffer |
-| Omar | EfficientNet | A6-mix-f23 (~23 h); annotator `a1`, practice round | **EfficientNet-B3 fold 0 (~9 h)**; `a1` test round | B3 folds 3 and 4 (~30 h) | Buffer |
-| Fawzi | MobileNet | A6-f4 (~23 h); annotator `a2`, practice round | `b-perdataset` and `b-equalweights` ablations (~30 h); `a2` test round | **MobileNetV3 fold 0 (~4 h)** | Buffer |
+| Hatem | nnU-Net | B1 and B7 data, the B0 smoke test, the 2D export and both shared datasets (all done). **B2, B's first training (~32 h)**, from 14 Nov. The fixed fold 0's first session (8 h), 17 Nov | **The fixed fold 0 (~28 h more)**, from 21 Nov; then the in-domain models (~17 h of their ~23) | The in-domain models' last ~6 h; b-audit picks the arm; **B3 folds 1 and 2 (~33 h)**; B7-train starts | **B3 folds 3 and 4 (~33 h)**; B7-train (~12 h); freeze A on 11 Dec; A10-test |
+| Youssuf | YOLO26 | A6-gold-f01 (~23 h); share `spinebench-train-gold-f23` | A7 predictions of both reference models (~6 h) | **YOLO26 fold 0 (6 h at most)**; reserve for reruns | Buffer |
+| Hadi | ResNet | A6-mix-f01 (~23 h) | **ResNet-34 fold 0 (~7 h)** | Buffer | Buffer |
+| Omar | EfficientNet | A6-mix-f23 (~23 h); annotator `a1`, practice round | **EfficientNet-B3 fold 0 (~9 h)**; `a1` test round | Buffer | Buffer |
+| Fawzi | MobileNet | A6-f4 (~23 h); annotator `a2`, practice round | `a2` test round | **MobileNetV3 fold 0 (~4 h)** | Buffer |
 | Ranim | CNN | The four A3 tool runs (~12 h) and their tunings (CPU) | **Plain U-Net fold 0 (~7 h)**; scoring the 2D models (CPU) | ResNet-34 folds 1–4 (~14 h); adjudicator `adj`; 2.5D (~8 h) only if the gate fires | A10-dev |
 
 - **2D hours** are estimates: measure yours on a short run first.
 - **Buffer weeks** are for reruns, and for the 3D run if the gate needs it.
-- **Youssuf's week 2** is about 36 hours, more than a 30-hour quota: B7-train's last session moves to week 3, or A7 does.
+- **Hatem's account** has 45 GPU-hours a week, reset every Saturday at 00:00 UTC. From 17 Nov it runs B's GPU work in Hadi's order (2026-11-16): the fixed fold 0, the in-domain models, B3's four folds, then B7-train; the ablations come last and are dropped if time runs short. B7-train's last ~12 h, the ablations and `b-token` fall after 11 Dec.
 
 **Why these models:** EfficientNet, ResNet and MobileNet run as the encoders of U-Nets, because on their own they classify images and cannot segment. The four U-Nets train with B's own marginal loss, so they show the loss works beyond nnU-Net and give a 2D-against-3D comparison. ResNet-34 is the paper's 2D row; the others go to the supplement at most. YOLO26's code is AGPL-3.0, so it runs in its own notebook and never enters this repository ([launch](https://www.ultralytics.com/news/ultralytics-redefines-state-of-the-art-vision-ai-with-yolo26), [GitHub](https://github.com/ultralytics/ultralytics)).
 
@@ -144,10 +144,11 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A7-mix | M_mix's test predictions | Youssuf, 2 | M_mix's five folds: A6-mix-f01, A6-mix-f23, A6-f4 | `"nnunet-predict"`, `{"dataset_id": 102, "folds": (0, 1, 2, 3, 4)}`, GPU, attaching the mix data notebook and the three training notebooks ([A6-train-f234.md](handoffs/A6-train-f234.md), last step) |
 | A7-gold | M_gold's test predictions | Youssuf, 2 | M_gold's folds 0, 1 and 4: A6-gold-f01, A6-f4. Folds 2 and 3 are done | As A7-mix with `"dataset_id": 101`, attaching the gold data notebook, `youssufkarake/spinebench-train-gold-f23` and the other two training notebooks |
-| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Fawzi, 2 | Only B's data, [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) (shared), version 3: these arms build on B's default arm, not on B2's choice. Code 33 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~30 GPU-h |
-| B-token | Fold 0 of `b-token` | Hatem, 3 | After B3, and dropped if time runs short (2026-11-16); B's data, version 3 (code 33 or later) | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
-| B7-train | Baseline 4's training, fold 0 | Youssuf, 2 | B7-p1 and B7-p2, shared with Youssuf on 2026-11-14 as notebooks, not datasets: attach version 2 of each, rebuilt on 2026-11-17 with code 35 so that it sets aside the same 4 exams as B (version 1 still holds them); code 25 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
-| B3-folds | The chosen arm's other folds | Hadi (1, 2) and Omar (3, 4), 3 | A fold 0 trained on B's rebuilt data that passes the [B2 report](reports/2026-11-15_B2-ablation.md)'s checks; then the chosen arm, `b` or `b-agnostic`, is recorded under the decisions. Attach [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data), version 3; code 33 or later | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` and `(3, 4)`, in two notebooks at once |
+| B-indomain-train | In-domain nnU-Net on B's own split, fold 0: gold-only (dataset 111) and gold plus silver (112), one per T4. B's comparator with the same scoring ([runbook](../docs/kaggle_runbook.md), stage B2) | Hatem, 2 and 3 | B-indomain data, and the fixed fold 0's last session (about 22 Nov) | `"nnunet-train"`, `{"dataset_id": (111, 112), "folds": (0,)}`, attaching the code and both data notebooks; ~23 GPU-h in sessions (runbook, Section 4) |
+| B-ablations | Fold 0 of `b-perdataset` and of `b-equalweights`, one per GPU | Hatem, after B3; dropped if time runs short (2026-11-16) | Only B's data, [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) (shared), version 3: these arms build on B's default arm, not on B2's choice. Code 33 or later | `"nnunet-train"`, `{"dataset_id": 201, "trainer": ("b-perdataset", "b-equalweights"), "folds": (0,)}`, ~30 GPU-h |
+| B-token | Fold 0 of `b-token` | Hatem, after B3 | After B3, and dropped if time runs short (2026-11-16); B's data, version 3 (code 33 or later) | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
+| B7-train | Baseline 4's training, fold 0 | Hatem, 3 and 4, in the hours B3 leaves | B7-p1 and B7-p2, Hatem's notebooks: attach version 2 of each, rebuilt on 2026-11-17 with code 35 so that it sets aside the same 4 exams as B (version 1 still holds them); code 25 or later | `"nnunet-train"`, `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` |
+| B3-folds | The chosen arm's other folds | Hatem: folds 1 and 2 in week 3, 3 and 4 in week 4 | A fold 0 trained on B's rebuilt data that passes the [B2 report](reports/2026-11-15_B2-ablation.md)'s checks; then the chosen arm, `b` or `b-agnostic`, is recorded under the decisions. Attach [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data), version 3; code 33 or later | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}`, then `(3, 4)` the week after: one pair a week fits the account's quota |
 | B6-two-stage | Baseline 3: M_mix's masks with TotalSpineSeg's levels | Anyone, 2 or 3 | A7-mix | `"baseline-two-stage"`, `{}`, CPU |
 | 2D-resnet34-f0 | ResNet-34 U-Net, fold 0 | Hadi, 2 | The 2D dataset, [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d) (shared), in its version 3, built with code 35: not version 1, whose CSpineSeg labels B2's audit found faulty (2026-11-16), nor version 2, which still holds the 4 set-aside exams | ~7 GPU-h, on the owner's own code |
 | 2D-effnetb3-f0 | EfficientNet-B3 U-Net, fold 0 | Omar, 2 | As above | ~9 GPU-h |
@@ -174,6 +175,7 @@ The 2.5D and 3D code is written only if the gate fires: the 2.5D model by its ow
 - 2026-11-16 (Hadi's second answer): the level range is C2 to T4, as far as the masks reach. The fixed run's second version takes CSpineSeg's levels from TotalSpineSeg, only on exams where they are consistent; the others stay level-agnostic (code 31, runbook, stage B2). Counting from C2 and a C2 anchor are out: the top body looks like C2 in only half the exams. The 3D gate waits for the fixed fold 0 and a 2D model on the fixed data. The in-domain models run on a teammate's account, as Hadi's quota is used up.
 - 2026-11-16 (Hadi's third answer): CSpineSeg's masks often join neighbouring bodies, so only 39 of 414 expert exams passed one level per piece. A body piece holding several of TotalSpineSeg's levels is cut between them, only where CSpineSeg's own disc lies between the two bodies; CSpineSeg's range is C2 to T8, discs to T8-T9; the exam that reaches T10 stays level-agnostic (code 33). B's data and the 2D dataset are rebuilt with it. Hadi also suggested setting the challenging scans aside from training, under the exclusion criteria: which ones is to be confirmed.
 - 2026-11-17 (Hadi's fourth answer): the challenging MRIs, such as the exam that reaches T10, are set aside from training under the exclusion criteria (plan, Section 5.1). The rule: a CSpineSeg training mask that reaches below T8, counted in discs from C2-C3. It sets aside 4 of 1,178 training exams (1 expert, 3 silver); every other case keeps its fold (code 35).
+- 2026-11-17 (Hatem): B's remaining GPU runs, the fixed fold 0, the in-domain models on B's split, B3's four folds, B7-train and the ablations, run on Hatem's account, in Hadi's order, within its 45 GPU-hours a week.
 - **Flag: B learns CSpineSeg's levels partly from TotalSpineSeg** (from 2026-11-16). No claim that B beats TotalSpineSeg on level accuracy without saying so; the paper reports it openly (plan, Section 5.3).
 - 2026-11-13: one owner per model ([MODELS.md](MODELS.md)); each owner builds their own. Hatem and Claude do nnU-Net, the shared datasets and the scoring (Hatem).
 - 2026-11-13: the 3D gate's rule, fixed before any 2D result exists (Fable review).
