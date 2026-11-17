@@ -157,8 +157,8 @@ Two shared datasets are made from these, for B and the 2D models ([the board](ru
 
 | Dataset | On Kaggle | Use |
 |---|---|---|
-| B's combined data, preprocessed for nnU-Net | [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) | Attach for `nnunet-train` with dataset 201, with code version 25 or later and without CSpineSeg: a GPU run with more than 50 GB of inputs stays queued |
-| The 2D dataset | [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d) | Every 2D model trains on it |
+| B's combined data, preprocessed for nnU-Net | [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data) | Attach for `nnunet-train` with dataset 201, without CSpineSeg: a GPU run with more than 50 GB of inputs stays queued. Version 2 (2026-11-17) has the fixed CSpineSeg labels and needs code version 33 or later; version 1 is B2's |
+| The 2D dataset | [hatemmadi/spinebench-2d](https://www.kaggle.com/datasets/hatemmadi/spinebench-2d) | Every 2D model trains on it, in version 2 (2026-11-17), which has the fixed CSpineSeg labels |
 
 Kaggle usually mounts a dataset at `/kaggle/input/` plus its name. In a session on 2026-10-30 it mounted them at `/kaggle/input/datasets/hatemmadi/` plus the name instead, so check with `ls /kaggle/input` or the notebook's Input panel.
 
