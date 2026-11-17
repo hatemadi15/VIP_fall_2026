@@ -2,17 +2,17 @@
 
 Each sheet here holds everything needed to start one run, or one set of runs, cold: what to attach, the two lines to type, the settings, what the log should say and what to send back. The [board](../README.md) says which runs are ready and who has them. [REPORTING.md](../REPORTING.md) says how to report back.
 
-Anyone can take any ready run: the board's "Ready now" lists the ones nobody has taken. Each person also owns one model ([MODELS.md](../MODELS.md)). The 2D models' start sheets come with the 2D code, by 20 November.
+Anyone can take any ready run: the board's "Ready now" lists the ones nobody has taken. The 2D models, one per person ([MODELS.md](../MODELS.md)), were dropped on 2026-11-17 with the 3D gate, so they have no start sheets.
 
 | Sheet | Runs (board IDs) | Accelerator |
 |---|---|---|
 | [A8-points.md](A8-points.md) | A8-a1, A8-a2, A8-adj, A8-review-practice, A8-review-test, A9-finalize | None (3D Slicer on your own computer) |
 | [B0-smoke.md](B0-smoke.md) | B0-smoke (a) and (b) | None, then GPU |
 | [B-data.md](B-data.md) | B1-p1, B1-p2, B7-p1, B7-p2 | None |
-| [A6-train-f01.md](A6-train-f01.md) | A6-mix-f01, A6-gold-f01 | GPU |
-| [A6-train-f234.md](A6-train-f234.md) | A6-mix-f23, A6-f4 (A6-gold-f23 is done) | GPU |
+| [B-train.md](B-train.md) | B3-folds (folds 1 and 2; folds 3 and 4), B7-train | GPU |
 | [A3-tools.md](A3-tools.md) | A3-total_mr, A3-mrsegmentator, A3-vertebrae_mr, A3-vibesegmentator | GPU |
 | [A2-annotation.md](A2-annotation.md), [A4-spineps.md](A4-spineps.md), [A4-tss.md](A4-tss.md) | Done; kept for reference | None |
+| [A6-train-f01.md](A6-train-f01.md), [A6-train-f234.md](A6-train-f234.md) | Dropped on 2026-11-17 (Hadi): the in-domain models on B's split replace M_gold and M_mix. Kept for reference | GPU |
 
 ## Once per person
 

@@ -1,6 +1,6 @@
 # Metrics: one protocol for every run
 
-Agreed on 2026-11-13, after an independent review (Fable); AUC and ROC added the same day at Hatem's request. Every model reports the same numbers, computed the same way, so that the rows of the paper's tables can be compared. That covers nnU-Net, B, the 2D U-Nets, YOLO26 and the public tools.
+Agreed on 2026-11-13, after an independent review (Fable); AUC and ROC added the same day at Hatem's request. Every model reports the same numbers, computed the same way, so that the rows of the paper's tables can be compared. That covers nnU-Net, B and the public tools; the 2D U-Nets and YOLO26 were dropped on 2026-11-17.
 
 ## How every run is scored
 
@@ -27,4 +27,4 @@ Also kept: normalized surface Dice at 2 mm, HD95, and the official slice-average
 
 - **Same data:** every model uses B's cases and folds. 2D models use the one shared 2D export of B's data; nobody builds their own slices.
 - **Choices on development data:** a model's settings are chosen on its development folds only. Test exams are scored once, after A is frozen on 11 December.
-- **One confirmatory test:** B against M_mix is the paper's only confirmatory comparison. Every other row is descriptive.
+- **One confirmatory test:** B against the in-domain nnU-Net, fixed as M_mix and, from 2026-11-17, the gold plus silver in-domain model on B's split, is the paper's only confirmatory comparison. Every other row is descriptive.

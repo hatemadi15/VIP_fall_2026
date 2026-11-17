@@ -274,7 +274,7 @@ B is the paper, and A is the internal benchmark it reports in full: A's numbers 
 - **B's model choices (decided 2026-11-06):** ablations, the checkpoint and any rule of B's are judged only on CSpineSeg development exams (fold validation Dice, and the points on the 10 practice exams once placed) and on whole-spine's out-of-fold agreement. Nothing measured on spine-generic or the neck-positions set enters a choice, because those are B's tests (Section 5.3).
 - **Silver pool:** the model-generated masks of non-test patients, all 764 of them, for B's semi-supervision only. They are never test truth.
 - **Excluded:** the one localizer series, which leaves 1,254 usable exams. It is one of the 491 expert exams, so 490 expert exams are usable.
-- **Set aside from training (supervisor's review, 2026-11-17):** the CSpineSeg training exams whose masks reach below T8, the end of CSpineSeg's level range in B, where B's labels cannot state them truthfully. Counted head first from C2-C3, where CSpineSeg's annotation starts, a mask with more than 14 discs (to T8-T9), or with a body under its 14th, reaches beyond. The rule was fixed from the masks alone, before any model scored these exams, and it agrees with TotalSpineSeg's levels on all 414 development exams. It sets aside 4 of the 1,178 training exams: 1 development exam, which reaches T10, and 3 silver. They are out of B's data, so out of every model trained on B's folds (B, baseline 4, the in-domain references on B's split and the 2D models), for training and validation alike. The test set is untouched, and every other exam keeps its fold.
+- **Set aside from training (supervisor's review, 2026-11-17):** the CSpineSeg training exams whose masks reach below T8, the end of CSpineSeg's level range in B, where B's labels cannot state them truthfully. Counted head first from C2-C3, where CSpineSeg's annotation starts, a mask with more than 14 discs (to T8-T9), or with a body under its 14th, reaches beyond. The rule was fixed from the masks alone, before any model scored these exams, and it agrees with TotalSpineSeg's levels on all 414 development exams. It sets aside 4 of the 1,178 training exams: 1 development exam, which reaches T10, and 3 silver. They are out of B's data, so out of every model trained on B's folds (B, baseline 4 and the in-domain references on B's split), for training and validation alike. The test set is untouched, and every other exam keeps its fold.
 - **Manifest:** written by `python -m spinebench splits` on 2026-10-30, in the private Kaggle notebook `hatemmadi/spinebench-cspineseg-splits`, with every input check passing. It covers 1,255 exams from 1,232 patients, and its SHA-256 is `bec7acffef29aba86c45edd61b8cab948361e3c2737cb0606088ea35ed28d8db`. It lists patient-level IDs, so it stays in that notebook's output.
 - **Descriptive set:** all 491 expert exams, for a secondary table that covers the public tools only.
 
@@ -298,7 +298,7 @@ A is run in full, as below, and reported inside B's paper rather than as a paper
 - TotalSegmentator `total_mr`; `vertebrae_mr` on CSpineSeg only, because its training data are undocumented
 - VIBESegmentator: vertebral-body and disc classes; sagittal model ID 99
 - MRSegmentator, as a bodies-only check
-- **In-domain references:** nnU-Net retrained by the team on the False Confidence splits, reproducing M_gold (expert exams only) and M_mix (expert plus silver), because neither model's weights are released. M_mix is the model behind the public 0.897 baseline.
+- **In-domain references:** nnU-Net retrained by the team on the False Confidence splits, reproducing M_gold (expert exams only) and M_mix (expert plus silver), because neither model's weights are released. M_mix is the model behind the public 0.897 baseline. **Cut on 2026-11-17 (supervisor's review):** M_gold and M_mix are not trained. The in-domain models on B's split, the same two models on B's folds, take their place as fold-0 models, tested on the same 76 test exams.
 - No CSpineSeg-trained model, such as the public course-project checkpoint, in any role other than in-domain reference.
 
 **Label mapping.**
@@ -361,8 +361,8 @@ Each dataset's labels are read as unions over that set, through a marginal loss,
 **B learns from TotalSpineSeg's levels.** spine-generic's level masks are TotalSpineSeg output, and whole-spine's were corrected from an early TotalSpineSeg model. So on CSpineSeg, B against TotalSpineSeg is partly a student against its teacher, and B can inherit TotalSpineSeg's systematic naming errors. The paper says so, and the failure analysis checks for errors the two share. **From 2026-11-16, B also learns CSpineSeg's own levels from TotalSpineSeg:** on the expert development exams where TotalSpineSeg's levels are consistent (one level per body and disc, contiguous, head to foot; bodies that CSpineSeg's mask joins are cut apart at its own annotated discs), its bodies and discs carry those levels (`multidataset.tss_levels`; supervisor's review). That is about 60% of the expert exams (249 of 414 in a diagnostic of the rule). B2's audit had found that, with level-free CSpineSeg labels, B named no CSpineSeg level at all. Any claim that B identifies levels better than TotalSpineSeg must say this, and the paper reports it openly.
 
 **Baselines.**
-1. nnU-Net on CSpineSeg expert exams only (the M_gold reproduction).
-2. The same on expert plus silver exams (the M_mix reproduction).
+1. nnU-Net on CSpineSeg expert exams only (the M_gold reproduction; from 2026-11-17, the gold-only in-domain model on B's split, fold 0).
+2. The same on expert plus silver exams (the M_mix reproduction; from 2026-11-17, the gold plus silver in-domain model on B's split, fold 0).
 3. A two-stage pipeline: baseline 2's masks with levels from TotalSpineSeg. Each body or disc of M_mix takes the TotalSpineSeg level covering most of its voxels, so its Dice is M_mix's and only level identification differs (`spinebench/baselines.py`).
 4. Naive pooling of all datasets after heuristic label mapping: B's cases and folds, but every label forced onto one class, trained as B is. The heuristics:
    - CSpineSeg's bodies are counted down from C2, and its background, posterior elements included, stays background;
@@ -390,7 +390,7 @@ Each dataset's labels are read as unions over that set, through a marginal loss,
 
 The multi-scanner lumbar set is dropped from B until its licence is confirmed and a copy exists.
 
-**Claim to aim for.** On the 76 expert-labelled test exams, B identifies cervical levels more accurately than every public tool, against references no tool produced. Its disc and body Dice is non-inferior to the in-domain nnU-Net, M_mix (the comparator, fixed on 2026-11-06), with a margin of 0.01 macro Dice (Section 5.6). Its level accuracy holds across spine-generic's 43 sites. That claim is about B's fold models, scored out of fold; the final ensemble has seen every site, so it is not scored on spine-generic. Dice against the public tools is reported but not used for a "beats" claim, because they were built for other label protocols.
+**Claim to aim for.** On the 76 expert-labelled test exams, B identifies cervical levels more accurately than every public tool, against references no tool produced. Its disc and body Dice is non-inferior to the in-domain nnU-Net (the comparator, fixed as M_mix on 2026-11-06 and, from 2026-11-17, the gold plus silver in-domain model on B's split), with a margin of 0.01 macro Dice (Section 5.6). Its level accuracy holds across spine-generic's 43 sites. That claim is about B's fold models, scored out of fold; the final ensemble has seen every site, so it is not scored on spine-generic. Dice against the public tools is reported but not used for a "beats" claim, because they were built for other label protocols.
 
 **Compute.**
 - ResEnc-M 3d_fullres, which fits Kaggle's 16 GB T4s. ResEnc-L, which needs about 24 GB, is out because all compute runs on Kaggle.
@@ -504,7 +504,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 - **Unit and intervals:** the unit is the patient. Every metric gets a 95% confidence interval from a patient-level bootstrap with 2,000 resamples.
 - **Primary comparisons, named in advance:**
   1. B's level-identification accuracy against each public tool on the 76 test exams, paired by exam.
-  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net M_mix (fixed as the comparator on 2026-11-06), with a margin of 0.01. On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
+  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net M_mix (fixed as the comparator on 2026-11-06), with a margin of 0.01. From 2026-11-17 the comparator is the gold plus silver in-domain model on B's split, a fold-0 model; whether B's fold 0 or its five-fold ensemble faces it is open (the board, Owed). On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
 
   Holm's correction applies within this primary family. Everything else is exploratory.
 - **Level accuracy:** per level and per exam, with Wilson intervals clustered by patient.
@@ -528,7 +528,7 @@ All compute runs on Kaggle (decided 2026-10-30). The [Kaggle runbook](kaggle_run
   - the GPU option is T4 x2, two 16 GB T4s; Kaggle's CLI says the P100 is retired;
   - 20 GB of saved output per notebook version;
   - at most 2 background GPU runs and 5 background CPU runs at once per account.
-- **No 24 GB GPU, so no ResEnc-L.** Every nnU-Net model is ResEnc-M 3d_fullres. False Confidence's models were ResEnc-L, so our M_gold and M_mix are ResEnc-M reproductions, and the paper says so.
+- **No 24 GB GPU, so no ResEnc-L.** Every nnU-Net model is ResEnc-M 3d_fullres. False Confidence's models were ResEnc-L, so our reproductions of M_gold and M_mix, the in-domain models, are ResEnc-M, and the paper says so.
 - **A's tool inference:** one GPU run per tool on the 490 usable expert exams, test exams first, with one exam on each T4 at once. A run stops at 11 hours so Kaggle saves its output, and the next run continues where it stopped.
 - **nnU-Net training:**
   - a CPU run writes and preprocesses each dataset once, and the GPU runs attach its output;
