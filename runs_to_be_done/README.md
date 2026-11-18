@@ -65,7 +65,6 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| A4-total_mr | totalsegmentator-total_mr development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-total-mr`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | Ranim | 2026-11-18, 14:42 UTC | `ranimtahmoush/spinebench-tool-mrsegmentator`, version 2 (private) | Submitted; ~4 h after allocation; expect 490/490, zero failures and no unknown labels. |
 | B-fix-f0, session 1 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-17, 13:22 UTC | `hatemmadi/spinebench-bfix-train-f0`, version 1 | Session 1 stopped at its 8-hour budget at 21:22 UTC: `b` 67 epochs, `b-agnostic` 65, about 7 minutes each. Sessions 2 to 4 from 21 Nov, when the quota resets; done about 22 Nov |
 
@@ -157,6 +156,7 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 
 | ID | Run | Who | When | Notebook | Result |
 |---|---|---|---|---|---|
+| A4-total_mr | totalsegmentator-total_mr development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-total-mr`, version 1 (private) | Development-only tuning on 414 exams: chosen margin_mm=-3.0; body Dice 0.8041, disc Dice 0.7333; 1.84 kB saved; [report](reports/2026-11-18_A4-total_mr.md) |
 | A3-total_mr | totalsegmentator-total_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-total-mr`, version 2 (private) | 490/490 exams, 0 failed; median 49 s; no unknown labels; 0.50 MB saved; [report](reports/2026-11-18_A3-total_mr.md) |
 | [A3-preflight](reports/2026-11-18_A3-preflight.md) | GPU/Internet readiness | Ranim | 2026-11-18, 14:39 UTC | `ranimtahmoush/spinebench-a3-runtime-check`, version 4 (private, no patient inputs) | Two CUDA GPUs passed computation; PyPI and GitHub HTTPS returned 200 after phone verification. |
 | A0-smoke | Smoke tests of every stage, CPU and GPU | Hatem | 2026-10-30 | `hatemmadi/spinebench-smoke-*`, `hatemmadi/spinebench-gpu-*` | All stages ran; six problems found and fixed ([runbook](../docs/kaggle_runbook.md), Section 8) |
