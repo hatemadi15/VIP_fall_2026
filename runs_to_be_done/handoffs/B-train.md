@@ -58,6 +58,6 @@ Each session continues the last one in a new notebook ([runbook](../../docs/kagg
 | B-indomain-112-f12 | `spinebench-indomain-112-f12` | `"nnunet-train"` | `{"dataset_id": 112, "folds": (1, 2)}` | Notebook `hatemmadi/spinebench-indomain-prepare-112`, latest version |
 | B-indomain-112-f34 | `spinebench-indomain-112-f34` | `"nnunet-train"` | `{"dataset_id": 112, "folds": (3, 4)}` | As above |
 
-- **Attach:** `hatemmadi/spinebench-code`, latest version, and the data notebook, which Hatem shares with you. Not `hatemmadi/spinebench-b-data`, and not CSpineSeg: the data notebook holds everything this run reads.
+- **Attach:** `hatemmadi/spinebench-code`, latest version, and the data notebook, which Hatem shared with Ranim and Youssuf on 2026-11-18. Anyone else asks Hatem to share it. Not `hatemmadi/spinebench-b-data`, and not CSpineSeg: the data notebook holds everything this run reads.
 - **The log should show** `training: nnUNetv2_train 112 3d_fullres 1 …` on GPU 0 and fold 2 on GPU 1, then the same lines as above. Sessions 2 and 3 continue in new notebooks, with `"resume": True`, as above.
 - **When both folds finish:** report them, and share every session's notebook with Hatem: the model's test predictions (A7-indomain on the board) attach them all.
