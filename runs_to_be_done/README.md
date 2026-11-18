@@ -49,7 +49,7 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
-| [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem | Ranim, after the tool runs |
+| [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared with Ranim and Youssuf on 2026-11-18 | Ranim, after the tool runs |
 | [B-indomain-112-f34](handoffs/B-train.md#the-in-domain-models-other-folds) | The same model, folds 3 and 4 | GPU, ~23 h, as above | As above | Youssuf, after B7-train |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
