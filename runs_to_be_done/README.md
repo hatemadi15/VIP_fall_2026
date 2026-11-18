@@ -45,7 +45,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
-| A4-mrsegmentator | mrsegmentator body rule, development only | CPU | Validated masks from `ranimtahmoush/spinebench-tool-mrsegmentator/2`; TSS output where required | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 | [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem with its runners | Fawzi, this week, before B3 |
 | [B-indomain-112-f34](handoffs/B-train.md#the-in-domain-models-other-folds) | The same model, folds 3 and 4 | GPU, ~23 h, as above | As above | Omar, this week, before B3 |
@@ -64,6 +63,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vibesegmentator | vibesegmentator tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vibesegmentator`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vertebrae_mr | totalsegmentator-vertebrae_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | B-fix-f0, session 1 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-17, 13:22 UTC | `hatemmadi/spinebench-bfix-train-f0`, version 1 | Session 1 stopped at its 8-hour budget at 21:22 UTC: `b` 67 epochs, `b-agnostic` 65, about 7 minutes each. Sessions 2 to 4 from 21 Nov, when the quota resets; done about 22 Nov |
