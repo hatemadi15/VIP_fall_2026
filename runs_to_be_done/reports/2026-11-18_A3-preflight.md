@@ -1,4 +1,4 @@
-# A3-preflight: Ranim's four tool runs are blocked before processing
+# A3-preflight: GPU and Internet access restored; first two tools submitted
 
 - **Who:** Ranim.
 - **Notebook:** `ranimtahmoush/spinebench-a3-preflight`, version 1 (private).
@@ -7,7 +7,18 @@
 - **Attached:** no patient-data inputs on the diagnostic. The four prepared tool notebooks attach `hatemmadi/spinebench-code`, latest version 35 checked on 18 November, and `hatemmadi/duke-cspineseg-private`, as the A3 sheet requires.
 - **Started and ended:** 18 November 2026; absolute worker timestamps were not collected by this short diagnostic.
 
-## Result
+## Resolution, 18 November 2026
+
+The browser's Phone verification section showed the account was not verified, despite the earlier user confirmation recorded below. Ranim completed Kaggle's SMS phone verification herself. After refreshing the cached API permissions, the no-data diagnostic `ranimtahmoush/spinebench-a3-runtime-check`, version 4, passed at 14:39 UTC:
+
+- PyTorch `2.11.0+cu130`, CUDA available, two GPUs; a computation succeeded on each GPU.
+- `nvidia-smi` and the NVIDIA device node were present.
+- PyPI and GitHub HTTPS checks both returned HTTP 200.
+- No scientific code or benchmark options were changed to obtain this result.
+
+Total MR and MRSegmentator were submitted as private version 2 runs at 14:42 UTC, using the canonical template, latest `hatemmadi/spinebench-code` and `hatemmadi/duke-cspineseg-private`. The other two tools follow as slots become free, at most two GPU sessions at once. The three CPU tunings remain pending until their masks exist. Completion counts and output sizes are not yet available. Sharing with `hatemmadi` remains to be confirmed on the website.
+
+## Earlier failed diagnostic (resolved)
 
 - PyTorch `2.11.0+cpu`; CUDA build absent; CUDA unavailable; GPU count 0; `nvidia-smi` absent.
 - Internet check: HTTPS request to public PyPI package metadata did not complete within the diagnostic's 20-second process limit.
@@ -26,12 +37,12 @@ The canonical tool notebooks are saved as private **unexecuted drafts**, version
 
 Only STAGE and OPTIONS differ from `kaggle/spinebench_on_kaggle.ipynb`. Source cells and scientific options have not been patched to bypass the failure. No previous M_gold notebook or offline package bundle is attached.
 
-## Problems
+## Earlier problems (historical)
 
 - The worker reported no CUDA devices and failed the PyPI HTTPS connectivity check despite the requested runtime settings and the confirmed account prerequisites. Full tool runs were not started on that worker. The exact cause of the allocation/network mismatch is unresolved.
 - Notebook sharing is pending: the available CLI exposes no notebook collaborator command, and no Kaggle connector was found. The owner needs to add `hatemmadi` as **Can view** on the four private drafts before review/continuation. They have not been made public.
 
-## Next
+## Original next steps (superseded by resolution above)
 
 1. Hatem/Kaggle to help resolve the account's GPU/Internet allocation. Rerun the short readiness check after that change.
 2. Once readiness passes, start A3-total_mr and A3-mrsegmentator first, then A3-vertebrae_mr and A3-vibesegmentator, at most two GPU sessions at once. Use the handoff's unchanged options.
