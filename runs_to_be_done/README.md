@@ -2,7 +2,8 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-17.
+**Last updated:** 2026-11-18.
+- **Ranim, 18 November:** the A3 GPU/Internet preflight failed: zero visible GPUs and the PyPI HTTPS check timed out despite T4 x2 requested, phone verification confirmed, and 30 GPU-hours remaining on the website. The four tool notebooks are private drafts, not executed; their rows are under Waiting. [Preflight report](reports/2026-11-18_A3-preflight.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
 - **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, M_gold folds 2 and 3, and the annotation bundles.
 - **Still to do in A:**
@@ -44,10 +45,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
-| [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | GPU, ~4 h | — | Ranim |
-| [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | GPU, ~4 h | — | Ranim |
-| [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
-| [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 | [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem with its runners | Fawzi, this week, before B3 |
 | [B-indomain-112-f34](handoffs/B-train.md#the-in-domain-models-other-folds) | The same model, folds 3 and 4 | GPU, ~23 h, as above | As above | Omar, this week, before B3 |
@@ -66,6 +63,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| [A3-preflight](reports/2026-11-18_A3-preflight.md) | Readiness check for Ranim's four tools | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-a3-preflight`, version 1 | Failed readiness checks: GPU count 0; PyTorch CPU-only; Internet request timed out. No tool processing started; [report](reports/2026-11-18_A3-preflight.md) |
 | B-fix-f0, session 1 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-17, 13:22 UTC | `hatemmadi/spinebench-bfix-train-f0`, version 1 | Session 1 stopped at its 8-hour budget at 21:22 UTC: `b` 67 epochs, `b-agnostic` 65, about 7 minutes each. Sessions 2 to 4 from 21 Nov, when the quota resets; done about 22 Nov |
 
 ## Plan to 11 December, by person
@@ -116,6 +114,10 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 
 | ID | Run | Who, week | Waits on | Then (stage, options) |
 |---|---|---|---|---|
+| [A3-total_mr](handoffs/A3-tools.md) | TotalSegmentator `total_mr` tool run | Ranim, 1 | Working GPU and Internet on Ranim's account; [preflight failed](reports/2026-11-18_A3-preflight.md) | `"tool"`, `{"tool": "totalsegmentator-total_mr"}`, GPU T4 x2; private draft `ranimtahmoush/spinebench-tool-total-mr`, version 1, not executed |
+| [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | Ranim, 1 | Working GPU and Internet on Ranim's account; [preflight failed](reports/2026-11-18_A3-preflight.md) | `"tool"`, `{"tool": "mrsegmentator"}`, GPU T4 x2; private draft `ranimtahmoush/spinebench-tool-mrsegmentator`, version 1, not executed |
+| [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | Ranim, 1 | Working GPU and Internet on Ranim's account; [preflight failed](reports/2026-11-18_A3-preflight.md) | `"tool"`, `{"tool": "totalsegmentator-vertebrae_mr"}`, GPU T4 x2; private draft `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 1, not executed |
+| [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | Ranim, 1 | Working GPU and Internet on Ranim's account; [preflight failed](reports/2026-11-18_A3-preflight.md) | `"tool"`, `{"tool": "vibesegmentator"}`, GPU T4 x2; private draft `ranimtahmoush/spinebench-tool-vibesegmentator`, version 1, not executed |
 | A4-total_mr | `total_mr`'s body rule | Ranim, 1 | A3-total_mr | `"tune"`, `{"tool": "totalsegmentator-total_mr"}`, CPU, attaching its tool run |
 | A4-mrsegmentator | MRSegmentator's body rule | Ranim, 1 | A3-mrsegmentator | `"tune"`, `{"tool": "mrsegmentator"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
 | A4-vertebrae_mr | `vertebrae_mr`'s body rule | Ranim, 1 | A3-vertebrae_mr | `"tune"`, `{"tool": "totalsegmentator-vertebrae_mr"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
