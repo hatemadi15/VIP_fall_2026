@@ -504,7 +504,7 @@ Without radiologists, D shrinks to a feasibility note with no accuracy claims:
 - **Unit and intervals:** the unit is the patient. Every metric gets a 95% confidence interval from a patient-level bootstrap with 2,000 resamples.
 - **Primary comparisons, named in advance:**
   1. B's level-identification accuracy against each public tool on the 76 test exams, paired by exam.
-  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net M_mix (fixed as the comparator on 2026-11-06), with a margin of 0.01. From 2026-11-17 the comparator is the gold plus silver in-domain model on B's split, a fold-0 model; whether B's fold 0 or its five-fold ensemble faces it is open (the board, Owed). On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
+  2. Non-inferiority of B's macro Dice to the in-domain nnU-Net M_mix (fixed as the comparator on 2026-11-06), with a margin of 0.01. From 2026-11-17 the comparator is the gold plus silver in-domain model on B's split. The confirmatory test compares B's fold 0 with that model's fold 0 (supervisor's review, 2026-11-18); its other four folds are trained too, so the five-fold ensembles can also be set side by side, descriptively. On 76 patients, if the true difference is zero, power is about 83% when the paired per-exam differences have an SD of 0.03, and over 99% at 0.02 (normal approximation, one-sided alpha 0.025; `spinebench.stats.noninferiority_power`).
 
   Holm's correction applies within this primary family. Everything else is exploratory.
 - **Level accuracy:** per level and per exam, with Wilson intervals clustered by patient.

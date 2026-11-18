@@ -9,7 +9,7 @@ Anyone can take any ready run: the board's "Ready now" lists the ones nobody has
 | [A8-points.md](A8-points.md) | A8-a1, A8-a2, A8-adj, A8-review-practice, A8-review-test, A9-finalize | None (3D Slicer on your own computer) |
 | [B0-smoke.md](B0-smoke.md) | B0-smoke (a) and (b) | None, then GPU |
 | [B-data.md](B-data.md) | B1-p1, B1-p2, B7-p1, B7-p2 | None |
-| [B-train.md](B-train.md) | B3-folds (folds 1 and 2; folds 3 and 4), B7-train | GPU |
+| [B-train.md](B-train.md) | B3-folds (folds 1 and 2; folds 3 and 4), B7-train, B-indomain-112-f12 and -f34 | GPU |
 | [A3-tools.md](A3-tools.md) | A3-total_mr, A3-mrsegmentator, A3-vertebrae_mr, A3-vibesegmentator | GPU |
 | [A2-annotation.md](A2-annotation.md), [A4-spineps.md](A4-spineps.md), [A4-tss.md](A4-tss.md) | Done; kept for reference | None |
 | [A6-train-f01.md](A6-train-f01.md), [A6-train-f234.md](A6-train-f234.md) | Dropped on 2026-11-17 (Hadi): the in-domain models on B's split replace M_gold and M_mix. Kept for reference | GPU |

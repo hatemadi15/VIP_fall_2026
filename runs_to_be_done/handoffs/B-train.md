@@ -1,10 +1,10 @@
-# B3 and B7: B's other folds, and baseline 4
+# B3, B7 and the in-domain model: B's other folds, baseline 4, and the gold plus silver model's folds
 
 **What:**
 - **B3-folds:** folds 1 to 4 of B's chosen arm, `b` or `b-agnostic`, on B's combined data, version 3. With Hatem's fold 0 they make B's five folds, which B4 and B5 collect (plan, Section 5.3).
 - **B7-train:** fold 0 of baseline 4, naive pooling (dataset 202). It has the same cases and folds as B, with every dataset's labels forced onto single classes. Set against B, it shows what B's loss adds.
 
-**Board rows:** B3-folds, folds 1 and 2 and folds 3 and 4, one pair per person; B7-train.
+**Board rows:** B3-folds, folds 1 and 2 and folds 3 and 4, one pair per person; B7-train; B-indomain-112-f12 and -f34 ([below](#the-in-domain-models-other-folds)).
 **Accelerator:** GPU T4 x2. B3 trains its two folds side by side, one per GPU. B7-train trains one fold, on one GPU.
 **Time:** 250 epochs of about 7 minutes: about 30 GPU-hours, in three 11-hour sessions, the last one shorter. At the end each fold validates on its own validation cases, about 340, in about 1.2 hours.
 **Quota:** about 33 GPU-hours, more than the 30 that most accounts get in a week, so the last session may wait for the next week. Check what is left on your Kaggle settings page before each session. If less than 11 hours are left, add `"hours"` to `OPTIONS`, set to what is left less half an hour, for example `"hours": 6.5`. The session then stops and saves its output before the quota runs out.
@@ -47,3 +47,17 @@ Each session continues the last one in a new notebook ([runbook](../../docs/kagg
 1. Report it on the board ([REPORTING.md](../REPORTING.md)): each fold's state line, its epochs per session and the last epoch's time. nnU-Net's "Mean Validation Dice" is on the fold's own validation cases: it can go in the report as a check that training worked, never as a test score.
 2. Share every session's notebook with Hatem (`hatemmadi`). B4 and B5 attach the last session of each pair.
 3. Never train the same fold in two notebooks.
+
+## The in-domain model's other folds
+
+**What:** folds 1 to 4 of the gold plus silver in-domain model on B's split (dataset 112), so that it has five folds, as B does (Hadi, 2026-11-18). Hatem trains its fold 0, beside the gold-only model's.
+**Time:** nnU-Net's own trainer, 250 epochs: about 23 GPU-hours for a pair of folds side by side, in two 11-hour sessions and a short third. It can start now.
+
+| Board ID | Notebook name | `STAGE` | `OPTIONS` | Attach, besides the code |
+|---|---|---|---|---|
+| B-indomain-112-f12 | `spinebench-indomain-112-f12` | `"nnunet-train"` | `{"dataset_id": 112, "folds": (1, 2)}` | Notebook `hatemmadi/spinebench-indomain-prepare-112`, latest version |
+| B-indomain-112-f34 | `spinebench-indomain-112-f34` | `"nnunet-train"` | `{"dataset_id": 112, "folds": (3, 4)}` | As above |
+
+- **Attach:** `hatemmadi/spinebench-code`, latest version, and the data notebook, which Hatem shares with you. Not `hatemmadi/spinebench-b-data`, and not CSpineSeg: the data notebook holds everything this run reads.
+- **The log should show** `training: nnUNetv2_train 112 3d_fullres 1 …` on GPU 0 and fold 2 on GPU 1, then the same lines as above. Sessions 2 and 3 continue in new notebooks, with `"resume": True`, as above.
+- **When both folds finish:** report them, and share every session's notebook with Hatem: the model's test predictions (A7-indomain on the board) attach them all.
