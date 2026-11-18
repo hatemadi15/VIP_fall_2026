@@ -49,8 +49,8 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU, ~3 h | — | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU, ~1 h | — | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
-| [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared with Ranim and Youssuf on 2026-11-18 | Ranim, after the tool runs |
-| [B-indomain-112-f34](handoffs/B-train.md#the-in-domain-models-other-folds) | The same model, folds 3 and 4 | GPU, ~23 h, as above | As above | Youssuf, after B7-train |
+| [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem with its runners | Fawzi, this week, before B3 |
+| [B-indomain-112-f34](handoffs/B-train.md#the-in-domain-models-other-folds) | The same model, folds 3 and 4 | GPU, ~23 h, as above | As above | Omar, this week, before B3 |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -81,11 +81,11 @@ Each person's main run is in bold. Hours are Kaggle GPU-hours, against the quota
 | Person | Owns | Week 1 (13–20 Nov) | Week 2 (20–27 Nov) | Week 3 (27 Nov–4 Dec) | Week 4 (4–11 Dec) |
 |---|---|---|---|---|---|
 | Hatem | nnU-Net | B1 and B7 data, the B0 smoke test, the 2D export and both shared datasets (all done). **B2, B's first training (~32 h)**, from 14 Nov. The fixed fold 0's first session (8 h), 17 Nov | **The fixed fold 0 (~24 h more)**, from 21 Nov; b-audit picks the arm; the in-domain models (~21 h of their ~23) | The in-domain models' last hours and their test predictions; **the ablations (~33 h)** | `b-token` if time (~30 h); B4-collect and B5-external; freeze A on 11 Dec; A10-test |
-| Youssuf | — | A6-gold-f01 (dropped on 17 Nov) | **B7-train (~30 h)** | B7-train's last session, if the quota needs it; **112 folds 3 and 4 (~23 h)** | Buffer |
+| Youssuf | — | A6-gold-f01 (dropped on 17 Nov); **B7-train (~30 h)**, from 18 Nov | B7-train's last session, if the quota needs it | Buffer | Buffer |
 | Hadi | — | A6-mix-f01 (dropped on 17 Nov) | — | — | — |
-| Omar | — | A6-mix-f23 (dropped on 17 Nov); annotator `a1`, practice round | **B3 folds 3 and 4 (~33 h)**, from about 22 Nov; `a1` test round | B3's last session, if the quota needs it | Buffer |
-| Fawzi | — | A6-f4 (dropped on 17 Nov); annotator `a2`, practice round | **B3 folds 1 and 2 (~33 h)**, from about 22 Nov; `a2` test round | B3's last session, if the quota needs it | Buffer |
-| Ranim | — | **The four A3 tool runs (~12 h)** and their tunings (CPU) | **112 folds 1 and 2 (~23 h)** | Adjudicator `adj` | A10-dev |
+| Omar | — | A6-mix-f23 (dropped on 17 Nov); the gold plus silver model's folds 3 and 4 (~23 h), from 18 Nov; annotator `a1`, practice round | **B3 folds 3 and 4 (~33 h)**, from about 22 Nov; `a1` test round | B3's last session, if the quota needs it | Buffer |
+| Fawzi | — | A6-f4 (dropped on 17 Nov); the gold plus silver model's folds 1 and 2 (~23 h), from 18 Nov; annotator `a2`, practice round | **B3 folds 1 and 2 (~33 h)**, from about 22 Nov; `a2` test round | B3's last session, if the quota needs it | Buffer |
+| Ranim | — | **The four A3 tool runs (~12 h)** and their tunings (CPU) | Any tool runs left | Adjudicator `adj` | A10-dev |
 
 - **Buffer weeks** are for reruns.
 - **Hatem's account** has 45 GPU-hours a week, reset every Saturday at 00:00 UTC: the fixed fold 0, then the in-domain models, then the ablations, which are dropped if time runs short.
