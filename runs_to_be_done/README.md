@@ -45,7 +45,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
-| A4-total_mr | totalsegmentator-total_mr body rule, development only | CPU | Validated masks from `ranimtahmoush/spinebench-tool-total-mr/2`; TSS output where required | Ranim |
 | [A3-vertebrae_mr](handoffs/A3-tools.md) | TotalSegmentator `vertebrae_mr` tool run | GPU T4 x2, ~3 h | Free GPU session slot; private draft `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 1 | Ranim |
 | [A3-vibesegmentator](handoffs/A3-tools.md) | VIBESegmentator tool run | GPU T4 x2, ~1 h | Free GPU session slot; private draft `ranimtahmoush/spinebench-tool-vibesegmentator`, version 1 | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
@@ -66,6 +65,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| A4-total_mr | totalsegmentator-total_mr development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-total-mr`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | [A3-mrsegmentator](handoffs/A3-tools.md) | MRSegmentator tool run | Ranim | 2026-11-18, 14:42 UTC | `ranimtahmoush/spinebench-tool-mrsegmentator`, version 2 (private) | Submitted; ~4 h after allocation; expect 490/490, zero failures and no unknown labels. |
 | B-fix-f0, session 1 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-17, 13:22 UTC | `hatemmadi/spinebench-bfix-train-f0`, version 1 | Session 1 stopped at its 8-hour budget at 21:22 UTC: `b` 67 epochs, `b-agnostic` 65, about 7 minutes each. Sessions 2 to 4 from 21 Nov, when the quota resets; done about 22 Nov |
 
