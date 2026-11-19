@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-18.
+**Last updated:** 2026-11-19.
 - **Ranim, 18 November:** phone verification completed; the fresh runtime check passed on two T4 GPUs with working Internet. Total MR and MRSegmentator submitted as private version 2 runs at 14:42 UTC; the other two tools follow when GPU slots are free. [Readiness report](reports/2026-11-18_A3-preflight.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
 - **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, M_gold folds 2 and 3, and the annotation bundles.
@@ -47,7 +47,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 |---|---|---|---|---|
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 | [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem with its runners | Fawzi, this week, before B3 |
-| [B-indomain-112-f34](handoffs/B-train.md#the-in-domain-models-other-folds) | The same model, folds 3 and 4 | GPU, ~23 h, as above | As above | Omar, this week, before B3 |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -63,6 +62,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| B-indomain-112-f34 | Gold plus silver in-domain model, dataset 112, folds 3 and 4, session 1 | Omar | 2026-11-19 | `omarelkaderi9/spinebench-indomain-112-f34`, version 1 (private) | Kaggle RUNNING; T4 x2, latest shared code and prepared-112 only, no CSpineSeg. Verify training logs. New notebooks with resume True for subsequent sessions. Sharing with hatemmadi pending. |
 | A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vibesegmentator | vibesegmentator tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vibesegmentator`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vertebrae_mr | totalsegmentator-vertebrae_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
