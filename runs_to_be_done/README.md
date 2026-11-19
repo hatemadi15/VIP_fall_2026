@@ -62,7 +62,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B-indomain-112-f34 | Gold plus silver in-domain model, dataset 112, folds 3 and 4, session 1 | Omar | 2026-11-19 | `omarelkaderi9/spinebench-indomain-112-f34`, version 1 (private) | Kaggle RUNNING; T4 x2, latest shared code and prepared-112 only, no CSpineSeg. Verify training logs. New notebooks with resume True for subsequent sessions. Sharing with hatemmadi pending. |
+| B-indomain-112-f34 | Gold plus silver in-domain model, dataset 112, folds 3 and 4, session 2 | Omar | 2026-11-19 | `omarelkaderi9/spinebench-indomain-112-f34-s2`, version 1 (private) | Session 1 stopped normally: fold 3 134 epochs, fold 4 137; checkpoint metadata epoch 130 for both. Session 2 submitted with resume True, prepared-112 and session 1 output; no CSpineSeg. Sharing with hatemmadi pending. |
 | A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vibesegmentator | vibesegmentator tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vibesegmentator`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vertebrae_mr | totalsegmentator-vertebrae_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
