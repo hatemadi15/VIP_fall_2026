@@ -465,7 +465,8 @@ def test_parts_of_b_data_must_share_their_plans(tmp_path: Path, monkeypatch: pyt
 
 @pytest.mark.skipif(not os.environ.get("SPINEBENCH_NNUNET_TEST"), reason="slow: set SPINEBENCH_NNUNET_TEST=1")
 def test_b_trains_and_predicts_with_nnunet(tmp_path: Path) -> None:
-    """End to end with nnU-Net 2.8.1 on the CPU: plan, preprocess, two tiny epochs of B's trainer, predict."""
+    """End to end with nnU-Net 2.8.1 on the CPU: plan, preprocess, two tiny epochs of B's trainer, predict; then the
+    demo app's path, with the shim gone: the model package and the app's in-process predictor (spinebench.app)."""
 
     pytest.importorskip("torch")
     nnunetv2 = pytest.importorskip("nnunetv2")
@@ -512,6 +513,20 @@ def test_b_trains_and_predicts_with_nnunet(tmp_path: Path) -> None:
         assert all(np.asarray(nib.load(str(p)).dataobj).max() < len(md.FINE) for p in predictions)
     finally:
         shim.unlink(missing_ok=True)
+    from spinebench.app.package import package_model
+    from spinebench.app.predictors import NnUNetPredictor
+    from spinebench.app.ui import process
+
+    package = package_model(model, tmp_path / "demo_model", card={"name": "tiny B"})
+    assert not list(package.rglob("validation")) and (package / "fold_0" / "checkpoint_final.pth").is_file()
+    predictor = NnUNetPredictor(package, device="cpu")
+    assert predictor.folds == (0,) and predictor.name == "tiny B"
+    assert predictor.labels[md.INDEX["disc_C2-C3"]] == "disc_C2-C3" and len(predictor.labels) == len(md.FINE) - 1
+    image = min((raw / "Dataset201_SpineB" / "imagesTs").glob("*.nii.gz"))
+    result = process(predictor, image, tmp_path / "app")
+    mask = nib.load(str(result["files"][0]))
+    assert mask.shape == nib.load(str(image)).shape and np.allclose(mask.affine, nib.load(str(image)).affine)
+    assert np.asarray(mask.dataobj).max() < len(md.FINE) and result["info"]["device"] == "cpu"
 
 
 def test_b_data_saves_its_test_images_when_no_test_case_has_labels(tmp_path: Path) -> None:

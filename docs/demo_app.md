@@ -1,0 +1,150 @@
+# The demo app: upload a scan, see B's segmentation
+
+A page that runs on your own computer. You upload a spine MRI and the model segments it straight away. You then see:
+
+- the levels it found, such as "Found vertebral bodies C2 to C7 (6); discs C2-C3 to C7-T1 (6)";
+- a sagittal view with the segmentation over the scan and the level names beside the bodies, with a slider across the sagittal slices;
+- a table with each structure's level, size in millilitres and the sagittal slices it spans;
+- downloads: the mask (NIfTI, on the scan's own grid), `summary.json` and `overlay.png`.
+
+It is built around the model, so the model drops in as one folder. Any trained nnU-Net v2 model works this way: B's chosen arm, or the in-domain models. Until a model folder exists, `--stub` runs the same page with boxes in place of a model.
+
+Research prototype only: not for clinical use.
+
+## Status (2026-11-21)
+
+- The app is ready and tested: [unit tests](../tests/test_spinebench_app.py), a browser test of the page, and the slow nnU-Net test, which trains a tiny B, packages it and segments a scan through the app's predictor.
+- The model it is meant to show is the fixed fold 0's chosen arm, `b` or `b-agnostic`, trained on B's rebuilt data. Training finishes about 22 Nov; Hatem then chooses the arm with the [B2 report](../runs_to_be_done/reports/2026-11-15_B2-ablation.md)'s checks. After that, stage `demo-model` (below) makes its model folder.
+- Once the arm's other folds have trained (B3), the same stage can package all five folds, and the app ensembles them.
+
+## 1. Install (once)
+
+You need Python 3.10 or later and a copy of this repository.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r spinebench/app/requirements.txt
+```
+
+The requirements bring nnU-Net 2.8.1, which brings PyTorch. To use an NVIDIA GPU, first install the PyTorch build for your CUDA version from [pytorch.org](https://pytorch.org/get-started/locally/), then the line above. Without a GPU it runs on the CPU, more slowly.
+
+To try the page before you have a model:
+
+```bash
+python -m spinebench.app serve --stub
+```
+
+Then open http://127.0.0.1:7860 and upload any 3D NIfTI file.
+
+## 2. Get the model folder (on Kaggle, no GPU)
+
+Run stage `demo-model` in the usual notebook ([runbook](kaggle_runbook.md), Section 2), with Accelerator **None** and internet on. Attach the code, `hatemmadi/spinebench-code`, at version 36 or later, and the training notebook that holds the fold. When a model's folds trained in several notebooks, attach them all.
+
+| Model | `STAGE` and `OPTIONS` |
+|---|---|
+| B's chosen arm, fold 0 | `"demo-model"`, `{"trainer": "<arm>", "folds": (0,), "name": "B (<arm>), fold 0"}` |
+| B's chosen arm, all five folds (after B3) | `"demo-model"`, `{"trainer": "<arm>", "name": "B (<arm>), five folds"}` |
+| An in-domain model (dataset 111 or 112) | `"demo-model"`, `{"dataset_id": 112, "trainer": "spinebench", "folds": (0,)}` |
+
+Here `<arm>` is `b` or `b-agnostic`.
+
+The stage writes `spinebench_demo_model.zip` to the notebook's Output. The zip holds:
+
+- `plans.json` and `dataset.json`;
+- each fold's network weights, `fold_<k>/checkpoint_final.pth`;
+- a `model_card.json` with the model's name, folds, epochs and classes.
+
+Nothing else leaves the training output. In particular the validation folders, which hold patients' predicted masks, and the logs stay behind.
+
+Before zipping, the stage loads the package the way the app does and segments a synthetic volume, so a package that would not load fails on Kaggle and not on your computer. The log line `check passed` gives the time it took on Kaggle's CPU.
+
+Download the zip from the notebook's Output and unzip it. The model folder is a training output: keep it private, as the Kaggle outputs it comes from are.
+
+The same package can be made from a training output that is already on a computer:
+
+```bash
+python -m spinebench.app package <nnUNet_results>/Dataset201_SpineB/<trainer>__nnUNetResEncUNetMPlans__3d_fullres \
+    --out spinebench_demo_model --folds 0 --name "B, fold 0"
+```
+
+## 3. Run it
+
+```bash
+python -m spinebench.app serve --model spinebench_demo_model
+```
+
+Open http://127.0.0.1:7860 and upload a scan. The first segmentation also loads the model onto the GPU or CPU; later ones are faster.
+
+| Option | What it does |
+|---|---|
+| `--device cpu` (or `cuda`, `mps`) | The default, `auto`, takes the NVIDIA GPU when there is one, else the CPU |
+| `--tta` | Mirroring at test time: about twice as slow, often a little better |
+| `--folds 0 1` | Which of the package's folds to ensemble (default: all of them) |
+| `--port 8000` | Another port than 7860 |
+| `--host 0.0.0.0` | Reachable from other computers on your network, not only this one |
+| `--share` | A public `gradio.live` link. Uploads then pass through Gradio's servers: never use it with patients' scans |
+| `--max-upload-mb 2048` | The largest upload accepted |
+
+Without the page, for one scan:
+
+```bash
+python -m spinebench.app predict --model spinebench_demo_model scan.nii.gz --out results/
+```
+
+It writes the mask, `summary.json` and `overlay.png` to `results/`, and prints the table.
+
+## What it accepts
+
+- **Formats:**
+  - NIfTI: `.nii.gz` or `.nii`;
+  - MetaImage: `.mha`, or `.mhd` zipped with its `.raw` file;
+  - NRRD: `.nrrd`;
+  - DICOM: a `.zip` of one series. When the zip holds several series, the one with the most slices is used.
+- **One 3D volume per upload.** A 4D file with a single volume is accepted.
+- **Best on sagittal T2-weighted MRI of the cervical spine**, as B was trained on. Other spine MRI may work less well.
+
+Uploads are checked before the model sees them:
+
+- a zip cannot write outside its own folder: no absolute paths, no `..`, no links;
+- zips hold at most 5,000 files and 4 GB;
+- images hold at most 400 million voxels;
+- a file that cannot be used gets a one-line reason on the page.
+
+## What it shows
+
+- **The mask's values** are the model's classes, as named in the model folder's `dataset.json`. For B these are its 73 fine classes:
+  - `C1`;
+  - then, for each vertebra from C2 down, `body_<level>`, `posterior_<level>` and the disc below, `disc_<level>-<level>` ([label map](../spinebench/labelmaps.py), `B_CLASSES`).
+- **The table and `summary.json`** name each structure and give its level, its voxels, its volume in millilitres and the sagittal slices it spans. Structures under 10 voxels are left out.
+- **The view** turns every scan to RAS, so it reads the same way whatever the file's orientation. Superior is up and anterior is to the left, with pixels scaled to the voxel spacing. The level names sit in front of each vertebral body.
+
+## Privacy
+
+- Everything runs on your computer. Uploads and results go to a temporary folder that is deleted when the app stops.
+- The page listens on 127.0.0.1, so only this computer can open it, unless you pass `--host` or `--share`.
+- Gradio's usage analytics, its run history (which keeps past runs in the browser and offers to copy them to Hugging Face) and its API page are off.
+
+## For developers
+
+`spinebench/app/` has these modules:
+
+| File | What it does |
+|---|---|
+| `scans.py` | Checks uploads and turns them into one 3D `.nii.gz` |
+| `predictors.py` | The model: `NnUNetPredictor` for a model folder, and `StubPredictor` |
+| `report.py` | The table, the levels line and the sagittal view |
+| `ui.py` | The Gradio page |
+| `package.py` | The model folder from a training output |
+| `__main__.py` | The command line |
+
+**How a model plugs in.** `NnUNetPredictor` runs nnU-Net's own predictor in the app's process, with the settings `nnUNetv2_predict` uses: tile step 0.5 and Gaussian weighting. B's trainers are found by name in `spinebench.b_trainer`, so nothing is written into the installed nnU-Net. Models with many classes, B's 73 among them, export one class at a time (`spinebench/nnunet_export.py`), as on Kaggle.
+
+**Another kind of model** plugs in by implementing the `Predictor` protocol in `predictors.py`:
+
+- a `name`;
+- `labels`, from each output value to a class name;
+- `info()`;
+- `predict(image, workdir)`, which returns the mask's path on the image's grid.
+
+**Tests:** `python -m pytest tests/test_spinebench_app.py`. The slow end-to-end run with nnU-Net needs `SPINEBENCH_NNUNET_TEST=1` and `tests/test_spinebench_multidataset.py`.

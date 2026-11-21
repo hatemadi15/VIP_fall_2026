@@ -1,0 +1,9 @@
+# The demo app, python -m spinebench.app (docs/demo_app.md). Python 3.10 or later.
+# nnU-Net brings PyTorch. For an NVIDIA GPU, install PyTorch for your CUDA from pytorch.org first.
+nnunetv2==2.8.1
+gradio==6.31.0
+SimpleITK>=2.3,<3
+Pillow>=10.1
+nibabel>=5.3,<6
+numpy>=2.0,<3
+scipy>=1.11,<2

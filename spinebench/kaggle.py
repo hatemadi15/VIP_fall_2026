@@ -1444,6 +1444,55 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
         log(f"{row['model']:32} {row['metric']:18} {row['estimate']:.3f} [{row['low']:.3f}, {row['high']:.3f}] n={row['n']}")
 
 
+def stage_demo_model(dataset_id: int = B_DATASET_ID, trainer: str = "b", folds: tuple[int, ...] | None = None,
+                     checkpoint: str = "checkpoint_final.pth", name: str | None = None, notes: str = "",
+                     check: bool = True) -> None:
+    """The demo app's model folder (spinebench.app, docs/demo_app.md), zipped as spinebench_demo_model.zip:
+    plans.json, dataset.json, each fold's network weights and a model card. Nothing else leaves the training
+    output: not the validation folders, which hold patients' predicted masks, nor the logs. Attach the training
+    notebooks that hold the folds; they are merged, as for nnunet-predict. trainer is "b", one of B's arms, or
+    "spinebench" for an in-domain model. check runs the packaged model once through the app's predictor, as the
+    app loads it, on a synthetic volume: no patient's data. Runs on CPU."""
+
+    from .app.package import package_model
+
+    pip(NNUNET)
+    trainer_name = B_TRAINERS.get(trainer) or (TRAINER if trainer == "spinebench" else None)
+    if trainer_name is None:
+        raise SystemExit(f"Unknown trainer {trainer!r}; choose spinebench, {', '.join(B_TRAINERS)}")
+    results = merged_results()
+    models = sorted(results.glob(f"Dataset{dataset_id:03d}_*/{trainer_name}__{PLANS}__{CONFIGURATION}")) if results else []
+    if not models:
+        raise SystemExit(f"Attach the training output that holds {trainer_name} on dataset {dataset_id} (nnUNet_results).")
+    card = {"notes": notes, "source": f"{models[0].parent.name}/{models[0].name}", **({"name": name} if name else {})}
+    out = package_model(models[0], SCRATCH / "spinebench_demo_model", folds, checkpoint, card)
+    card = json.loads((out / "model_card.json").read_text(encoding="utf-8"))
+    log(f"packaged {card['name']}: {card['classes']} classes, epochs {card['epochs']}")
+    if check:
+        import nibabel as nib
+        import numpy as np
+
+        from .app.predictors import NnUNetPredictor
+
+        work = SCRATCH / "demo_model_check"
+        work.mkdir(parents=True, exist_ok=True)
+        volume = np.random.default_rng(0).normal(100, 20, (20, 256, 256)).astype(np.float32)
+        nib.save(nib.Nifti1Image(volume, np.diag([3.5, 0.6, 0.6, 1.0])), str(work / "scan.nii.gz"))
+        started = time.time()
+        predictor = NnUNetPredictor(out, device="cpu")
+        mask = np.asarray(nib.load(str(predictor.predict(work / "scan.nii.gz", work / "output"))).dataobj)
+        if mask.shape != volume.shape or mask.max() > max(predictor.labels):
+            raise SystemExit(f"The packaged model's check failed: a mask of shape {mask.shape} with values up to "
+                             f"{mask.max()}, for a volume of shape {volume.shape} and {len(predictor.labels)} classes.")
+        log(f"check passed: the app's predictor loaded the package (folds {list(predictor.folds)}) and segmented a "
+            f"synthetic {' x '.join(map(str, volume.shape))} volume in {time.time() - started:.0f} s on CPU")
+    archive = Path(shutil.make_archive(str(WORKING / "spinebench_demo_model"), "zip", root_dir=out.parent,
+                                       base_dir=out.name))
+    log(f"{archive.name}: {archive.stat().st_size / 2**20:.0f} MB with {', '.join(sorted(p.name for p in out.iterdir()))}"
+        "; download it from the notebook's Output, unzip it and run python -m spinebench.app serve --model "
+        "spinebench_demo_model (docs/demo_app.md)")
+
+
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
@@ -1452,7 +1501,7 @@ STAGES = {
     "b-label-check": stage_b_label_check,
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,
-    "points-finalize": stage_points_finalize, "score": stage_score,
+    "points-finalize": stage_points_finalize, "score": stage_score, "demo-model": stage_demo_model,
 }
 
 
