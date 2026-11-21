@@ -33,7 +33,7 @@ Aggregate result:
 
 ## Problems
 
-Private Can view sharing with `hatemmadi` still requires website confirmation. No test scores, patient-level files or raw errors are included here.
+Private Can view sharing with `hatemmadi` was saved and verified on 21 November 2026. No test scores, patient-level files or raw errors are included here.
 
 ## Next
 
