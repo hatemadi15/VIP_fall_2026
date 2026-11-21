@@ -18,6 +18,8 @@ def _model_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--device", default="auto", choices=("auto", "cuda", "cpu", "mps"))
     parser.add_argument("--tta", action="store_true", help="mirroring at test time: slower, often a little better")
     parser.add_argument("--threads", type=int, help="CPU threads (default: all)")
+    parser.add_argument("--voxel-order", help="the voxel order the model was trained in, such as RAS, or 'stored' "
+                                              "(default: the model card's, else RAS for B's trainers)")
 
 
 def _predictor(args: argparse.Namespace):
@@ -26,7 +28,7 @@ def _predictor(args: argparse.Namespace):
     if args.stub:
         return StubPredictor()
     return NnUNetPredictor(args.model, folds=tuple(args.folds) if args.folds else None, checkpoint=args.checkpoint,
-                           device=args.device, tta=args.tta, threads=args.threads)
+                           device=args.device, tta=args.tta, threads=args.threads, voxel_order=args.voxel_order)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,12 +54,15 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument("--checkpoint", default="checkpoint_final.pth")
     package.add_argument("--name", help="the model's name on the page")
     package.add_argument("--notes", default="")
+    package.add_argument("--voxel-order", help="the voxel order the training images were stored in, such as RAS, or "
+                                               "'stored' (default: RAS for B's trainers, else stored)")
 
     args = parser.parse_args(argv)
     if args.command == "package":
         from .package import package_model
 
-        card = {"notes": args.notes, **({"name": args.name} if args.name else {})}
+        card = {"notes": args.notes, **({"name": args.name} if args.name else {}),
+                **({"voxel_order": args.voxel_order} if args.voxel_order else {})}
         out = package_model(args.trained, args.out, tuple(args.folds) if args.folds else None, args.checkpoint, card)
         print(f"model folder for the app: {out}")
         return 0

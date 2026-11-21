@@ -10,6 +10,12 @@ these files. B's trainers live in spinebench.b_trainer: they are found by name h
 written into the installed nnU-Net. Models with many classes, such as B's 73, export one class at a time
 (spinebench.nnunet_export), as the Kaggle stages do.
 
+nnU-Net reads a file's voxels in the order they are stored, and a model knows only the order it was trained in. B's
+writer stores every training image in RAS voxel order (spinebench.multidataset.to_ras), so a scan stored in another
+order, as a sagittal DICOM series usually is, would reach B turned and flipped, and B would name the wrong levels.
+So the app turns each scan into the model's voxel order first, by swapping and flipping axes only, and puts the
+mask back on the scan's own grid: RAS for B's trainers, or the model card's "voxel_order".
+
 StubPredictor draws boxes where a cervical spine might be, under B's class names, to try the app with no model.
 """
 
@@ -37,6 +43,71 @@ class Predictor(Protocol):
 
     def predict(self, image: Path, workdir: Path) -> Path:
         """Segment image (a 3D .nii.gz) and return the mask's path, on the image's own grid."""
+
+
+B_TRAINER_PREFIX = "nnUNetTrainer_spinebenchB"
+STORED = "stored"  # a voxel_order that passes scans to the model as they are stored, as nnUNetv2_predict does
+
+
+def check_voxel_order(axcodes: str | None) -> str | None:
+    """"RAS"-style axis codes, upper case, or None for "stored"."""
+
+    if axcodes is None or str(axcodes).lower() == STORED:
+        return None
+    codes = str(axcodes).upper()
+    axes = sorted(next((pair for pair in ("LR", "AP", "SI") if code in pair), "?") for code in codes)
+    if axes != ["AP", "LR", "SI"]:
+        raise ValueError(f"A voxel order names one end of each axis, such as RAS or LPS; not {axcodes!r}.")
+    return codes
+
+
+def reorient(image: Path, axcodes: str, out: Path) -> Path:
+    """image in the voxel order axcodes, by swapping and flipping axes only (nothing is resampled), with both of
+    the header's forms set, as B's writer stores its training images (spinebench.multidataset)."""
+
+    source = nib.load(str(image))
+    data = np.asanyarray(source.dataobj)
+    transform = nib.orientations.ornt_transform(nib.io_orientation(source.affine),
+                                                nib.orientations.axcodes2ornt(tuple(axcodes)))
+    affine = source.affine @ nib.orientations.inv_ornt_aff(transform, data.shape)
+    written = nib.Nifti1Image(np.ascontiguousarray(nib.orientations.apply_orientation(data, transform)), affine)
+    written.set_qform(affine, code=1)
+    written.set_sform(affine, code=1)
+    nib.save(written, str(out))
+    return out
+
+
+def restore(mask: Path, image: Path, axcodes: str, out: Path) -> Path:
+    """A mask predicted in the voxel order axcodes, back on image's own grid, with image's affine."""
+
+    source = nib.load(str(image))
+    predicted = np.asanyarray(nib.load(str(mask)).dataobj)
+    back = nib.orientations.ornt_transform(nib.orientations.axcodes2ornt(tuple(axcodes)),
+                                           nib.io_orientation(source.affine))
+    restored = nib.orientations.apply_orientation(predicted, back)
+    if restored.shape != source.shape[:3]:
+        raise ValueError(f"The model's mask has shape {predicted.shape}, which is not the scan's {source.shape}.")
+    kind = np.uint8 if predicted.max() < 256 else np.int16
+    nib.save(nib.Nifti1Image(np.ascontiguousarray(restored).astype(kind), source.affine), str(out))
+    return out
+
+
+def predict_in_voxel_order(run, image: Path, workdir: Path, axcodes: str | None, file_ending: str = ".nii.gz") -> Path:
+    """Segment image with run(model input, output stem), which writes <output stem><file_ending>, feeding it the
+    image in the voxel order axcodes (None: as stored). Returns workdir/mask.nii.gz, on image's own grid."""
+
+    workdir.mkdir(parents=True, exist_ok=True)
+    model_input = reorient(image, axcodes, workdir / "model_input.nii.gz") if axcodes else image
+    run(model_input, workdir / "model_output")
+    predicted = workdir / f"model_output{file_ending}"
+    mask = workdir / "mask.nii.gz"
+    if axcodes:
+        restore(predicted, image, axcodes, mask)
+        predicted.unlink()
+        model_input.unlink()
+    else:
+        predicted.replace(mask)
+    return mask
 
 
 def resolve_device(name: str = "auto"):
@@ -93,7 +164,10 @@ class NnUNetPredictor:
     """A trained nnU-Net v2 model folder: its folds' ensemble, as nnUNetv2_predict would run it."""
 
     def __init__(self, model: Path, folds: tuple[int, ...] | None = None, checkpoint: str = "checkpoint_final.pth",
-                 device: str = "auto", tta: bool = False, threads: int | None = None):
+                 device: str = "auto", tta: bool = False, threads: int | None = None, voxel_order: str | None = None):
+        """voxel_order: the voxel order the model was trained in, such as RAS, or "stored" to pass scans as they are
+        stored. By default the model card's, else RAS for B's trainers, else as stored."""
+
         model = Path(model)
         missing = [f for f in ("dataset.json", "plans.json") if not (model / f).is_file()]
         if missing:
@@ -109,6 +183,8 @@ class NnUNetPredictor:
         dataset = json.loads((model / "dataset.json").read_text(encoding="utf-8"))
         self.labels = model_labels(dataset)
         self.file_ending = dataset.get("file_ending", ".nii.gz")
+        if self.file_ending not in (".nii.gz", ".nii"):
+            raise ValueError(f"The app reads and writes NIfTI; this model's files end {self.file_ending}.")
         self.name = self.card.get("name") or model.name
         self.checkpoint, self.tta = checkpoint, tta
         for variable in ("nnUNet_raw", "nnUNet_preprocessed", "nnUNet_results"):  # unused; set so nnU-Net is quiet
@@ -128,23 +204,29 @@ class NnUNetPredictor:
         with trainer_lookup(predict_from_raw_data), contextlib.redirect_stdout(io.StringIO()):
             self._predictor.initialize_from_trained_model_folder(str(model), use_folds=self.folds,
                                                                  checkpoint_name=checkpoint)
+        self.trainer = str(self._predictor.trainer_name)
+        chosen = voxel_order if voxel_order is not None else self.card.get("voxel_order", "")
+        if chosen == "":  # neither given nor on the card
+            chosen = "RAS" if self.trainer.startswith(B_TRAINER_PREFIX) else STORED
+        self.voxel_order = check_voxel_order(chosen)
         self._lock = threading.Lock()
 
     def info(self) -> dict:
         return {"model": self.name, "folds": list(self.folds), "checkpoint": self.checkpoint,
-                "device": str(self.device), "mirroring": self.tta, "classes": len(self.labels),
-                **{k: v for k, v in self.card.items() if k in ("trainer", "epochs", "notes", "created")}}
+                "device": str(self.device), "mirroring": self.tta, "classes": len(self.labels), "trainer": self.trainer,
+                "voxel_order": self.voxel_order or STORED,
+                **{k: v for k, v in self.card.items() if k in ("epochs", "notes", "created")}}
 
     def predict(self, image: Path, workdir: Path) -> Path:
         from spinebench.nnunet_export import MANY_CLASSES, light_exports
 
-        workdir.mkdir(parents=True, exist_ok=True)
-        out = workdir / "mask"
-        export = light_exports(self._module) if len(self.labels) + 1 > MANY_CLASSES else contextlib.nullcontext()
-        with self._lock, export, contextlib.redirect_stdout(io.StringIO()):
-            self._predictor.predict_from_files_sequential([[str(image)]], [str(out)], save_probabilities=False,
-                                                          overwrite=True)
-        return workdir / f"mask{self.file_ending}"
+        def run(model_input: Path, stem: Path) -> None:
+            export = light_exports(self._module) if len(self.labels) + 1 > MANY_CLASSES else contextlib.nullcontext()
+            with self._lock, export, contextlib.redirect_stdout(io.StringIO()):
+                self._predictor.predict_from_files_sequential([[str(model_input)]], [str(stem)],
+                                                              save_probabilities=False, overwrite=True)
+
+        return predict_in_voxel_order(run, image, workdir, self.voxel_order, self.file_ending)
 
 
 class StubPredictor:

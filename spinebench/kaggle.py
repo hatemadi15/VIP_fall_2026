@@ -37,6 +37,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 INPUT = Path("/kaggle/input")
@@ -1444,6 +1445,24 @@ def stage_score(allow_untuned: bool = False, role: str = "test") -> None:
         log(f"{row['model']:32} {row['metric']:18} {row['estimate']:.3f} [{row['low']:.3f}, {row['high']:.3f}] n={row['n']}")
 
 
+def stored_voxel_order(dataset_id: int, limit: int = 50) -> str | None:
+    """The voxel order of an attached nnU-Net dataset's test images (nnUNet_raw/Dataset<id>_*/imagesTs), when the
+    first limit of them share one: for a model whose data kept each file's voxel order, as the in-domain models'
+    did, the order it trained in. None if no test images are attached or their orders differ; the log gives the
+    counts."""
+
+    import nibabel as nib
+
+    folder = first(f"nnUNet_raw/Dataset{dataset_id:03d}_*/imagesTs", depth=6)
+    images = sorted(folder.glob("*.nii*"))[:limit] if folder else []
+    if not images:
+        log(f"no test images of dataset {dataset_id} attached: the app will pass scans to the model as stored")
+        return None
+    counts = Counter("".join(nib.aff2axcodes(nib.load(str(path)).affine)) for path in images)
+    log(f"voxel order of {len(images)} of dataset {dataset_id}'s test images: {dict(counts)}")
+    return next(iter(counts)) if len(counts) == 1 else None
+
+
 def stage_demo_model(dataset_id: int = B_DATASET_ID, trainer: str = "b", folds: tuple[int, ...] | None = None,
                      checkpoint: str = "checkpoint_final.pth", name: str | None = None, notes: str = "",
                      check: bool = True) -> None:
@@ -1451,8 +1470,10 @@ def stage_demo_model(dataset_id: int = B_DATASET_ID, trainer: str = "b", folds: 
     plans.json, dataset.json, each fold's network weights and a model card. Nothing else leaves the training
     output: not the validation folders, which hold patients' predicted masks, nor the logs. Attach the training
     notebooks that hold the folds; they are merged, as for nnunet-predict. trainer is "b", one of B's arms, or
-    "spinebench" for an in-domain model. check runs the packaged model once through the app's predictor, as the
-    app loads it, on a synthetic volume: no patient's data. Runs on CPU."""
+    "spinebench" for an in-domain model. The card records the voxel order the model trained in: RAS for B, whose
+    writer stores every image so; for an in-domain model, its test images' order, if its nnunet-prepare output is
+    attached (stored_voxel_order). check runs the packaged model once through the app's predictor, as the app
+    loads it, on a synthetic volume: no patient's data. Runs on CPU."""
 
     from .app.package import package_model
 
@@ -1465,9 +1486,11 @@ def stage_demo_model(dataset_id: int = B_DATASET_ID, trainer: str = "b", folds: 
     if not models:
         raise SystemExit(f"Attach the training output that holds {trainer_name} on dataset {dataset_id} (nnUNet_results).")
     card = {"notes": notes, "source": f"{models[0].parent.name}/{models[0].name}", **({"name": name} if name else {})}
+    if trainer not in B_TRAINERS and (order := stored_voxel_order(dataset_id)):
+        card["voxel_order"] = order
     out = package_model(models[0], SCRATCH / "spinebench_demo_model", folds, checkpoint, card)
     card = json.loads((out / "model_card.json").read_text(encoding="utf-8"))
-    log(f"packaged {card['name']}: {card['classes']} classes, epochs {card['epochs']}")
+    log(f"packaged {card['name']}: {card['classes']} classes, epochs {card['epochs']}, voxel order {card['voxel_order']}")
     if check:
         import nibabel as nib
         import numpy as np

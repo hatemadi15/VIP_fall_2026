@@ -214,9 +214,10 @@ def test_the_summary_counts_each_structure_in_millilitres() -> None:
     assert report.pretty("C1") == "C1 (atlas)" and report.pretty("posterior_C7") == "C7 posterior elements"
 
 
-def fake_training_output(root: Path, folds: tuple[int, ...] = (0, 1)) -> Path:
+def fake_training_output(root: Path, folds: tuple[int, ...] = (0, 1), trainer: str = kaggle.B_TRAINER,
+                         dataset: str = "Dataset201_SpineB") -> Path:
     torch = pytest.importorskip("torch")
-    model = root / "Dataset201_SpineB" / f"{kaggle.B_TRAINER}__{kaggle.PLANS}__{kaggle.CONFIGURATION}"
+    model = root / dataset / f"{trainer}__{kaggle.PLANS}__{kaggle.CONFIGURATION}"
     model.mkdir(parents=True)
     (model / "plans.json").write_text(json.dumps({"plans_name": kaggle.PLANS}))
     (model / "dataset.json").write_text(json.dumps({"name": "SpineB", "file_ending": ".nii.gz",
@@ -230,7 +231,7 @@ def fake_training_output(root: Path, folds: tuple[int, ...] = (0, 1)) -> Path:
         (folder / "training_log_2026_11_21.txt").write_text("epoch 1")
         torch.save({"network_weights": {"conv.weight": torch.ones(2, 2)}, "optimizer_state": {"state": {}},
                     "grad_scaler_state": None, "logging": {"mean_fg_dice": [0.5]}, "_best_ema": 0.5,
-                    "current_epoch": 250, "trainer_name": kaggle.B_TRAINER, "inference_allowed_mirroring_axes": (0,),
+                    "current_epoch": 250, "trainer_name": trainer, "inference_allowed_mirroring_axes": (0,),
                     "init_args": {"plans": {"big": "plans"}, "configuration": kaggle.CONFIGURATION, "fold": fold,
                                   "dataset_json": {"big": "json"}, "device": torch.device("cpu")}},
                    folder / "checkpoint_final.pth")
@@ -251,6 +252,14 @@ def test_the_package_keeps_only_what_prediction_needs(tmp_path: Path) -> None:
     assert card["folds"] == [0, 1] and card["classes"] == 2 and card["epochs"] == {"0": 250, "1": 250}
     assert card["trainer"] == kaggle.B_TRAINER and card["notes"] == "test" and "not for clinical use" in card[
         "intended_use"]
+    assert card["voxel_order"] == "RAS"  # B's writer stores every training image in RAS voxel order
+    indomain = fake_training_output(tmp_path / "indomain", (0,), kaggle.TRAINER, "Dataset112_CSpineSeg")
+    assert json.loads((package_model(indomain, tmp_path / "p2") / "model_card.json").read_text())[
+        "voxel_order"] == "stored"
+    assert json.loads((package_model(indomain, tmp_path / "p3", card={"voxel_order": "pil"}) / "model_card.json")
+                      .read_text())["voxel_order"] == "PIL"
+    with pytest.raises(ValueError, match="one end of each axis"):
+        package_model(indomain, tmp_path / "p4", card={"voxel_order": "RRS"})
     assert package_model(model, tmp_path / "one", folds=(1,)).joinpath("fold_1").is_dir()
     with pytest.raises(ValueError, match="not for \\[3\\]"):
         package_model(model, tmp_path / "none", folds=(3,))
@@ -273,8 +282,19 @@ def test_the_kaggle_stage_zips_only_the_package(tmp_path: Path, monkeypatch: pyt
     assert files == [f"spinebench_demo_model/{name}" for name in (
         "dataset.json", "fold_0/checkpoint_final.pth", "model_card.json", "plans.json")]
     assert card["name"] == "B, fold 0" and card["source"].startswith("Dataset201_SpineB/")
+    assert card["voxel_order"] == "RAS"
     with pytest.raises(SystemExit, match="Unknown trainer"):
         kaggle.run("demo-model", trainer="nope")
+    fake_training_output(results, (0,), kaggle.TRAINER, "Dataset112_CSpineSeg")
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    tests = tmp_path / "input" / "prepare-112" / "nnUNet_raw" / "Dataset112_CSpineSeg" / "imagesTs"
+    tests.mkdir(parents=True)
+    pil = np.array([[0, 0, -3.5, 0], [-0.6, 0, 0, 0], [0, -0.6, 0, 0], [0, 0, 0, 1]])  # axes P, I, L
+    for case in ("case_0001_0000.nii.gz", "case_0002_0000.nii"):
+        write_scan(tests / case, (64, 80, 12), pil)
+    kaggle.run("demo-model", dataset_id=112, trainer="spinebench", check=False)
+    with zipfile.ZipFile(tmp_path / "working" / "spinebench_demo_model.zip") as bundle:
+        assert json.loads(bundle.read("spinebench_demo_model/model_card.json"))["voxel_order"] == "PIL"
     monkeypatch.setattr(kaggle, "merged_results", lambda: None)
     with pytest.raises(SystemExit, match="Attach the training output"):
         kaggle.run("demo-model")
@@ -294,6 +314,46 @@ def test_the_trainer_lookup_finds_bs_trainers_without_the_shim_and_restores_nnun
             module.recursive_find_trainer_class_by_name("nnUNetTrainerX")
         assert module.recursive_find_trainer_class_by_name(kaggle.TRAINER).__name__ == "nnUNetTrainer"
     assert module.recursive_find_trainer_class_by_name is nnunets_own
+
+
+UNUSUAL = np.array([[0, 0, -3.5, 10], [0, -0.6, 0, 20], [0.6, 0, 0, -30], [0, 0, 0, 1]])  # axes S, P, L
+
+
+def test_scans_reach_the_model_as_bs_writer_stores_its_training_images(tmp_path: Path) -> None:
+    from spinebench import multidataset as md
+
+    upload = write_scan(tmp_path / "upload.nii.gz", (80, 64, 12), UNUSUAL)
+    written = nib.load(str(predictors.reorient(upload, "RAS", tmp_path / "ras.nii.gz")))
+    expected, _, affine = md.to_ras(nib.load(str(upload)))
+    assert np.array_equal(np.asarray(written.dataobj), expected) and np.allclose(written.affine, affine)
+    assert nib.aff2axcodes(written.affine) == ("R", "A", "S")
+    assert int(written.header["qform_code"]) == int(written.header["sform_code"]) == 1
+
+
+@pytest.mark.parametrize("order", ["RAS", "LPS", "PIL", None])
+def test_the_mask_comes_back_on_the_scans_own_grid(tmp_path: Path, order: str | None) -> None:
+    upload = write_scan(tmp_path / "upload.nii.gz", (80, 64, 12), UNUSUAL)
+    seen = []
+
+    def model(model_input: Path, stem: Path) -> None:  # marks the bright voxels, wherever the model reads them
+        image = nib.load(str(model_input))
+        seen.append("".join(nib.aff2axcodes(image.affine)))
+        nib.save(nib.Nifti1Image((np.asarray(image.dataobj) > 130).astype(np.uint8), image.affine),
+                 f"{stem}.nii.gz")
+
+    mask = predictors.predict_in_voxel_order(model, upload, tmp_path / "work", order)
+    assert seen == [order or "SPL"] and mask == tmp_path / "work" / "mask.nii.gz"
+    restored = nib.load(str(mask))
+    assert restored.shape == (80, 64, 12) and np.allclose(restored.affine, UNUSUAL)
+    assert np.array_equal(np.asarray(restored.dataobj), np.asarray(nib.load(str(upload)).dataobj) > 130)
+    assert sorted(p.name for p in (tmp_path / "work").iterdir()) == ["mask.nii.gz"]
+
+
+def test_a_voxel_order_names_one_end_of_each_axis() -> None:
+    assert predictors.check_voxel_order("ras") == "RAS" and predictors.check_voxel_order("stored") is None
+    for bad in ("RRS", "RA", "RAX", "RASL"):
+        with pytest.raises(ValueError, match="one end of each axis"):
+            predictors.check_voxel_order(bad)
 
 
 def test_a_model_folder_must_hold_its_files(tmp_path: Path) -> None:
@@ -323,11 +383,13 @@ def test_the_page_answers_an_upload_and_a_bad_file(tmp_path: Path) -> None:
 
     app = build_app(predictors.StubPredictor(), tmp_path / "work")
     handlers = {f.fn.__name__: f.fn for f in app.fns.values()}
-    case, status, levels, table, view, slider, files = handlers["on_upload"](str(write_scan(tmp_path / "s.nii.gz")))
+    first, last = list(handlers["on_upload"](str(write_scan(tmp_path / "s.nii.gz"))))
+    assert first[1] == "Segmenting..." and all(part == {"__type__": "update"} for part in first[2:])
+    case, status, levels, table, view, slider, files = last
     assert status.startswith("Segmented in") and "C2 to C7" in levels and len(table) == 18 and len(files) == 3
     assert view.size[0] == 640 and slider["interactive"] is True
     assert handlers["on_view"](case, 0, False).size == view.size
     (tmp_path / "notes.txt").write_text("hello")
-    failed = handlers["on_upload"](str(tmp_path / "notes.txt"))
+    failed = list(handlers["on_upload"](str(tmp_path / "notes.txt")))[-1]
     assert failed[0] is None and failed[1].startswith("**This file cannot be used:**") and failed[3] == []
-    assert handlers["on_upload"](None)[1] == "Upload a scan to start."
+    assert [answer[1] for answer in handlers["on_upload"](None)] == ["Upload a scan to start."]
