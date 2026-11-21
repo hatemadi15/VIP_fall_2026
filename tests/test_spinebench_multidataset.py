@@ -527,6 +527,20 @@ def test_b_trains_and_predicts_with_nnunet(tmp_path: Path) -> None:
     mask = nib.load(str(result["files"][0]))
     assert mask.shape == nib.load(str(image)).shape and np.allclose(mask.affine, nib.load(str(image)).affine)
     assert np.asarray(mask.dataobj).max() < len(md.FINE) and result["info"]["device"] == "cpu"
+    assert result["info"]["voxel_order"] == "RAS"  # as B's writer stores its training images
+    assert len(np.unique(np.asarray(mask.dataobj))) > 1  # so the comparison below is not of two empty masks
+    # The same scan stored in another voxel order reaches B as the same array, so B gives the same mask.
+    source = nib.load(str(image))
+    data = np.asanyarray(source.dataobj)
+    turn = nib.orientations.ornt_transform(nib.io_orientation(source.affine),
+                                           nib.orientations.axcodes2ornt(("P", "I", "L")))
+    stored = tmp_path / "stored_otherwise.nii.gz"
+    nib.save(nib.Nifti1Image(nib.orientations.apply_orientation(data, turn),
+                             source.affine @ nib.orientations.inv_ornt_aff(turn, data.shape)), str(stored))
+    again = process(predictor, stored, tmp_path / "app2")
+    assert nib.aff2axcodes(nib.load(str(again["files"][0])).affine) == ("P", "I", "L")
+    assert np.array_equal(np.asarray(nib.as_closest_canonical(nib.load(str(again["files"][0]))).dataobj),
+                          np.asarray(nib.as_closest_canonical(mask).dataobj))
 
 
 def test_b_data_saves_its_test_images_when_no_test_case_has_labels(tmp_path: Path) -> None:

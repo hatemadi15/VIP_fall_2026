@@ -47,27 +47,35 @@ def process(predictor: Predictor, upload: str | Path, workroot: Path) -> dict:
 def build_app(predictor: Predictor, workroot: Path):
     import gradio as gr
 
+    device = predictor.info().get("device")
+    working = ("Segmenting" + (f" on {device}" if device and device != "none" else "") + "..."
+               + (" On a CPU this takes a few minutes." if device == "cpu" else ""))
+
     def on_upload(upload):
         blank = ("", [], None, gr.update(interactive=False), None)  # levels, table, view, slider, files
         if upload is None:
-            return (None, "Upload a scan to start.", *blank)
+            yield (None, "Upload a scan to start.", *blank)
+            return
+        yield (gr.skip(), working, *(gr.skip() for _ in blank))
         try:
             result = process(predictor, upload, workroot)
         except ScanError as error:
-            return (None, f"**This file cannot be used:** {error}", *blank)
+            yield (None, f"**This file cannot be used:** {error}", *blank)
+            return
         except Exception as error:  # noqa: BLE001 - the page says it failed; the console keeps the details
             traceback.print_exc()
-            return (None, f"**The model failed on this scan** ({type(error).__name__}); the console has the details.",
-                    *blank)
+            yield (None, f"**The model failed on this scan** ({type(error).__name__}); the console has the details.",
+                   *blank)
+            return
         case, info = result["case"], result["info"]
         x = default_slice(case)
         device = info.get("device")
         where = f" on {device}" if device and device != "none" else ""
         status = f"Segmented in {info['seconds']:.1f} s{where}. {result['scan'].describe()}."
         table = [[row[c] for c in COLUMNS] for row in result["rows"]]
-        return (case, status, f"**{levels_line(result['rows'])}**", table, render(case, x),
-                gr.update(minimum=0, maximum=max(case.slices - 1, 1), value=x, step=1, interactive=True),
-                [str(f) for f in result["files"]])
+        yield (case, status, f"**{levels_line(result['rows'])}**", table, render(case, x),
+               gr.update(minimum=0, maximum=max(case.slices - 1, 1), value=x, step=1, interactive=True),
+               [str(f) for f in result["files"]])
 
     def on_view(case, x, overlay):
         return None if case is None else render(case, int(x), overlay=bool(overlay))
