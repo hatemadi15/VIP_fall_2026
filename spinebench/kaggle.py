@@ -940,6 +940,78 @@ def stage_nnunet_predict(dataset_id: int = 101, folds: tuple[int, ...] = (0,), n
     log(f"test predictions in {out}: {moved} (score them with --tool {tool})")
 
 
+def stage_b_summary(dataset_id: int = B_DATASET_ID, trainer: str | tuple[str, ...] = ("b", "b-agnostic"),
+                    fold: int = 0) -> None:
+    """B's validation summary, validation/summary_b.json, for an arm whose validation exported every case but whose
+    session ended before the summary was written: on 2026-11-21 the fixed fold 0's b-agnostic exported all 338
+    cases and was stopped by the time budget while B's summary was being computed. It needs no GPU: it copies the
+    attached training output into this notebook's output, as a resumed session would, then writes each missing
+    summary as B's trainer does (multidataset.validation_summary), from the validation masks and the ground truth
+    in B's data, with the arm's own label sets. An arm with a validation case missing is left for a GPU session:
+    nnunet-train with resume. Attach the code, B's data (spinebench-b-data) and the training notebook. CPU."""
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    pip(NNUNET)
+    from . import b_trainer
+    from . import multidataset as md
+
+    previous = find_all("nnUNet_results", depth=5)
+    data = first(f"nnUNet_preprocessed/Dataset{dataset_id:03d}_*/splits_final.json", depth=6)
+    if not previous or data is None:
+        raise SystemExit("Attach the training notebook (nnUNet_results) and B's data (spinebench-b-data).")
+    data = data.parent
+    results = WORKING / "nnUNet_results"
+    log(f"copied {sum(copy_missing(p, results) for p in previous)} files of the training output")
+    expected = sorted(json.loads((data / "splits_final.json").read_text(encoding="utf-8"))[fold]["val"])
+    references = SCRATCH / "gt_segmentations"
+    references.mkdir(parents=True, exist_ok=True)
+
+    def reference(case: str) -> None:  # B's data holds the ground truth as .nii; the summary reads .nii.gz names
+        target = references / f"{case}.nii.gz"
+        source = next((p for p in (data / "gt_segmentations" / f"{case}.nii.gz",
+                                   data / "gt_segmentations" / f"{case}.nii") if p.is_file()), None)
+        if source is None:
+            raise SystemExit(f"B's data has no ground truth for validation case {case}.")
+        if not target.exists():
+            if source.name.endswith(".nii.gz"):
+                shutil.copy2(source, target)
+            else:
+                import gzip
+
+                with open(source, "rb") as raw, gzip.open(target, "wb", compresslevel=1) as packed:
+                    shutil.copyfileobj(raw, packed, 16 * 2**20)
+
+    for name in (trainer,) if isinstance(trainer, str) else trainer:
+        arm = B_TRAINERS[name]
+        folder = fold_dir(results, dataset_id, fold, arm)
+        if folder is None or not (folder / "checkpoint_final.pth").exists():
+            log(f"{arm} fold {fold}: not trained to the end; train it with nnunet-train")
+            continue
+        validation = folder / "validation"
+        if (validation / "summary_b.json").exists():
+            log(f"{arm} fold {fold}: already has its summary")
+            continue
+        exported = {p.name.removesuffix(".nii.gz") for p in validation.glob("*.nii.gz")}
+        missing = [case for case in expected if case not in exported]
+        if missing:
+            log(f"{arm} fold {fold}: {len(missing)} of {len(expected)} validation cases not exported; finish them "
+                "with nnunet-train and resume, on GPU")
+            continue
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(reference, expected))
+        sets = json.loads((data / getattr(b_trainer, arm).sets_name).read_text(encoding="utf-8"))
+        if (validation / "summary.json").exists():
+            (validation / "summary.json").replace(validation / "summary_nnunet_label_ids.json")
+        started = time.time()
+        summary = md.validation_summary(validation, references, sets)
+        if summary["cases"] != len(expected):
+            raise SystemExit(f"{arm} fold {fold}: the summary read {summary['cases']} of {len(expected)} cases.")
+        (validation / "summary_b.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        log(f"{arm} fold {fold}: summary_b.json written from {summary['cases']} cases in "
+            f"{(time.time() - started) / 60:.0f} min; for model choices: {summary['for_selection']}")
+
+
 def stage_b_collect(dataset_id: int = B_DATASET_ID, trainer: str = "b") -> None:
     """Gather B's out-of-fold predictions: each fold's validation cases, predicted by the fold model that never saw
     them (nor, for spine-generic, their site group), from nnU-Net's fold_<k>/validation exports. They go to
@@ -1521,6 +1593,7 @@ STAGES = {
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
     "nnunet-train": stage_nnunet_train,
     "nnunet-predict": stage_nnunet_predict, "b-collect": stage_b_collect, "b-audit": stage_b_audit,
+    "b-summary": stage_b_summary,
     "b-label-check": stage_b_label_check,
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,

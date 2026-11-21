@@ -440,6 +440,56 @@ def test_the_marginal_dice_term_rewards_allowed_classes_on_cspineseg_background(
     assert [int(c[0]) for c in counts] == [0, 0, 1]  # a C3 voxel predicted as background: one bone false negative
 
 
+def test_b_summary_finishes_a_validation_cut_by_the_time_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """2026-11-21: the fixed fold 0's b-agnostic exported all 338 validation cases, then the session's time ran out
+    while B's summary was being computed. b-summary writes it on CPU, as the trainer would, with the arm's own
+    label sets and the ground truth that B's data holds as .nii, and leaves an arm with a case missing alone."""
+
+    pytest.importorskip("nnunetv2")
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(kaggle, "pip", lambda *requirements: None)
+    data = tmp_path / "input" / "b-data" / "nnUNet_preprocessed" / "Dataset201_SpineB"
+    (data / "gt_segmentations").mkdir(parents=True)
+    cases = ["case_0001", "case_0002", "case_0003"]
+    (data / "splits_final.json").write_text(json.dumps([{"train": ["case_0009"], "val": cases}]))
+    (data / "label_sets.json").write_text('{"which": "levels"}')
+    (data / "label_sets_agnostic.json").write_text('{"which": "agnostic"}')
+    for case in cases:
+        save(np.full((2, 2, 2), 3, dtype=np.uint8), np.eye(4), data / "gt_segmentations" / f"{case}.nii")
+    training = tmp_path / "input" / "s3" / "nnUNet_results" / "Dataset201_SpineB"
+    for arm, exported, summarized in (("b", cases, True), ("b-agnostic", cases, False),
+                                      ("b-uniform", cases[:2], False)):
+        validation = training / f"{kaggle.B_TRAINERS[arm]}__{kaggle.PLANS}__{kaggle.CONFIGURATION}" / "fold_0" / "validation"
+        validation.mkdir(parents=True)
+        (validation.parent / "checkpoint_final.pth").write_bytes(b"weights")
+        for case in exported:
+            save(np.full((2, 2, 2), 3, dtype=np.uint8), np.eye(4), validation / f"{case}.nii.gz")
+        (validation / ("summary_b.json" if summarized else "summary.json")).write_text("{}")
+    calls = []
+
+    def summary(predictions: Path, references: Path, sets: dict) -> dict:
+        names = sorted(p.name for p in references.iterdir())
+        calls.append((predictions.parent.parent.name.split("__")[0], sets["which"], names))
+        return {"cases": len(names), "for_selection": {"cspineseg-expert": 0.5}}
+
+    monkeypatch.setattr(md, "validation_summary", summary)
+    kaggle.run("b-summary", trainer=("b", "b-agnostic", "b-uniform"))
+    assert calls == [(kaggle.B_TRAINERS["b-agnostic"], "agnostic", [f"{c}.nii.gz" for c in cases])]
+    out = tmp_path / "working" / "nnUNet_results" / "Dataset201_SpineB"
+    folders = {arm: out / f"{kaggle.B_TRAINERS[arm]}__{kaggle.PLANS}__{kaggle.CONFIGURATION}" / "fold_0" / "validation"
+               for arm in ("b", "b-agnostic", "b-uniform")}
+    assert json.loads((folders["b-agnostic"] / "summary_b.json").read_text())["cases"] == 3
+    assert (folders["b-agnostic"] / "summary_nnunet_label_ids.json").exists()
+    assert (folders["b"] / "summary_b.json").read_text() == "{}"  # already summarized: untouched
+    assert not (folders["b-uniform"] / "summary_b.json").exists()  # a case missing: left for a GPU session
+    assert (folders["b-agnostic"].parent / "checkpoint_final.pth").exists()  # the whole output, for later stages
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "empty")
+    with pytest.raises(SystemExit, match="Attach the training notebook"):
+        kaggle.run("b-summary")
+
+
 def test_b_trainer_shim_puts_spinebench_on_the_path() -> None:
     source = kaggle.b_trainer_shim(Path("/tmp/pkg"))
     assert "sys.path.insert(0, '/tmp/pkg')" in source
