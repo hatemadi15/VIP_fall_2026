@@ -45,7 +45,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
-| A4-vertebrae_mr | totalsegmentator-vertebrae_mr body rule, development only | CPU | Validated masks from `ranimtahmoush/spinebench-tool-vertebrae-mr/2`; TSS output where required | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 | [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem with its runners | Fawzi, this week, before B3 |
 
@@ -63,6 +62,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| A4-vertebrae_mr | totalsegmentator-vertebrae_mr development body-rule tuning | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tune-vertebrae-mr`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | B-indomain-112-f34 | Gold plus silver in-domain model, dataset 112, folds 3 and 4, session 2 | Omar | 2026-11-19 | `omarelkaderi9/spinebench-indomain-112-f34-s2`, version 1 (private) | Session 1 stopped normally: fold 3 134 epochs, fold 4 137; checkpoint metadata epoch 130 for both. Session 2 submitted with resume True, prepared-112 and session 1 output; no CSpineSeg. Sharing with hatemmadi pending. |
 | B-fix-f0, session 3 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-21, 11:36 UTC | `hatemmadi/spinebench-bfix-train-f0-s3`, version 1 | Session 2 stopped at its budget at 11:11 UTC: `b` 169 of 250 epochs, `b-agnostic` 155, no errors. Session 3 to about 22:40 UTC; a short session 4 finishes `b-agnostic` and the validation, about 22 Nov. The in-domain fold 0 starts beside session 4 |
 
