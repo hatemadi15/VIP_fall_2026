@@ -10,6 +10,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - Step 4: the CPU-side toolkit for A and B (`spinebench/`) and the level-point protocol are ready, ahead of any GPU work (2026-10-30).
 - Step 5: all compute runs on Kaggle, through one notebook (`kaggle/spinebench_on_kaggle.ipynb`); the [runbook](docs/kaggle_runbook.md) gives every stage, each smoke-tested on Kaggle's CPUs and GPUs (2026-10-30).
 - Step 6 (2026-11-06): one paper, B, with the benchmark A inside it. B's code is written and tested on a CPU; the first real runs of A began on 2026-11-05. The [run board](runs_to_be_done/README.md) tracks every run: done, running, ready and waiting.
+- Demo (2026-11-21): a page on your own computer: upload a scan and B segments it at once, naming the levels ([demo app](docs/demo_app.md)). The model drops in as one folder made on Kaggle.
 - Data: CSpineSeg and five of the complementary datasets have private Kaggle copies for the team (as of 2026-10-16; whole-spine updated to OpenNeuro snapshot 1.1.6 on 2026-10-23); see [Kaggle copies](#kaggle-copies).
 
 ## Read first
@@ -23,6 +24,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - [Kaggle runbook: how to run every step of the work on Kaggle](docs/kaggle_runbook.md)
 - [spinebench: splits, level points, metrics and statistics for A and B](docs/spinebench.md)
 - [Level-point annotation protocol for the team annotators](docs/level_point_protocol.md)
+- [Demo app: upload a spine MRI and see B's segmentation, on your own computer](docs/demo_app.md)
 
 ## The team on Kaggle
 
