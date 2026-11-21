@@ -3,7 +3,7 @@
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
 **Last updated:** 2026-11-21.
-- **Ranim, 18 November:** phone verification completed; the fresh runtime check passed on two T4 GPUs with working Internet. Total MR and MRSegmentator submitted as private version 2 runs at 14:42 UTC; the other two tools follow when GPU slots are free. [Readiness report](reports/2026-11-18_A3-preflight.md).
+- **Ranim, 21 November:** all four A3 tools completed and passed 490/490 exams, zero failures and no unknown labels. Total MR and MRSegmentator development tunings are complete; Vertebrae MR CPU tuning was submitted today. The three stale "awaiting worker allocation" entries were corrected after refreshing expired API access. Private Can view sharing with `hatemmadi` is still pending browser sign-in. [Recovery report](reports/2026-11-21_A3-recovery.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
 - **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, M_gold folds 2 and 3, and the annotation bundles.
 - **Still to do in A:**
