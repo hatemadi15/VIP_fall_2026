@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-19.
+**Last updated:** 2026-11-21.
 - **Ranim, 18 November:** phone verification completed; the fresh runtime check passed on two T4 GPUs with working Internet. Total MR and MRSegmentator submitted as private version 2 runs at 14:42 UTC; the other two tools follow when GPU slots are free. [Readiness report](reports/2026-11-18_A3-preflight.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
 - **Done:** TotalSpineSeg's and SPINEPS's tool runs and tuning, M_gold folds 2 and 3, and the annotation bundles.
@@ -45,6 +45,7 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
+| A4-vertebrae_mr | totalsegmentator-vertebrae_mr body rule, development only | CPU | Validated masks from `ranimtahmoush/spinebench-tool-vertebrae-mr/2`; TSS output where required | Ranim |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 | [B-indomain-112-f12](handoffs/B-train.md#the-in-domain-models-other-folds) | The gold plus silver in-domain model (dataset 112), folds 1 and 2, one per T4 | GPU, ~23 h: two sessions and a short third | `hatemmadi/spinebench-indomain-prepare-112`, shared by Hatem with its runners | Fawzi, this week, before B3 |
 
@@ -65,7 +66,6 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 | B-indomain-112-f34 | Gold plus silver in-domain model, dataset 112, folds 3 and 4, session 2 | Omar | 2026-11-19 | `omarelkaderi9/spinebench-indomain-112-f34-s2`, version 1 (private) | Session 1 stopped normally: fold 3 134 epochs, fold 4 137; checkpoint metadata epoch 130 for both. Session 2 submitted with resume True, prepared-112 and session 1 output; no CSpineSeg. Sharing with hatemmadi pending. |
 | A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vibesegmentator | vibesegmentator tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vibesegmentator`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
-| A3-vertebrae_mr | totalsegmentator-vertebrae_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | B-fix-f0, session 3 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-21, 11:36 UTC | `hatemmadi/spinebench-bfix-train-f0-s3`, version 1 | Session 2 stopped at its budget at 11:11 UTC: `b` 169 of 250 epochs, `b-agnostic` 155, no errors. Session 3 to about 22:40 UTC; a short session 4 finishes `b-agnostic` and the validation, about 22 Nov. The in-domain fold 0 starts beside session 4 |
 
 ## Plan to 11 December, by person
@@ -116,7 +116,6 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 
 | ID | Run | Who, week | Waits on | Then (stage, options) |
 |---|---|---|---|---|
-| A4-vertebrae_mr | `vertebrae_mr`'s body rule | Ranim, 1 | A3-vertebrae_mr | `"tune"`, `{"tool": "totalsegmentator-vertebrae_mr"}`, CPU, attaching its tool run and TotalSpineSeg's, whose canal it borrows |
 | A8-review-practice | Check and compare the practice points | Anyone, 1 | Both practice rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2"), "role": "practice"}`, CPU |
 | A8-review-test | Check and compare the test points, and list what to adjudicate | Anyone, 2 | Both test rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
@@ -157,6 +156,7 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 
 | ID | Run | Who | When | Notebook | Result |
 |---|---|---|---|---|---|
+| A3-vertebrae_mr | totalsegmentator-vertebrae_mr tool run | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 2 (private) | 490/490 exams, 0 failed; median 33 s; no unknown labels; 0.52 MB saved; [report](reports/2026-11-21_A3-vertebrae_mr.md) |
 | A3-mrsegmentator | mrsegmentator tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-mrsegmentator`, version 2 (private) | 490/490 exams, 0 failed; median 61 s; no unknown labels; 0.50 MB saved; [report](reports/2026-11-18_A3-mrsegmentator.md) |
 | A4-total_mr | totalsegmentator-total_mr development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-total-mr`, version 1 (private) | Development-only tuning on 414 exams: chosen margin_mm=-3.0; body Dice 0.8041, disc Dice 0.7333; 1.84 kB saved; [report](reports/2026-11-18_A4-total_mr.md) |
 | A3-total_mr | totalsegmentator-total_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-total-mr`, version 2 (private) | 490/490 exams, 0 failed; median 49 s; no unknown labels; 0.50 MB saved; [report](reports/2026-11-18_A3-total_mr.md) |
