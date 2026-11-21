@@ -66,7 +66,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 | A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vibesegmentator | vibesegmentator tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vibesegmentator`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
 | A3-vertebrae_mr | totalsegmentator-vertebrae_mr tool run | Ranim | 2026-11-18 | `ranimtahmoush/spinebench-tool-vertebrae-mr`, version 2 (private) | Submitted; awaiting worker allocation and handoff checks. |
-| B-fix-f0, session 2 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-21, 00:11 UTC | `hatemmadi/spinebench-bfix-train-f0-s2`, version 1 | Resumed from session 1 (17 Nov: `b` 67 epochs, `b-agnostic` 65), 16 files copied. Session 2 to about 11:15 UTC, then session 3 and a short session 4 with the validation; done about 22 Nov. Then the in-domain fold 0 on the same account |
+| B-fix-f0, session 3 | Fold 0 of `b` and of `b-agnostic` on version 3, side by side | Hatem | 2026-11-21, 11:36 UTC | `hatemmadi/spinebench-bfix-train-f0-s3`, version 1 | Session 2 stopped at its budget at 11:11 UTC: `b` 169 of 250 epochs, `b-agnostic` 155, no errors. Session 3 to about 22:40 UTC; a short session 4 finishes `b-agnostic` and the validation, about 22 Nov. The in-domain fold 0 starts beside session 4 |
 
 ## Plan to 11 December, by person
 
