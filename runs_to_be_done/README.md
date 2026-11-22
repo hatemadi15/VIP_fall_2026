@@ -63,7 +63,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B-indomain-112-f12, session 1 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-22 | `ranimtahmoush/spinebench-indomain-112-f12/2` (Private; Hatem Can view) | Time budget reached; both checkpoints saved; website quota check precedes next session.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
+| B-indomain-112-f12, session 2 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-22 | `ranimtahmoush/spinebench-indomain-112-f12-s2/2` (Private; Hatem Can view) | Running; one fold per T4; 11-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
 | B-indomain-train, session 2 | In-domain nnU-Net on B's own split, fold 0: gold-only (dataset 111) and gold plus silver (112), one per T4, continuing from session 1 | Hatem | 2026-11-22, 18:57 UTC | `hatemmadi/spinebench-indomain-train-f0-s2`, version 1 | `"resume": True` and `"hours": 9.5`, the quota left less about 0.8 h, so it ends about 04:40 UTC on 23 Nov. Expect 112 to finish 250 epochs and its validation, and 111 to end near epoch 250, probably before its validation. Then a short session 3 for 111 after the 28 Nov reset. The first push of this notebook waited in Kaggle's queue from 10:51 UTC, started about 17:18, and was stopped by mistake at 18:56, which cost about 1.6 GPU-hours |
 
 ## Plan to 11 December, by person
