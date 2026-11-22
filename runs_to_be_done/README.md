@@ -3,7 +3,7 @@
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
 **Last updated:** 2026-11-22.
-- **Ranim, 22 November:** took B-indomain-112-f12 as requested; session 1 submitted on T4 x2 for an 11-hour budget. The website showed 30 GPU-hours unused; the API reported only six, so the website was used. The notebook is Private and shared with `hatemmadi` as Can view.
+- **Ranim, 22 November:** B-indomain-112-f12 session 1 is running, fold 1 on GPU 0 and fold 2 on GPU 1, with an 11-hour budget. The website showed 30 GPU-hours unused (the API allowance was inaccurate). Separate `-s2` and `-s3` resume drafts are prepared, Private, and shared with `hatemmadi` as Can view; they are not running. A local supervisor starts them only after saved checkpoints and a fresh website quota check.
 - **Ranim, 21 November:** all four A3 tool runs passed 490/490 exams, zero failures and no unknown labels; all three A4 development tunings are complete. All seven notebooks are Private and shared with `hatemmadi` as **Can view**, confirmed by reopening each saved Share dialog. [Completion and sharing report](reports/2026-11-21_A3-A4-sharing.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
 - **Done:** all six public tool runs and their development tuning, M_gold folds 2 and 3, and the annotation bundles.
@@ -61,7 +61,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B-indomain-112-f12, session 1 | Gold plus silver in-domain nnU-Net, dataset 112, folds 1 and 2 | Ranim | 2026-11-22, 10:32 UTC | `ranimtahmoush/spinebench-indomain-112-f12`, version 2 (Private, shared with Hatem: Can view) | Submitted with T4 x2 and Internet on; 11-hour budget, one fold per GPU. Continue in new `-s2`/`-s3` notebooks with `"resume": True`; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
+| B-indomain-112-f12, session 1 | Gold plus silver in-domain nnU-Net, dataset 112, folds 1 and 2 | Ranim | 2026-11-22, 10:32 UTC | `ranimtahmoush/spinebench-indomain-112-f12`, version 2 (Private, shared with Hatem: Can view) | Confirmed running: fold 1 on GPU 0, fold 2 on GPU 1; 11-hour limit; subsequent sessions wait for checkpoints and a fresh website quota check. [Report](reports/2026-11-22_B-indomain-112-f12.md) |
 | B-indomain-train, session 1 | In-domain nnU-Net on B's own split, fold 0: gold-only (dataset 111) and gold plus silver (112), one per T4 | Hatem | 2026-11-21, 23:18 UTC | `hatemmadi/spinebench-indomain-train-f0`, version 1 | About 23 GPU-hours in all: session 1 to about 10:30 UTC on 22 Nov, then session 2 with `"hours"` set to the quota left less half an hour (23 h were left on 21 Nov), and a short third after the 28 Nov reset |
 
 ## Plan to 11 December, by person
