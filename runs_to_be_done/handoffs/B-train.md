@@ -8,7 +8,7 @@
 **Accelerator:** GPU T4 x2. B3 trains its two folds side by side, one per GPU. B7-train trains one fold, on one GPU.
 **Time:** 250 epochs of about 7 minutes: about 30 GPU-hours, in three 11-hour sessions, the last one shorter. At the end each fold validates on its own validation cases, about 340, in about 1.2 hours.
 **Quota:** about 33 GPU-hours, more than the 30 that most accounts get in a week, so the last session may wait for the next week. Check what is left on your Kaggle settings page before each session. If less than 11 hours are left, add `"hours"` to `OPTIONS`, set to what is left less half an hour, for example `"hours": 6.5`. The session then stops and saves its output before the quota runs out.
-**Start:** B7-train at any time. B3 once Hatem records the chosen arm under the board's decisions, about 22 November, after the fixed fold 0 and its checks.
+**Start:** B7-train at any time. B3 now: the arm, `b`, was recorded on 22 November.
 
 ## Session 1
 
@@ -16,11 +16,11 @@ Follow the [common steps](README.md#every-run-step-by-step):
 
 | Board ID | Notebook name | `STAGE` | `OPTIONS` | Attach, besides the code |
 |---|---|---|---|---|
-| B3-folds, folds 1 and 2 | `spinebench-b3-f12` | `"nnunet-train"` | `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2)}` | Dataset `hatemmadi/spinebench-b-data`, version 3 |
-| B3-folds, folds 3 and 4 | `spinebench-b3-f34` | `"nnunet-train"` | `{"dataset_id": 201, "trainer": "<arm>", "folds": (3, 4)}` | Dataset `hatemmadi/spinebench-b-data`, version 3 |
+| B3-folds, folds 1 and 2 | `spinebench-b3-f12` | `"nnunet-train"` | `{"dataset_id": 201, "trainer": "b", "folds": (1, 2)}` | Dataset `hatemmadi/spinebench-b-data`, version 3 |
+| B3-folds, folds 3 and 4 | `spinebench-b3-f34` | `"nnunet-train"` | `{"dataset_id": 201, "trainer": "b", "folds": (3, 4)}` | Dataset `hatemmadi/spinebench-b-data`, version 3 |
 | B7-train | `spinebench-b7-train` | `"nnunet-train"` | `{"dataset_id": 202, "trainer": "b", "folds": (0,)}` | Notebooks `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each |
 
-`<arm>` is the arm named under the board's decisions: `"b"` or `"b-agnostic"`, in quotes.
+The arm is `"b"`, in quotes: Hadi chose it on 22 November (the board's decisions).
 
 - **Attach:** `hatemmadi/spinebench-code`, latest version (35 or later), and the table's inputs. Do not attach `hatemmadi/duke-cspineseg-private`. B's training does not read it, and with it the inputs pass 50 GB, so the run never leaves Kaggle's queue.
 - **Version 2 of the B7 notebooks:** version 1 still holds the 4 set-aside CSpineSeg exams. If Add Input does not find them, ask Hatem to share them with you.
@@ -37,10 +37,10 @@ A fold that crashes is restarted from its last checkpoint, up to three times. Th
 
 Each session continues the last one in a new notebook ([runbook](../../docs/kaggle_runbook.md), Section 4):
 1. make a new notebook the same way, named with `-s2`, then `-s3`;
-2. type the same two lines, with `"resume": True` added: for example `{"dataset_id": 201, "trainer": "<arm>", "folds": (1, 2), "resume": True}`;
+2. type the same two lines, with `"resume": True` added: for example `{"dataset_id": 201, "trainer": "b", "folds": (1, 2), "resume": True}`;
 3. attach the same inputs, plus the previous session's notebook (Add Input, Notebooks, its latest version).
 
-**The log should show** `resuming: copied … files of earlier training` near the start. The session that reaches 250 epochs then validates each fold and says `fold 1: finished`. If the time runs out during the validation, one more short session finishes it, and its log says `validating: … --val`.
+**The log should show** `resuming: copied … files of earlier training` near the start. The session that reaches 250 epochs then validates each fold and says `fold 1: finished`. If the time runs out during the validation, one more short session finishes it, and its log says `validating: … --val`. If the validation had exported every case and only B's summary was cut (no `summary_b.json`, but all of the fold's validation masks), run `"b-summary"`, `{"trainer": "b", "fold": 1}` on CPU instead, attaching the code, `spinebench-b-data` and that session: it takes no GPU time ([runbook](../../docs/kaggle_runbook.md), stage B2).
 
 ## When the folds finish
 

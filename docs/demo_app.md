@@ -15,7 +15,7 @@ Research prototype only: not for clinical use.
 
 - The app is ready and tested: [unit tests](../tests/test_spinebench_app.py), a browser test of the page, and the slow nnU-Net test. The slow test trains a tiny B, packages it and segments a scan through the app's predictor, stored in two voxel orders, with the same mask both times.
 - On Kaggle, stage `demo-model` packaged B2's `b`, fold 0 (360 MB), and the app's predictor segmented a 20 × 256 × 256 volume with it in 191 s on Kaggle's CPU. That run was only a test of the stage: B2 trained before the CSpineSeg label fix.
-- The model it is meant to show is the fixed fold 0's chosen arm, `b` or `b-agnostic`, trained on B's rebuilt data. Training finishes about 22 Nov; Hatem then chooses the arm with the [B2 report](../runs_to_be_done/reports/2026-11-15_B2-ablation.md)'s checks. After that, stage `demo-model` (below) makes its model folder.
+- **The model is ready (22 Nov):** `b`, fold 0, the arm Hadi chose on 22 Nov ([report](../runs_to_be_done/reports/2026-11-22_B-fix-f0.md)). Its model folder is `spinebench_demo_model.zip` in the Output of the private notebook `hatemmadi/spinebench-demo-model`: download it, unzip it and go to step 3.
 - Once the arm's other folds have trained (B3), the same stage can package all five folds, and the app ensembles them.
 
 ## 1. Install (once)
