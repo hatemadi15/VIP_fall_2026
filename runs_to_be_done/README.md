@@ -62,7 +62,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B-indomain-112-f12, session 3 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/2` (Private; Hatem Can view) | Service access failed repeatedly or submission is ambiguous; no automatic retry of training submissions; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
+| B-indomain-112-f12, session 3 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/3` (Private; Hatem Can view) | Running; one fold per T4; 7.483333333333333-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
 | B3-f34, session 1 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-23 | `omarelkaderi9/spinebench-b3-f34`, version 1 (private) | Submitted T4 x2 with latest shared code and spinebench-b-data version 3 only; no CSpineSeg. Quota reported 30 hours before submission; new notebooks with resume True for later sessions. Sharing with hatemmadi pending. |
 | B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 
