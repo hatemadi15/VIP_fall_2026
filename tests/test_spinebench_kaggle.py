@@ -278,6 +278,80 @@ def test_a_resumed_session_stops_rather_than_start_a_run_afresh(tmp_path: Path, 
     assert "resuming: copied 1 files" in capsys.readouterr().out  # b's checkpoint was copied by the first call
 
 
+def checkpoint(path: Path, epoch: int) -> Path:
+    """A small checkpoint like nnU-Net's, which stores the epoch training continues from as current_epoch."""
+
+    torch = pytest.importorskip("torch")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"current_epoch": epoch, "network_weights": {"w": torch.zeros(4)}}, path)
+    return path
+
+
+def test_copy_results_takes_each_fold_whole_from_the_output_that_got_furthest(tmp_path: Path,
+                                                                             capsys: pytest.CaptureFixture) -> None:
+    """With an earlier session attached beside a later one, each fold comes from the one that got furthest, in
+    whichever order they are found: a finished validation beats a finished training, which beats a later epoch.
+    Copied file by file, the first output by name, the earlier session, gave its checkpoint_latest.pth."""
+
+    model = f"{kaggle.TRAINER}__{kaggle.PLANS}__{kaggle.CONFIGURATION}"
+    first, second, third = (tmp_path / "input" / name / "nnUNet_results" for name in ("train", "train-s2", "train-s3"))
+    for root in (first, second):
+        for dataset in ("Dataset111_Gold", "Dataset112_Silver"):
+            touch(root / dataset / model / "dataset.json")
+    gold, silver = f"Dataset111_Gold/{model}/fold_0", f"Dataset112_Silver/{model}/fold_0"
+    checkpoint(first / gold / "checkpoint_latest.pth", 130)
+    touch(first / gold / "training_log_1.txt")
+    checkpoint(first / silver / "checkpoint_latest.pth", 140)
+    checkpoint(first / f"Dataset111_Gold/{model}/fold_1" / "checkpoint_latest.pth", 50)  # in no later session
+    checkpoint(second / gold / "checkpoint_latest.pth", 240)
+    touch(second / gold / "training_log_1.txt")
+    touch(second / gold / "training_log_2.txt")
+    touch(second / silver / "checkpoint_final.pth")  # trained; nnU-Net then deletes checkpoint_latest.pth
+    touch(second / silver / "validation" / "case_1.nii.gz")  # the time budget stopped the validation
+
+    for order in ((first, second), (second, first)):
+        out = tmp_path / f"out-{order[0].parent.name}"
+        assert kaggle.copy_results(list(order), out) == 8  # 2 model files, 3 + 2 fold files from second, 1 from first
+        assert kaggle.checkpoint_epoch(out / gold / "checkpoint_latest.pth") == 240
+        assert (out / gold / "training_log_2.txt").is_file()
+        assert (out / silver / "checkpoint_final.pth").is_file()
+        assert not (out / silver / "checkpoint_latest.pth").exists()  # the fold is not mixed with the first's files
+        assert kaggle.checkpoint_epoch(out / f"Dataset111_Gold/{model}/fold_1" / "checkpoint_latest.pth") == 50
+        assert (out / "Dataset112_Silver" / model / "dataset.json").is_file()
+    printed = capsys.readouterr().out
+    assert f"{gold}: from train-s2 (epoch 240), the furthest of the attached outputs (train: epoch 130)" in printed
+    assert f"{silver}: from train-s2 (trained)" in printed
+
+    touch(third / silver / "checkpoint_final.pth")
+    touch(third / silver / "validation" / "summary.json")
+    out = tmp_path / "out-validated"
+    kaggle.copy_results([first, second, third], out)
+    assert (out / silver / "validation" / "summary.json").is_file()
+    assert not (out / silver / "validation" / "case_1.nii.gz").exists()
+    assert f"{silver}: from train-s3 (validated)" in capsys.readouterr().out
+
+
+def test_a_resumed_session_continues_from_the_furthest_attached_session(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    monkeypatch.setattr(kaggle, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(kaggle, "pip", lambda *requirements: None)
+    monkeypatch.setattr(kaggle, "nnunet_trainer", lambda trainer, base="": kaggle.TRAINER)
+    monkeypatch.setattr(kaggle, "merge_preprocessed", lambda destination: 2)
+    monkeypatch.setattr(kaggle, "has_gpu", lambda: 2)
+    launched = []
+    monkeypatch.setattr(kaggle, "run_until", lambda commands, stop_at, **options: launched.extend(commands) or
+                        [None] * len(commands))
+    for session, epoch in (("indomain-train-f0", 130), ("indomain-train-f0-s2", 240)):
+        checkpoint(tmp_path / "input" / "notebooks" / "hatemmadi" / session / "nnUNet_results" / MODEL / "fold_0" /
+                   "checkpoint_latest.pth", epoch)
+    kaggle.stage_nnunet_train(dataset_id=102, folds=(0,), resume=True)
+    assert [command[-1] for command, _ in launched] == ["--c"]
+    assert kaggle.checkpoint_epoch(tmp_path / "working" / "nnUNet_results" / MODEL / "fold_0" /
+                                   "checkpoint_latest.pth") == 240
+
+
 def test_an_attached_manifest_is_used_only_if_its_hash_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(kaggle, "INPUT", tmp_path)
     rows = [{"series_submitter_id": "S1", "patient_id": "P1", "image_file": "a.nii.gz", "mask_file": "a_SEG.nii.gz",
