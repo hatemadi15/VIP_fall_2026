@@ -62,7 +62,6 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B-indomain-112-f12, session 3 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/3` (Private; Hatem Can view) | Running; one fold per T4; 7.483333333333333-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
 | B3-f34, session 1 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-23 | `omarelkaderi9/spinebench-b3-f34`, version 1 (private) | Submitted T4 x2 with latest shared code and spinebench-b-data version 3 only; no CSpineSeg. Quota reported 30 hours before submission; new notebooks with resume True for later sessions. Sharing with hatemmadi pending. |
 | B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 
@@ -153,6 +152,7 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 
 | ID | Run | Who | When | Notebook | Result |
 |---|---|---|---|---|---|
+| B-indomain-112-f12 | Gold plus silver in-domain model, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/3` (Private; Hatem Can view) | Both folds finished training and validation; final checkpoints and validation summaries verified; [all sessions](reports/2026-11-22_B-indomain-112-f12.md) |
 | A4-vertebrae_mr | totalsegmentator-vertebrae_mr development body-rule tuning | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tune-vertebrae-mr`, version 1 (private) | Development-only tuning on 414 exams: chosen margin_mm=2.0; body Dice 0.6821, disc Dice 0.0000; 1.91 kB saved; [report](reports/2026-11-21_A4-vertebrae_mr.md); shared with `hatemmadi` (Can view), Private |
 | A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Development-only tuning on 414 exams: chosen margin_mm=0.0; body Dice 0.2658, disc Dice 0.0000; 1.82 kB saved; [report](reports/2026-11-21_A4-mrsegmentator.md); shared with `hatemmadi` (Can view), Private |
 | A3-vibesegmentator | vibesegmentator tool run | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tool-vibesegmentator`, version 2 (private) | 490/490 exams, 0 failed; median 17 s; no unknown labels; 0.50 MB saved; [report](reports/2026-11-21_A3-vibesegmentator.md); shared with `hatemmadi` (Can view), Private |
