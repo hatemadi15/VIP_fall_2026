@@ -46,7 +46,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
 | [B3-f12](handoffs/B-train.md) | B, the chosen arm `b`: folds 1 and 2, one per T4 | GPU, ~33 h: three sessions | [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data), version 3, and the code, version 38 or later. `{"dataset_id": 201, "trainer": "b", "folds": (1, 2)}` | Fawzi, from 22 Nov |
-| [B3-f34](handoffs/B-train.md) | B, the chosen arm `b`: folds 3 and 4, one per T4 | GPU, ~33 h: three sessions | As B3-f12. `{"dataset_id": 201, "trainer": "b", "folds": (3, 4)}` | Omar, from 22 Nov |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
@@ -63,6 +62,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| B3-f34, session 1 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-23 | `omarelkaderi9/spinebench-b3-f34`, version 1 (private) | Submitted T4 x2 with latest shared code and spinebench-b-data version 3 only; no CSpineSeg. Quota reported 30 hours before submission; new notebooks with resume True for later sessions. Sharing with hatemmadi pending. |
 | B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 | B-indomain-112-f12, session 3 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/2` (Private; Hatem Can view) | Running; one fold per T4; 7.483333333333333-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
 
