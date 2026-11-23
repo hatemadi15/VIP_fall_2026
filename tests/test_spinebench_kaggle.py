@@ -322,6 +322,8 @@ def test_copy_results_takes_each_fold_whole_from_the_output_that_got_furthest(tm
     assert f"{gold}: from train-s2 (epoch 240), the furthest of the attached outputs (train: epoch 130)" in printed
     assert f"{silver}: from train-s2 (trained)" in printed
 
+    assert kaggle.checkpoint_epoch(touch(tmp_path / "unreadable.pth")) == -1  # ranks below every readable one
+    assert kaggle.checkpoint_epoch(tmp_path / "missing.pth") == -1
     touch(third / silver / "checkpoint_final.pth")
     touch(third / silver / "validation" / "summary.json")
     out = tmp_path / "out-validated"
