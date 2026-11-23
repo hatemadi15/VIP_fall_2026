@@ -63,7 +63,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B-indomain-112-f12, session 2 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-22 | `ranimtahmoush/spinebench-indomain-112-f12-s2/2` (Private; Hatem Can view) | Time budget reached; both checkpoints saved; website quota check precedes next session.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
+| B-indomain-112-f12, session 3 | Gold plus silver in-domain model, dataset 112, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/2` (Private; Hatem Can view) | Running; one fold per T4; 7.483333333333333-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-22_B-indomain-112-f12.md) |
 
 ## Plan to 11 December, by person
 
