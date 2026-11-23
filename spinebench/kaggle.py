@@ -38,6 +38,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 INPUT = Path("/kaggle/input")
@@ -101,12 +102,14 @@ def first(pattern: str, root: Path | None = None, depth: int = 5) -> Path | None
     return None
 
 
-def copy_missing(source: Path, destination: Path, workers: int = 8, gzip_nii: bool = False) -> int:
+def copy_missing(source: Path, destination: Path, workers: int = 8, gzip_nii: bool = False,
+                 skip: Callable[[Path], bool] | None = None) -> int:
     """Copy every file of source into destination that destination lacks, several at once: B's data is 30 GB in
     7,000 files, which one copy at a time took a GPU session's first 15 minutes to copy (2026-11-14). With gzip_nii,
     a .nii file is written compressed, as .nii.gz: a Kaggle dataset stores the .nii.gz files it is given
     uncompressed, as .nii (hatemmadi/spinebench-b-data, 2026-11-14), while nnU-Net looks for the .nii.gz its
-    dataset.json names. Returns the number copied."""
+    dataset.json names. skip, given a file of source, leaves out the files it is true for. Returns the number
+    copied."""
 
     import gzip
     from concurrent.futures import ThreadPoolExecutor
@@ -123,13 +126,73 @@ def copy_missing(source: Path, destination: Path, workers: int = 8, gzip_nii: bo
         else:
             shutil.copy2(path, target)
 
-    pairs = [(path, target_of(path)) for path in sorted(source.rglob("*")) if path.is_file()]
+    pairs = [(path, target_of(path)) for path in sorted(source.rglob("*"))
+             if path.is_file() and not (skip is not None and skip(path))]
     pairs = [(path, target) for path, target in pairs if not target.exists()]
     for folder in sorted({target.parent for _, target in pairs}):
         folder.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         list(pool.map(copy, pairs))
     return len(pairs)
+
+
+def checkpoint_epoch(path: Path) -> int:
+    """The epoch an nnU-Net checkpoint continues from (its current_epoch), or -1 if the file is missing or cannot
+    be read. The file is memory-mapped, so its weights, 1 GB for the in-domain models, are not read in."""
+
+    if not path.is_file():
+        return -1
+    import torch
+
+    failure = None
+    for mmap in (True, False):  # on a file system that cannot memory-map, the whole file is read
+        try:
+            return int(torch.load(path, map_location="cpu", weights_only=False, mmap=mmap)["current_epoch"])
+        except Exception as error:  # whatever the reason, an unreadable checkpoint ranks below every readable one
+            failure = error
+    log(f"cannot read the epoch of {path} ({type(failure).__name__})")
+    return -1
+
+
+def fold_progress(fold: Path) -> tuple[bool, bool, int]:
+    """How far a training output got with a fold, for comparing outputs: whether its validation finished, whether
+    its training did (checkpoint_final.pth), and the epoch its checkpoint_latest.pth continues from."""
+
+    trainer = fold.parent.name.split("__")[0]
+    return (validated(fold, trainer), (fold / "checkpoint_final.pth").exists(),
+            checkpoint_epoch(fold / "checkpoint_latest.pth"))
+
+
+def copy_results(sources: list[Path], destination: Path) -> int:
+    """Copy earlier training, attached nnUNet_results folders, into destination, which keeps what it already has:
+    each model's own files from every source, and each fold whole from the one source that got furthest with it
+    (fold_progress; the first source on a tie). A fold is in several sources when several earlier sessions of it
+    are attached. Copied file by file from each source in turn, as before, a fold took checkpoint_latest.pth from
+    the first source by name, the oldest session, and training went back to that session's epoch (2026-11-23).
+    Returns the number of files copied."""
+
+    folds: dict[Path, list[tuple[Path, Path]]] = {}
+    copied = 0
+    for source in sources:
+        own = {fold for fold in source.glob("*/*/fold_*") if fold.is_dir()}
+        for fold in sorted(own):
+            folds.setdefault(fold.relative_to(source), []).append((source, fold))
+        copied += copy_missing(source, destination, skip=lambda path, own=own: not own.isdisjoint(path.parents))
+
+    def described(progress: tuple[bool, bool, int]) -> str:
+        done, trained, epoch = progress
+        return "validated" if done else "trained" if trained else f"epoch {epoch}" if epoch >= 0 else "no checkpoint"
+
+    for relative, candidates in folds.items():
+        source, best = candidates[0]
+        if len(candidates) > 1:
+            progress = {fold: fold_progress(fold) for _, fold in candidates}
+            source, best = max(candidates, key=lambda candidate: progress[candidate[1]])
+            others = "; ".join(f"{s.parent.name}: {described(progress[f])}" for s, f in candidates if f != best)
+            log(f"{relative}: from {source.parent.name} ({described(progress[best])}), the furthest of the "
+                f"attached outputs ({others})")
+        copied += copy_missing(best, destination / relative)
+    return copied
 
 
 def with_nii_gz(folder: Path, scratch: Path) -> Path:
@@ -814,7 +877,8 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
 
     resume=True is for a session that continues earlier ones: it stops before training if a run would start afresh,
     with no checkpoint to continue from in the attached outputs. Without it, a session whose earlier output was
-    not attached would spend its 11 hours repeating the first epochs."""
+    not attached would spend its 11 hours repeating the first epochs. With several earlier sessions attached, each
+    fold continues from the one that got furthest with it (copy_results)."""
 
     started = time.time()
     pip(NNUNET)
@@ -824,7 +888,7 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
     results = WORKING / "nnUNet_results"
     previous = find_all("nnUNet_results", depth=5)
     if previous:
-        log(f"resuming: copied {sum(copy_missing(p, results) for p in previous)} files of earlier training")
+        log(f"resuming: copied {copy_results(previous, results)} files of earlier training")
     gpus = has_gpu()
     if smoke:
         os.environ.update({"SPINEBENCH_EPOCHS": "2", "SPINEBENCH_ITERATIONS": "2", "SPINEBENCH_VAL_ITERATIONS": "1",
@@ -962,7 +1026,7 @@ def stage_b_summary(dataset_id: int = B_DATASET_ID, trainer: str | tuple[str, ..
         raise SystemExit("Attach the training notebook (nnUNet_results) and B's data (spinebench-b-data).")
     data = data.parent
     results = WORKING / "nnUNet_results"
-    log(f"copied {sum(copy_missing(p, results) for p in previous)} files of the training output")
+    log(f"copied {copy_results(previous, results)} files of the training output")
     expected = sorted(json.loads((data / "splits_final.json").read_text(encoding="utf-8"))[fold]["val"])
     references = SCRATCH / "gt_segmentations"
     references.mkdir(parents=True, exist_ok=True)
