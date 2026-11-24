@@ -62,7 +62,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B3-f34, session 1 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-23 | `omarelkaderi9/spinebench-b3-f34`, version 1 (private) | Submitted T4 x2 with latest shared code and spinebench-b-data version 3 only; no CSpineSeg. Quota reported 30 hours before submission; new notebooks with resume True for later sessions. Sharing with hatemmadi pending. |
+| B3-f34, session 2 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-24 | `omarelkaderi9/spinebench-b3-f34-s2`, version 1 (private) | Session 1 stopped normally at 11 hours: 109 epochs each; both saved checkpoints verified at epoch 109. Session 2 submitted T4 x2 with resume True, shared code, B data and session 1 output; no CSpineSeg. Share with hatemmadi pending. |
 | B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 
 ## Plan to 11 December, by person
