@@ -30,6 +30,16 @@ pip install -r spinebench/app/requirements.txt
 
 The requirements bring nnU-Net 2.8.1, which brings PyTorch. To use an NVIDIA GPU, first install the PyTorch build for your CUDA version from [pytorch.org](https://pytorch.org/get-started/locally/), then the line above. Without a GPU it runs on the CPU, more slowly.
 
+**On Windows,** in PowerShell, from the repository's folder. Calling the environment's own `python.exe` avoids PowerShell's block on activation scripts:
+
+```powershell
+py -3.13 -m venv .venv                     # Python 3.10 to 3.14 all work
+.venv\Scripts\python.exe -m pip install -r spinebench\app\requirements.txt
+.venv\Scripts\python.exe -m spinebench.app serve --stub
+```
+
+Every package has a ready-made Windows wheel for Python 3.10 to 3.14, so nothing is compiled (checked on 26 Nov 2026). The install is about 2 GB. Windows may ask whether Python can use the network: the page works on this computer either way. If Windows' Extract All unzips the model into `spinebench_demo_model\spinebench_demo_model`, either folder works as `--model`.
+
 To try the page before you have a model:
 
 ```bash
@@ -77,7 +87,7 @@ python -m spinebench.app serve --model spinebench_demo_model
 
 Open http://127.0.0.1:7860 and upload a scan. The page says "Segmenting..." at once, then shows the result.
 
-On a CPU, expect a few minutes per scan: 191 s for a 20 × 256 × 256 scan on Kaggle's 4-CPU machine. An NVIDIA GPU makes it much faster.
+On a CPU, expect a few minutes per scan: 191 s for a 20 × 256 × 256 scan on Kaggle's 4-CPU machine. An NVIDIA GPU makes it much faster. For a live demonstration, segment a scan once before it starts: the first run also loads the model.
 
 | Option | What it does |
 |---|---|

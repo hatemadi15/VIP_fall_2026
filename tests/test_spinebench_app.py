@@ -367,6 +367,25 @@ def test_a_model_folder_must_hold_its_files(tmp_path: Path) -> None:
     assert isinstance(predictors.load_predictor("stub"), predictors.StubPredictor)
 
 
+def test_a_model_unzipped_one_folder_deeper_is_found(tmp_path: Path) -> None:
+    """Windows' Extract All unzips spinebench_demo_model.zip into spinebench_demo_model\\spinebench_demo_model."""
+
+    outer = tmp_path / "spinebench_demo_model"
+    inner = outer / "spinebench_demo_model"
+    for name in ("dataset.json", "plans.json"):
+        (inner / name).parent.mkdir(parents=True, exist_ok=True)
+        (inner / name).write_text("{}")
+    assert predictors.model_folder(outer) == inner
+    assert predictors.model_folder(inner) == inner
+    with pytest.raises(ValueError, match=r"spinebench_demo_model[/\\]spinebench_demo_model has no checkpoint_final"):
+        predictors.NnUNetPredictor(outer)  # it looked inside: the files are found, only the weights are missing
+    (outer / "other").mkdir()
+    (outer / "other" / "dataset.json").write_text("{}")
+    (outer / "other" / "plans.json").write_text("{}")
+    assert predictors.model_folder(outer) == outer  # two candidates: no guessing
+    assert predictors.model_folder(tmp_path / "missing") == tmp_path / "missing"
+
+
 def test_the_command_line_segments_one_scan(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     upload = write_scan(tmp_path / "upload.nii.gz", (20, 128, 128))
     assert cli.main(["predict", "--stub", str(upload), "--out", str(tmp_path / "out")]) == 0

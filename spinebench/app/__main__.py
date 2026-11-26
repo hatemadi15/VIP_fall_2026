@@ -78,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     from .scans import ScanError
     from .ui import COLUMNS, process
 
-    with tempfile.TemporaryDirectory(prefix="spinebench-app-") as work:
+    # Windows refuses to delete a file that is still open; the outputs are copied out first, so that is harmless
+    with tempfile.TemporaryDirectory(prefix="spinebench-app-", ignore_cleanup_errors=True) as work:
         try:
             result = process(predictor, args.scan, Path(work))
         except ScanError as error:
