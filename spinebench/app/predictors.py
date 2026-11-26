@@ -152,6 +152,20 @@ def trainer_lookup(module):
         module.recursive_find_trainer_class_by_name = original
 
 
+def model_folder(path: Path) -> Path:
+    """path, or the one folder in it that holds a model (dataset.json and plans.json): Windows' Extract All unzips
+    spinebench_demo_model.zip into spinebench_demo_model\\spinebench_demo_model."""
+
+    def holds_model(folder: Path) -> bool:
+        return (folder / "dataset.json").is_file() and (folder / "plans.json").is_file()
+
+    if path.is_dir() and not holds_model(path):
+        inside = [folder for folder in path.iterdir() if folder.is_dir() and holds_model(folder)]
+        if len(inside) == 1:
+            return inside[0]
+    return path
+
+
 def model_labels(dataset: dict) -> dict[int, str]:
     labels = {}
     for name, value in dataset.get("labels", {}).items():
@@ -168,7 +182,7 @@ class NnUNetPredictor:
         """voxel_order: the voxel order the model was trained in, such as RAS, or "stored" to pass scans as they are
         stored. By default the model card's, else RAS for B's trainers, else as stored."""
 
-        model = Path(model)
+        model = model_folder(Path(model))
         missing = [f for f in ("dataset.json", "plans.json") if not (model / f).is_file()]
         if missing:
             raise ValueError(f"{model} is not an nnU-Net model folder: it lacks {', '.join(missing)}.")
