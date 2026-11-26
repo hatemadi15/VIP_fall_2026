@@ -11,6 +11,8 @@ It is built around the model, so the model drops in as one folder. Any trained n
 
 Research prototype only: not for clinical use.
 
+**To run it on your own laptop, step by step, follow [Run the demo on your laptop](demo_on_your_laptop.md).** This page is the full reference, for developers too.
+
 ## Status (2026-11-21)
 
 - The app is ready and tested: [unit tests](../tests/test_spinebench_app.py), a browser test of the page, and the slow nnU-Net test. The slow test trains a tiny B, packages it and segments a scan through the app's predictor, stored in two voxel orders, with the same mask both times.

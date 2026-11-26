@@ -24,6 +24,7 @@ Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset
 - [Kaggle runbook: how to run every step of the work on Kaggle](docs/kaggle_runbook.md)
 - [spinebench: splits, level points, metrics and statistics for A and B](docs/spinebench.md)
 - [Level-point annotation protocol for the team annotators](docs/level_point_protocol.md)
+- [Run the demo on your laptop: step-by-step setup for Windows, macOS and Linux](docs/demo_on_your_laptop.md)
 - [Demo app: upload a spine MRI and see B's segmentation, on your own computer](docs/demo_app.md)
 
 ## The team on Kaggle
