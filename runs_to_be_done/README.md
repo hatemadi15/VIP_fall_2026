@@ -61,7 +61,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B3-f12, session 1 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-11-27 | `ranimtahmoush/spinebench-b3-f12/2` (Private; Hatem Can view) | Running; one fold per T4; 6.1-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-27_B3-f12.md) |
+| B3-f12, session 1 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-11-27 | `ranimtahmoush/spinebench-b3-f12/2` (Private; Hatem Can view) | Both checkpoints saved; wait for quota reset and fresh website quota before continuation.; [session report](reports/2026-11-27_B3-f12.md) |
 | B3-f34, session 3 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-24 | `omarelkaderi9/spinebench-b3-f34-s3`, version 1 (private) | Session 2 ended normally; saved checkpoints verified at fold 3 epoch 212 and fold 4 epoch 203. Session 3 submitted with resume True, session 2 output and hours 6.25, leaving 31 minutes from reported 6 h 46 min quota. Confirm completion of training and validation; short continuation may remain. Share with hatemmadi pending. |
 | B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 
