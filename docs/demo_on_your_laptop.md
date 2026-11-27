@@ -29,7 +29,7 @@ The model inside is B's arm `b`, fold 0, which Hadi chose on 22 November 2026.
 | Git | from [git-scm.com](https://git-scm.com/downloads), or download the repository as a ZIP from GitHub (its folder is then `VIP_fall_2026-main`) |
 | The code | this private GitHub repository, `hatemadi15/VIP_fall_2026`: ask Hatem to add you as a collaborator |
 | The model | the private Kaggle notebook `hatemmadi/spinebench-demo-model`: ask Hatem to share it with your Kaggle username (Can view) |
-| A scan | a sagittal T2 MRI of the cervical spine ([Choosing a scan](#choosing-a-scan)) |
+| A scan | a sagittal T2 MRI of the cervical spine: ask Hatem to share the notebook `hatemmadi/spinebench-demo-scans` ([Choosing a scan](#choosing-a-scan)) |
 
 An NVIDIA GPU is optional: it takes a scan from minutes to seconds.
 
@@ -134,7 +134,7 @@ Use a sagittal T2 MRI of the cervical spine, which is what B was trained on. Oth
 - the 76 CSpineSeg test exams;
 - spine-generic and neck-positions scans.
 
-**A good choice** is a CSpineSeg development exam from B's fold 0 validation set, which the model never trained on. Ask Hatem for one.
+**A good choice** is a CSpineSeg development exam from B's fold 0 validation set, which the model never trained on. Two such exams are in the Output of the private Kaggle notebook `hatemmadi/spinebench-demo-scans`, as `demo_scans/demo_scan_1.nii.gz` and `demo_scan_2.nii.gz`: ask Hatem to share it with you (Can view), and download them as you did the model. Each has at most 30 sagittal slices, so it segments in a few minutes.
 
 CSpineSeg is under a data use agreement. Keep its scans on your laptop, never in the repository, a chat or an email.
 

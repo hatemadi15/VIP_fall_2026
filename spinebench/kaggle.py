@@ -1652,6 +1652,69 @@ def stage_demo_model(dataset_id: int = B_DATASET_ID, trainer: str = "b", folds: 
         "spinebench_demo_model (docs/demo_app.md)")
 
 
+def stage_demo_scans(count: int = 2, fold: int = 0, dataset_id: int = 111, max_slices: int = 30) -> None:
+    """Scans to try the demo app on (docs/demo_on_your_laptop.md): CSpineSeg development exams from B's fold `fold`
+    validation set, which that fold's model never trained on, as CSpineSeg stores them, images only. The exams come
+    from the in-domain data on B's folds (dataset 111: CSpineSeg's expert exams), each checked against the split
+    manifest so that a test exam is never taken. Those with at most max_slices sagittal slices are taken, spread
+    over the set, so each segments in minutes on a laptop. They land in demo_scans/ in the Output, which is private
+    like every output, as demo_scan_<k>.nii.gz; which.json there names each exam, and the log gives counts only.
+    Attach the code, hatemmadi/duke-cspineseg-private and the notebook spinebench-indomain-prepare-111. CPU."""
+
+    import gzip
+
+    import nibabel as nib
+
+    from .nnunet import nifti_index
+
+    splits_file = first(f"nnUNet_preprocessed/Dataset{dataset_id:03d}_*/splits_final.json", depth=6)
+    mapping_file = first(f"nnUNet_raw/Dataset{dataset_id:03d}_*/case_id_mapping.json", depth=6)
+    if splits_file is None or mapping_file is None:
+        raise SystemExit(f"Attach the in-domain data on B's folds: hatemmadi/spinebench-indomain-prepare-{dataset_id}.")
+    validation = sorted(json.loads(splits_file.read_text(encoding="utf-8"))[fold]["val"])
+    series = {m["case_id"]: m["series_submitter_id"] for m in json.loads(mapping_file.read_text(encoding="utf-8"))}
+    rows = {row["series_submitter_id"]: row for row in manifest()}
+    index = nifti_index(cspineseg_root())
+    candidates = []
+    for case in validation:
+        row = rows.get(series.get(case, ""))
+        if row is None or row["role"] != "development":  # never a test exam, nor one the manifest does not know
+            continue
+        image = index.get(Path(row["image_file"]).name.split(".nii")[0])
+        if image is None:
+            continue
+        header = nib.load(str(image)).header
+        shape, spacing = header.get_data_shape()[:3], header.get_zooms()[:3]
+        if len(shape) == 3 and min(shape) <= max_slices:
+            candidates.append({"case_id": case, "series_submitter_id": row["series_submitter_id"], "image": image,
+                               "shape": [int(n) for n in shape], "spacing_mm": [round(float(s), 3) for s in spacing]})
+    if len(candidates) < count:
+        raise SystemExit(f"Only {len(candidates)} of fold {fold}'s {len(validation)} validation exams qualify.")
+    step = len(candidates) / count
+    picked = [candidates[int(k * step)] for k in range(count)]
+    out = WORKING / "demo_scans"
+    out.mkdir(parents=True, exist_ok=True)
+    which = []
+    for k, scan in enumerate(picked, start=1):
+        target = out / f"demo_scan_{k}.nii.gz"
+        with open(scan["image"], "rb") as raw:
+            if raw.read(2) == b"\x1f\x8b":  # already gzipped: copy as it is
+                shutil.copyfile(scan["image"], target)
+            else:
+                raw.seek(0)
+                with gzip.open(target, "wb", compresslevel=6) as packed:
+                    shutil.copyfileobj(raw, packed, 16 * 2**20)
+        which.append({"file": target.name, **{key: value for key, value in scan.items() if key != "image"}})
+    (out / "which.json").write_text(json.dumps(which, indent=2) + "\n", encoding="utf-8")
+    (out / "README.txt").write_text(
+        f"CSpineSeg development exams from B's fold {fold} validation set, which fold {fold}'s model never trained on,\n"
+        "as CSpineSeg stores them. For trying the demo app (docs/demo_on_your_laptop.md).\n"
+        "Under the MIDRC Data Use Agreement: keep them on your own computer, never in the repository, a chat or an email.\n",
+        encoding="utf-8")
+    log(f"demo scans: {len(picked)} of the {len(candidates)} fold {fold} validation exams with at most {max_slices} "
+        f"sagittal slices (of {len(validation)}), in demo_scans/ with which.json")
+
+
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
@@ -1662,6 +1725,7 @@ STAGES = {
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score, "demo-model": stage_demo_model,
+    "demo-scans": stage_demo_scans,
 }
 
 
