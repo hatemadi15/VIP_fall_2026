@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-23.
+**Last updated:** 2026-11-27.
 - **Ranim, 22 November:** B-indomain-112-f12 session 1 is running, fold 1 on GPU 0 and fold 2 on GPU 1, with an 11-hour budget. The website showed 30 GPU-hours unused (the API allowance was inaccurate). Separate `-s2` and `-s3` resume drafts are prepared, Private, and shared with `hatemmadi` as Can view; they are not running. A local supervisor starts them only after saved checkpoints and a fresh website quota check.
 - **Ranim, 21 November:** all four A3 tool runs passed 490/490 exams, zero failures and no unknown labels; all three A4 development tunings are complete. All seven notebooks are Private and shared with `hatemmadi` as **Can view**, confirmed by reopening each saved Share dialog. [Completion and sharing report](reports/2026-11-21_A3-A4-sharing.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
@@ -45,7 +45,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
-| [B3-f12](handoffs/B-train.md) | B, the chosen arm `b`: folds 1 and 2, one per T4 | GPU, ~33 h: three sessions | [hatemmadi/spinebench-b-data](https://www.kaggle.com/datasets/hatemmadi/spinebench-b-data), version 3, and the code, version 38 or later. `{"dataset_id": 201, "trainer": "b", "folds": (1, 2)}` | Fawzi, from 22 Nov |
 | [B7-train](handoffs/B-train.md) | Baseline 4's training, fold 0: naive pooling, dataset 202 | GPU, ~30 h: three sessions | `hatemmadi/spinebench-naive-prepare-1` and `-2`, version 2 of each, shared with Youssuf | Youssuf |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
@@ -62,6 +61,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| B3-f12, session 1 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-11-27 | `ranimtahmoush/spinebench-b3-f12/2` (Private; Hatem Can view) | Running; one fold per T4; 6.1-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-27_B3-f12.md) |
 | B3-f34, session 3 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-24 | `omarelkaderi9/spinebench-b3-f34-s3`, version 1 (private) | Session 2 ended normally; saved checkpoints verified at fold 3 epoch 212 and fold 4 epoch 203. Session 3 submitted with resume True, session 2 output and hours 6.25, leaving 31 minutes from reported 6 h 46 min quota. Confirm completion of training and validation; short continuation may remain. Share with hatemmadi pending. |
 | B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 
