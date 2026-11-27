@@ -460,3 +460,49 @@ def test_a_failed_command_is_started_again_and_usage_is_reported(tmp_path: Path,
 def test_untuned_rules_never_score_test_exams() -> None:
     with pytest.raises(SystemExit, match="development exams only"):
         kaggle.stage_score(allow_untuned=True, role="test")
+
+
+def test_demo_scans_are_fold_0_validation_development_exams_never_test_exams(tmp_path: Path,
+                                                                            monkeypatch: pytest.MonkeyPatch,
+                                                                            capsys: pytest.CaptureFixture) -> None:
+    """Exams from B's fold 0 validation set, as CSpineSeg stores them: a test exam is never taken, nor one too long
+    to segment quickly; every copy is gzipped; the log names no exam."""
+
+    import json
+
+    nib = pytest.importorskip("nibabel")
+    import numpy as np
+
+    monkeypatch.setattr(kaggle, "INPUT", tmp_path / "input")
+    monkeypatch.setattr(kaggle, "WORKING", tmp_path / "working")
+    prepared = tmp_path / "input" / "notebooks" / "hatemmadi" / "spinebench-indomain-prepare-111"
+    touch(prepared / "nnUNet_preprocessed" / "Dataset111_CSpineSegDevBFolds" / "splits_final.json",
+          json.dumps([{"train": ["CSPINE_0001"], "val": ["CSPINE_0002", "CSPINE_0003", "CSPINE_0004", "CSPINE_0005"]}]))
+    touch(prepared / "nnUNet_raw" / "Dataset111_CSpineSegDevBFolds" / "case_id_mapping.json",
+          json.dumps([{"case_id": f"CSPINE_000{k}", "series_submitter_id": f"S{k}"} for k in range(1, 6)]))
+    root = tmp_path / "input" / "datasets" / "hatemmadi" / "duke-cspineseg-private"
+    touch(root / "CSpineSeg_mask_provenance.csv")
+    images = root / "DukeCSpineSeg_segmentation"
+    images.mkdir(parents=True)
+    rows = []
+    exams = (("S2", "development", (32, 32, 15), ".nii.gz"), ("S3", "test", (32, 32, 15), ".nii.gz"),
+             ("S4", "development", (40, 40, 60), ".nii.gz"), ("S5", "development", (32, 32, 12), ".nii"))
+    for series, role, shape, ending in exams:
+        name = f"{series}_img{ending}"
+        nib.save(nib.Nifti1Image(np.zeros(shape, np.int16), np.diag([0.5, 0.5, 3.0, 1.0])), str(images / name))
+        rows.append({"series_submitter_id": series, "role": role, "image_file": f"DukeCSpineSeg_segmentation/{name}"})
+    monkeypatch.setattr(kaggle, "manifest", lambda: rows)
+
+    kaggle.stage_demo_scans()
+    out = tmp_path / "working" / "demo_scans"
+    which = json.loads((out / "which.json").read_text())
+    assert [w["series_submitter_id"] for w in which] == ["S2", "S5"]  # S3 is a test exam, S4 has 40 sagittal slices
+    assert [w["file"] for w in which] == ["demo_scan_1.nii.gz", "demo_scan_2.nii.gz"]
+    assert all((out / w["file"]).read_bytes()[:2] == b"\x1f\x8b" for w in which)  # the .nii one is gzipped too
+    assert nib.load(str(out / "demo_scan_2.nii.gz")).shape == (32, 32, 12)
+    assert which[0]["shape"] == [32, 32, 15] and which[0]["spacing_mm"] == [0.5, 0.5, 3.0]
+    printed = capsys.readouterr().out
+    assert "demo scans: 2 of the 2 fold 0 validation exams" in printed
+    assert "S2" not in printed and "CSPINE" not in printed  # counts only
+    with pytest.raises(SystemExit, match="Only 2 of fold 0's 4 validation exams qualify"):
+        kaggle.stage_demo_scans(count=3)
