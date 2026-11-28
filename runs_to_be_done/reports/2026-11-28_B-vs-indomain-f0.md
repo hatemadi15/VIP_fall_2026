@@ -41,5 +41,5 @@ Exam by exam:
 
 - **A7-indomain,** the in-domain models' test predictions:
   - 111's fold 0 and 112's fold 0 are done (`hatemmadi/spinebench-indomain-predict-111` and `-112-f0`), each with 76 of 76 test exams;
-  - 112's five folds are running.
+  - 112's five folds are done too (`hatemmadi/spinebench-indomain-predict-112`), with 76 of 76 test exams.
 - **The test scores** wait for A's freeze on 11 December.
