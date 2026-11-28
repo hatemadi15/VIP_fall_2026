@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-27.
+**Last updated:** 2026-11-28.
 - **Ranim, 22 November:** B-indomain-112-f12 session 1 is running, fold 1 on GPU 0 and fold 2 on GPU 1, with an 11-hour budget. The website showed 30 GPU-hours unused (the API allowance was inaccurate). Separate `-s2` and `-s3` resume drafts are prepared, Private, and shared with `hatemmadi` as Can view; they are not running. A local supervisor starts them only after saved checkpoints and a fresh website quota check.
 - **Ranim, 21 November:** all four A3 tool runs passed 490/490 exams, zero failures and no unknown labels; all three A4 development tunings are complete. All seven notebooks are Private and shared with `hatemmadi` as **Can view**, confirmed by reopening each saved Share dialog. [Completion and sharing report](reports/2026-11-21_A3-A4-sharing.md).
 - **New today:** Hadi approved the cuts that fit the time and the GPU quota (decisions, below). M_gold and M_mix are dropped, and the in-domain models on B's split take their place. The 2D models are dropped, and the 3D gate with them. The four tool runs and the annotation stay. The team takes B3's folds, B7-train and the tool runs, each from its start sheet. Every model is scored the same way ([METRICS.md](METRICS.md)), AUC and ROC included.
