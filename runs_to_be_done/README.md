@@ -2,7 +2,8 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-29.
+**Last updated:** 2026-11-30.
+- **Hatem, 30 November:** where B's folds 1 to 4 stand, from the notebooks' outputs. Omar's fold 3 is finished. Omar's fold 4 trained all 250 epochs, but the time budget stopped its validation partway, so it needs one short session. Ranim's folds 1 and 2 are still at epoch 56 of 250: sessions 2 and 3 have not run. Both continuations are under Ready now. The gold plus silver in-domain model's folds 3 and 4 finished before A7's five-fold predictions, and their row is now under Done.
 - **Hatem, 29 November:** A10-dev is done: the six tools on the 414 development exams, Dice-type metrics only ([report](reports/2026-11-29_A10-dev.md)). B's fold-0 and B7's test predictions are done, 76 of 76 test exams each, and wait for A's freeze to be scored. Fawzi is on the repository and can edit this board.
 - **Ranim, 22 November:** B-indomain-112-f12 session 1 is running, fold 1 on GPU 0 and fold 2 on GPU 1, with an 11-hour budget. The website showed 30 GPU-hours unused (the API allowance was inaccurate). Separate `-s2` and `-s3` resume drafts are prepared, Private, and shared with `hatemmadi` as Can view; they are not running. A local supervisor starts them only after saved checkpoints and a fresh website quota check.
 - **Ranim, 21 November:** all four A3 tool runs passed 490/490 exams, zero failures and no unknown labels; all three A4 development tunings are complete. All seven notebooks are Private and shared with `hatemmadi` as **Can view**, confirmed by reopening each saved Share dialog. [Completion and sharing report](reports/2026-11-21_A3-A4-sharing.md).
@@ -46,6 +47,8 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
+| [B3-f34, session 4](handoffs/B-train.md) | B's fold 4, validation only, as fold 3 is finished: `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "folds": (4,), "resume": True, "hours": 2}` | GPU T4 x2, about 1.5 h | Session 3's output, `omarelkaderi9/spinebench-b3-f34-s3`, version 1 | Omar |
+| [B3-f12, session 2](handoffs/B-train.md) | B's folds 1 and 2 from epoch 56 of 250, one per T4: `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "folds": (1, 2), "resume": True}`, with the start sheet's `hours`. Then session 3 the same way, and a short validation session if one is needed | GPU T4 x2, about 22 GPU-hours over two or three sessions | Session 1's output, `ranimtahmoush/spinebench-b3-f12`, version 2. The notebooks `-s2` and `-s3` exist but hold no output yet | Ranim |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -61,9 +64,6 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B3-f12, session 1 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-11-27 | `ranimtahmoush/spinebench-b3-f12/2` (Private; Hatem Can view) | Both checkpoints saved; wait for quota reset and fresh website quota before continuation.; [session report](reports/2026-11-27_B3-f12.md) |
-| B3-f34, session 3 | B chosen arm b, dataset 201, folds 3 and 4 | Omar | 2026-11-24 | `omarelkaderi9/spinebench-b3-f34-s3`, version 1 (private) | Session 2 ended normally; saved checkpoints verified at fold 3 epoch 212 and fold 4 epoch 203. Session 3 submitted with resume True, session 2 output and hours 6.25, leaving 31 minutes from reported 6 h 46 min quota. Confirm completion of training and validation; short continuation may remain. Share with hatemmadi pending. |
-| B-indomain-112-f34, session 3 | Fold 4 validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private) | Submitted with dataset 112, folds (4,), resume True, 2.5-hour cap; session 2 output attached. Both final checkpoints record epoch 250. Expect validating with --val, then fold 4 finished. Share with hatemmadi pending. |
 
 ## Plan to 11 December, by person
 
@@ -145,6 +145,9 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 | ID | Run | Who | When | Notebook | Result |
 |---|---|---|---|---|---|
 | B7-train | Baseline 4, naive pooling, dataset 202, fold 0 | Youssuf | 2026-11-29 | [youssufkarake/spinebench-b7-train-s4](https://www.kaggle.com/code/youssufkarake/spinebench-b7-train-s4?scriptVersionId=375712893), version 1 (Private; all four sessions Hatem Can view) | 250 epochs across 85 + 89 + 58 + 18; validation complete, 338 cases; fold 0: finished. Final checkpoint saved, 1.64 GB output. Website quota 04:08 / 30 h used. No valid for_selection score emitted; [done report](reports/2026-11-29_B7-train.md). |
+| B3-f12, session 1 | B, arm `b`, dataset 201, folds 1 and 2, one per T4 | Ranim | 2026-11-27 | `ranimtahmoush/spinebench-b3-f12`, version 2 (private; Hatem can view) | A shortened first session of 6 h 6 min, to fit the quota left. Both folds stopped at the time budget, checkpoints saved, after 56 epochs each at about 381 s an epoch. Continues in B3-f12, session 2 (Ready now) ([report](reports/2026-11-27_B3-f12.md)) |
+| B3-f34, session 3 | B, arm `b`, dataset 201, folds 3 and 4, from epochs 212 and 203 | Omar | 2026-11-24 | `omarelkaderi9/spinebench-b3-f34-s3`, version 1 (private; Hatem can view) | `"resume": True`, `"hours": 6.25`, from 19:59 UTC to 02:15 the next day. Fold 3: 38 epochs to 250, validated with `summary_b.json`, `fold 3: finished`. Fold 4: 47 epochs to 250, final checkpoint saved. The time budget then stopped its validation partway, with about 310 of some 340 cases exported and no `summary_b.json`: `fold 4: stopped at the time budget`. The one traceback in the log is that stop. Fold 4's validation continues in B3-f34, session 4 (Ready now) |
+| B-indomain-112-f34, session 3 | The gold plus silver in-domain model's fold 4, validation only; fold 3 already finished | Omar | 2026-11-23 | `omarelkaderi9/spinebench-indomain-112-f34-s3`, version 1 (private; Hatem can view) | `{"dataset_id": 112, "folds": (4,), "resume": True, "hours": 2.5}`. Validated in 1 h 12 min, 13:41 to 14:52 UTC: `fold 4: finished`. No errors. Folds 3 and 4 both hold their final checkpoints and validation summaries, and A7-indomain's five-fold predictions use them |
 | B-indomain-112-f12 | Gold plus silver in-domain model, folds 1 and 2 | Ranim | 2026-11-23 | `ranimtahmoush/spinebench-indomain-112-f12-s3/3` (Private; Hatem Can view) | Both folds finished training and validation; final checkpoints and validation summaries verified; [all sessions](reports/2026-11-22_B-indomain-112-f12.md) |
 | A4-vertebrae_mr | totalsegmentator-vertebrae_mr development body-rule tuning | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tune-vertebrae-mr`, version 1 (private) | Development-only tuning on 414 exams: chosen margin_mm=2.0; body Dice 0.6821, disc Dice 0.0000; 1.91 kB saved; [report](reports/2026-11-21_A4-vertebrae_mr.md); shared with `hatemmadi` (Can view), Private |
 | A4-mrsegmentator | mrsegmentator development body-rule tuning | Ranim | 2026-11-21 | `ranimtahmoush/spinebench-tune-mrsegmentator`, version 1 (private) | Development-only tuning on 414 exams: chosen margin_mm=0.0; body Dice 0.2658, disc Dice 0.0000; 1.82 kB saved; [report](reports/2026-11-21_A4-mrsegmentator.md); shared with `hatemmadi` (Can view), Private |
