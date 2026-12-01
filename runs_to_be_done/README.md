@@ -2,7 +2,7 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-11-30.
+**Last updated:** 2026-12-01.
 - **Hatem, 30 November:** where B's folds 1 to 4 stand, from the notebooks' outputs. Omar's fold 3 is finished. Omar's fold 4 trained all 250 epochs, but the time budget stopped its validation partway, so it needs one short session. Ranim's folds 1 and 2 are still at epoch 56 of 250: sessions 2 and 3 have not run. Both continuations are under Ready now. The gold plus silver in-domain model's folds 3 and 4 finished before A7's five-fold predictions, and their row is now under Done.
 - **Hatem, 29 November:** A10-dev is done: the six tools on the 414 development exams, Dice-type metrics only ([report](reports/2026-11-29_A10-dev.md)). B's fold-0 and B7's test predictions are done, 76 of 76 test exams each, and wait for A's freeze to be scored. Fawzi is on the repository and can edit this board.
 - **Ranim, 22 November:** B-indomain-112-f12 session 1 is running, fold 1 on GPU 0 and fold 2 on GPU 1, with an 11-hour budget. The website showed 30 GPU-hours unused (the API allowance was inaccurate). Separate `-s2` and `-s3` resume drafts are prepared, Private, and shared with `hatemmadi` as Can view; they are not running. A local supervisor starts them only after saved checkpoints and a fresh website quota check.
@@ -48,7 +48,6 @@ Each run has an owner for this week, from the plan below. Start yours, move its 
 | ID | What | Runs on | Needs first | Who |
 |---|---|---|---|---|
 | [B3-f34, session 4](handoffs/B-train.md) | B's fold 4, validation only, as fold 3 is finished: `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "folds": (4,), "resume": True, "hours": 2}` | GPU T4 x2, about 1.5 h | Session 3's output, `omarelkaderi9/spinebench-b3-f34-s3`, version 1 | Omar |
-| [B3-f12, session 2](handoffs/B-train.md) | B's folds 1 and 2 from epoch 56 of 250, one per T4: `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b", "folds": (1, 2), "resume": True}`, with the start sheet's `hours`. Then session 3 the same way, and a short validation session if one is needed | GPU T4 x2, about 22 GPU-hours over two or three sessions | Session 1's output, `ranimtahmoush/spinebench-b3-f12`, version 2. The notebooks `-s2` and `-s3` exist but hold no output yet | Ranim |
 
 A GPU run of about 30 hours takes an account's weekly quota, so take one per account per week. One account can run two GPU sessions at once, so two tool runs can go side by side.
 
@@ -64,6 +63,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| B3-f12, session 2 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-12-01 | `ranimtahmoush/spinebench-b3-f12-s2/3` (Private; Hatem Can view) | Running; one fold per T4; 11-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-27_B3-f12.md) |
 
 ## Plan to 11 December, by person
 
