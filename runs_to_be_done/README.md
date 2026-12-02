@@ -63,7 +63,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B3-f12, session 4 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-12-02 | `ranimtahmoush/spinebench-b3-f12-s4/2` (Private; Hatem Can view) | Running; one fold per T4; 7.416666666666667-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-27_B3-f12.md) |
+| B3-f12, session 4 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-12-02 | `ranimtahmoush/spinebench-b3-f12-s4/2` (Private; Hatem Can view) | Queued for over 30 minutes; inspect allocation before any cancellation or replacement. No duplicate submission was made.; [session report](reports/2026-11-27_B3-f12.md) |
 
 ## Plan to 11 December, by person
 
