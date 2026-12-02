@@ -63,7 +63,6 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
-| B3-f12, session 4 | B chosen arm b, dataset 201, folds 1 and 2 | Ranim | 2026-12-02 | `ranimtahmoush/spinebench-b3-f12-s4/2` (Private; Hatem Can view) | Running; one fold per T4; 7.416666666666667-hour budget, then resume from saved checkpoints.; [session report](reports/2026-11-27_B3-f12.md) |
 
 ## Plan to 11 December, by person
 
@@ -144,6 +143,7 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 
 | ID | Run | Who | When | Notebook | Result |
 |---|---|---|---|---|---|
+| B3-f12 | B chosen arm b, folds 1 and 2 | Ranim | 2026-12-02 | `ranimtahmoush/spinebench-b3-f12-s4/2` (Private; Hatem Can view) | Both folds finished training and validation; final checkpoints and validation summaries verified; [all sessions](reports/2026-11-27_B3-f12.md) |
 | B3-f12, session 2 | B chosen arm `b`, dataset 201, folds 1 and 2 | Ranim | 2026-12-01 | `ranimtahmoush/spinebench-b3-f12-s2/5` (Private; Hatem Can view) | Completed the 11-hour session: 101 further epochs for fold 1 and 104 for fold 2; both latest checkpoints verified. Session 3 continues from this output. [Session report](reports/2026-11-27_B3-f12.md) |
 | B7-train | Baseline 4, naive pooling, dataset 202, fold 0 | Youssuf | 2026-11-29 | [youssufkarake/spinebench-b7-train-s4](https://www.kaggle.com/code/youssufkarake/spinebench-b7-train-s4?scriptVersionId=375712893), version 1 (Private; all four sessions Hatem Can view) | 250 epochs across 85 + 89 + 58 + 18; validation complete, 338 cases; fold 0: finished. Final checkpoint saved, 1.64 GB output. Website quota 04:08 / 30 h used. No valid for_selection score emitted; [done report](reports/2026-11-29_B7-train.md). |
 | B3-f12, session 1 | B, arm `b`, dataset 201, folds 1 and 2, one per T4 | Ranim | 2026-11-27 | `ranimtahmoush/spinebench-b3-f12`, version 2 (private; Hatem can view) | A shortened first session of 6 h 6 min, to fit the quota left. Both folds stopped at the time budget, checkpoints saved, after 56 epochs each at about 381 s an epoch. Continues in B3-f12, session 2 (Ready now) ([report](reports/2026-11-27_B3-f12.md)) |
