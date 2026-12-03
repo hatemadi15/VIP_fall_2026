@@ -56,8 +56,8 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 | Role | What | When | Time | Taken by |
 |---|---|---|---|---|
 | A8-a1 | Annotator 1: level points on 10 practice exams, then on the 76 test exams | Practice in week 1, test round in week 2 | ~1 h, then 4 to 6 h | Omar |
-| A8-a2 | Annotator 2: the same, on your own | As `a1` | ~1 h, then 4 to 6 h | Fawzi |
-| A8-adj | Adjudicator: settles where `a1` and `a2` disagree | Week 3, after both test rounds | probably 1 to 2 h | Ranim |
+| A8-a2 | Annotator 2: the same, on your own | As `a1` | ~1 h, then 4 to 6 h | Ranim (took over from Fawzi on 3 Dec) |
+| A8-adj | Adjudicator: settles where `a1` and `a2` disagree | Week 3, after both test rounds | probably 1 to 2 h | Unassigned; a third person is needed because Ranim is now a2 |
 
 ## Running now
 
