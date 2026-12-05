@@ -21,6 +21,7 @@ Research prototype only: not for clinical use.
 - On Kaggle, stage `demo-model` packaged B2's `b`, fold 0 (360 MB), and the app's predictor segmented a 20 × 256 × 256 volume with it in 191 s on Kaggle's CPU. That run was only a test of the stage: B2 trained before the CSpineSeg label fix.
 - **The model is ready (22 Nov):** `b`, fold 0, the arm Hadi chose on 22 Nov ([report](../runs_to_be_done/reports/2026-11-22_B-fix-f0.md)). Its model folder is `spinebench_demo_model.zip` in the Output of the private notebook `hatemmadi/spinebench-demo-model`: download it, unzip it and go to step 3.
 - Once the arm's other folds have trained (B3), the same stage can package all five folds, and the app ensembles them.
+- **What it found (5 Dec):** after segmenting, the page says in plain words what looks wrong, with the measurement and the level, and outlines the structures in red ([What it says](#what-it-says)). The checks were tuned on B's predictions of 1,174 development exams. Pull the latest code to get it: the model folder is unchanged.
 
 ## 1. Install (once)
 
@@ -150,19 +151,22 @@ The model card's `voxel_order` holds the order, and `--voxel-order` overrides it
 
 After segmenting, the app measures every level the model named and says what looks wrong, in plain words, with the measurement and the level (`spinebench/app/findings.py`). These are automatic measurements on the segmentation, checked against simple published limits: **not a diagnosis**. A wrong segmentation gives wrong measurements, so every flag needs a look at the image.
 
-Each structure is measured in its own mid-sagittal plane, the sagittal slice where it is largest. A vertebral body is measured along its posterior wall, which keeps its line when the front of the body collapses; the posterior walls also give the cervical curve (Harrison's posterior tangents).
+Only the cervical spine is checked: discs C2-C3 to C7-T1 and bodies C3 to C7. Thoracic discs are thinner and thoracic bodies taller, so they cannot be held to the same limits. Each structure is measured on its largest connected piece, in its own mid-sagittal plane (the sagittal slice where it is largest). A structure that touches the edge of the image is cut by the field of view: it is listed but not measured.
 
 | Check | Flagged when | Says |
 |---|---|---|
-| Disc height | A disc is under 70 % of the median height of the scan's other discs | Possible disc degeneration (disc space narrowing) |
-| Vertebral body height | The anterior, middle or posterior height is 20 % or more under the body's tallest height, or the whole body 20 % under its neighbours'. C2 is not graded: its dens makes its shape its own | Possible wedge, biconcave or crush compression deformity, graded mild, moderate or severe (Genant grades 1 to 3: 20, 25 and 40 %) |
-| A disc between two bodies | Two neighbouring bodies with no disc between them | 2 mm apart or less: possible fusion (a block vertebra, or surgery). Further apart: the model missed something there |
-| Disc behind the bodies | The disc reaches 3 mm or more behind the line joining the back of the bodies above and below | Possible disc bulge or protrusion toward the canal |
-| Spinal canal | The bony canal, from the back of the body to the front of the posterior elements, is under 0.8 of the body's depth (the Torg–Pavlov ratio, which does not depend on the scan's scale) | Possible narrow canal (stenosis) |
-| Cervical curve | From the highest to the lowest of C3 to C7, the curve bends more than 5 degrees the wrong way | Possible loss of lordosis (kyphosis); it can also come from how the patient lay |
+| Disc height | A disc is under 70 % of the median height of the scan's other cervical discs | Possible disc degeneration (disc space narrowing) |
+| A disc between two bodies | Two neighbouring bodies with no disc between them | 2 mm apart or less: possible fusion (a block vertebra, or surgery such as an anterior fusion). Further apart: the model missed something there |
+| Disc behind the bodies | The disc reaches 4 mm or more behind the line joining the back of the bodies above and below, from C2-C3 to C6-C7 | Possible disc protrusion toward the canal |
+| Cervical curve | From the highest to the lowest of C3 to C7, the curve bends more than 10 degrees the wrong way, from the tilt of the bodies' posterior walls (Harrison's posterior tangents) | Possible loss of lordosis (kyphosis); it can also come from how the patient lay |
+| Spinal canal | The bony canal, from the back of the body to the front of the posterior elements, is under 0.8 of the body's depth (the Torg–Pavlov ratio, which does not depend on the scan's scale) | Possible narrow canal (stenosis). B rarely segments posterior elements on CSpineSeg's scans, so with B the page usually says the canal was not measured |
 | The result itself | A level missing between two others, levels out of order, or a quarter of a structure apart from the rest | A problem with the result: the level names there are unreliable |
 
-The page lists the possible issues first, then the problems with the result, then the cervical curve's angle and what was checked. `summary.json` holds the same: `headline`, `findings` (each with its kind, level, severity, title, detail and the mask values it points at), `measurements` and `alignment`. A model that does not name levels, such as the in-domain models, gets a note instead.
+**Vertebral body heights are shown but not graded.** A compression check (height loss of 20 % or more, Genant's first grade) would have flagged 40 % of B's bodies on the development exams below: B's body masks vary too much from one body to the next for such a flag to say more about the vertebra than about the segmentation.
+
+**Checked on real segmentations** (stage `findings-check`, `hatemmadi/spinebench-findings-check`, 5 Dec): on B's out-of-fold predictions of all 1,174 CSpineSeg development exams, each made by a fold model that never saw the exam, the checks flagged disc narrowing most at C5-C6 and C6-C7, where cervical degeneration is most common, and missing discs most at C5-C6 and C4-C5, where anterior fusions are most often done. The exact counts are in the notebook's log.
+
+The page lists the possible issues first, then the problems with the result, then the cervical curve's angle, what could not be measured and what was checked. `summary.json` holds the same: `headline`, `findings` (each with its kind, level, severity, title, detail and the mask values it points at), `measurements`, `alignment` and `notes`. A model that does not name levels, such as the in-domain models, gets a note instead.
 
 ## Privacy
 
