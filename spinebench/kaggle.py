@@ -25,6 +25,7 @@ Stages:
   points-review    check every annotator's points and compare the two annotators
   points-finalize  merge the points with the adjudications into the final level reference
   score            score every tool and model on the test exams and summarize them
+  findings-check   the demo app's findings on B's out-of-fold predictions: how often each check fires (CPU)
 """
 
 from __future__ import annotations
@@ -1715,6 +1716,74 @@ def stage_demo_scans(count: int = 2, fold: int = 0, dataset_id: int = 111, max_s
         f"sagittal slices (of {len(validation)}), in demo_scans/ with which.json")
 
 
+def _findings_of(path: str) -> dict:
+    """The demo app's findings on one of B's predicted masks (a worker of stage_findings_check)."""
+
+    import nibabel as nib
+    import numpy as np
+
+    from .app.findings import analyze
+    from .app.report import Case
+    from .labelmaps import B_CLASSES
+
+    image = nib.as_closest_canonical(nib.load(path))
+    mask = np.rint(np.asarray(image.dataobj)).astype(np.int16)
+    labels = {value: name for value, name in enumerate(B_CLASSES) if value}
+    zooms = tuple(float(z) for z in image.header.get_zooms()[:3])
+    analysis = analyze(Case(np.zeros((1, 1, 1), np.float32), mask, zooms, labels, (0.0, 1.0)))
+    return {"name": Path(path).name.split(".nii")[0], "alignment": analysis.alignment,
+            "findings": [(f.kind, f.level, f.severity) for f in analysis.findings],
+            "measurements": analysis.measurements}
+
+
+def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers: int = 4) -> None:
+    """The demo app's findings (spinebench/app/findings.py) on B's out-of-fold predictions, each made by a fold model
+    that never saw the exam: how often each check fires, and the spread of each measurement, to see that the limits
+    are sensible on real segmentations. Attach the code and the b-collect output. CPU. The log gives counts and
+    quartiles only; findings_check/exams.csv, which names exams, stays in the output."""
+
+    from concurrent.futures import ProcessPoolExecutor
+
+    import numpy as np
+
+    from .app.findings import CHECK, POSSIBLE
+
+    oof = first(f"predictions/spinebench-{trainer}-oof", depth=6)
+    if oof is None or not (oof / dataset).is_dir():
+        raise SystemExit(f"Attach the b-collect output (predictions/spinebench-{trainer}-oof/{dataset}).")
+    files = sorted(str(p) for p in (oof / dataset).glob("*.nii*"))
+    with ProcessPoolExecutor(workers) as pool:
+        results = list(pool.map(_findings_of, files, chunksize=8))
+    exams = len(results)
+    severities = [{s for _, _, s in r["findings"]} for r in results]
+    log(f"findings on {exams} {dataset} exams: no issue flagged on {sum(1 for s in severities if not s)}; a possible "
+        f"finding on {sum(1 for s in severities if POSSIBLE in s)}; a problem with the result on "
+        f"{sum(1 for s in severities if CHECK in s)}")
+    by_kind = Counter(kind for r in results for kind in {k for k, _, _ in r["findings"]})
+    log("exams flagged by each check: " + "; ".join(f"{kind} {n} ({100 * n / max(exams, 1):.0f} %)"
+                                                     for kind, n in by_kind.most_common()))
+    by_level = Counter((kind, level) for r in results for kind, level, _ in r["findings"])
+    log("most flagged: " + "; ".join(f"{kind} at {level} {n}" for (kind, level), n in by_level.most_common(8)))
+
+    def spread(values: list[float]) -> str:
+        if not values:
+            return "none"
+        low, mid, high = np.quantile(values, (0.25, 0.5, 0.75))
+        return f"{mid:.1f} [{low:.1f}-{high:.1f}], n={len(values)}"
+
+    rows = [m for r in results for m in r["measurements"] if m["level"] in ("C3", "C4", "C5", "C6", "C7")]
+    pick = lambda key: [m[key] for m in rows if m.get(key) is not None]  # noqa: E731
+    log("measurements, C3 to C7, median [quartiles]: body height anterior " + spread(pick("body_anterior_mm"))
+        + "; middle " + spread(pick("body_middle_mm")) + "; posterior " + spread(pick("body_posterior_mm"))
+        + "; body depth " + spread(pick("body_depth_mm")) + " mm")
+    log("disc height " + spread(pick("disc_height_mm")) + " mm; disc behind the bodies " + spread(pick("disc_bulge_mm"))
+        + " mm; canal " + spread(pick("canal_mm")) + " mm; Torg-Pavlov ratio " + spread(pick("torg_pavlov"))
+        + "; cervical curve " + spread([r["alignment"]["degrees"] for r in results if r["alignment"]]) + " degrees")
+    write_csv([{"name": r["name"], "findings": "; ".join(f"{k} {lvl} ({s})" for k, lvl, s in r["findings"]),
+                "curve_degrees": r["alignment"]["degrees"] if r["alignment"] else ""} for r in results],
+              WORKING / "findings_check" / "exams.csv")
+
+
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
@@ -1725,7 +1794,7 @@ STAGES = {
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score, "demo-model": stage_demo_model,
-    "demo-scans": stage_demo_scans,
+    "demo-scans": stage_demo_scans, "findings-check": stage_findings_check,
 }
 
 

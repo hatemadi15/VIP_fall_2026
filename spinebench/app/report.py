@@ -64,6 +64,7 @@ class Case:
     zooms: tuple[float, float, float]
     labels: dict[int, str]
     window: tuple[float, float]
+    highlight: frozenset[int] = frozenset()  # structures a finding flagged, outlined in red
 
     @property
     def slices(self) -> int:
@@ -151,6 +152,11 @@ def render(case: Case, x: int, overlay: bool = True, alpha: float = 0.45, width:
                 lut[value] = color(value, name)
         inside = shown > 0
         rgb[inside] = (1 - alpha) * rgb[inside] + alpha * lut[shown[inside]]
+        for value in case.highlight:
+            part = shown == value
+            if part.any():
+                edge = ndimage.binary_dilation(part & ~ndimage.binary_erosion(part), iterations=2)
+                rgb[edge] = (255.0, 40.0, 40.0)
     image = Image.fromarray(rgb.clip(0, 255).astype(np.uint8))
     draw = ImageDraw.Draw(image)
     font = _font(max(12, width // 45))
@@ -173,13 +179,14 @@ def render(case: Case, x: int, overlay: bool = True, alpha: float = 0.45, width:
     return image
 
 
-def write_outputs(case: Case, rows: list[dict], info: dict, folder: Path) -> list[Path]:
-    """summary.json and overlay.png beside the mask, for the download list."""
+def write_outputs(case: Case, rows: list[dict], info: dict, folder: Path, analysis: dict | None = None) -> list[Path]:
+    """summary.json and overlay.png beside the mask, for the download list. analysis is findings.Analysis.as_dict()
+    with its headline: what the checks found."""
 
     folder.mkdir(parents=True, exist_ok=True)
     summary = folder / "summary.json"
-    summary.write_text(json.dumps({**info, "levels": levels_line(rows), "structures": rows}, indent=2) + "\n",
-                       encoding="utf-8")
+    summary.write_text(json.dumps({**info, "levels": levels_line(rows), **(analysis or {}), "structures": rows},
+                                  indent=2) + "\n", encoding="utf-8")
     overlay = folder / "overlay.png"
     render(case, default_slice(case)).save(overlay)
     return [summary, overlay]

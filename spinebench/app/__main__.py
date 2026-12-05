@@ -74,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         run(predictor, host=args.host, port=args.port, share=args.share, max_upload_mb=args.max_upload_mb)
         return 0
 
+    from .findings import headline
     from .report import levels_line
     from .scans import ScanError
     from .ui import COLUMNS, process
@@ -92,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     print(levels_line(result["rows"]))
     for row in result["rows"]:
         print("  " + " | ".join(str(row[c]) for c in COLUMNS))
+    analysis = result["analysis"]
+    print(f"What it found: {headline(analysis)}")
+    for finding in analysis.findings:
+        print(f"  [{finding.severity}] {finding.title}. {finding.detail}")
     print(f"written to {args.out}")
     return 0
 

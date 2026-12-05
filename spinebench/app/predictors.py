@@ -273,7 +273,8 @@ class StubPredictor:
             if body_low < 1:
                 break
             mask[x0:x1, y0:y1, body_low:top] = by_name[f"body_{level}"]
-            mask[x0:x1, max(0, y0 - max(1, (y1 - y0) // 2)):y0, body_low:top] = by_name[f"posterior_{level}"]  # behind
+            canal, arch = max(1, round(0.9 * (y1 - y0))), max(1, (y1 - y0) // 2)  # behind the body, past a canal
+            mask[x0:x1, max(0, y0 - canal - arch):max(0, y0 - canal), body_low:top] = by_name[f"posterior_{level}"]
             disc_low = max(0, body_low - max(1, step // 3))
             mask[x0:x1, y0:y1, disc_low:body_low] = by_name[f"disc_{below}"]
             top = disc_low
