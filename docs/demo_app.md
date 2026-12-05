@@ -164,7 +164,15 @@ Only the cervical spine is checked: discs C2-C3 to C7-T1 and bodies C3 to C7. Th
 
 **Vertebral body heights are shown but not graded.** A compression check (height loss of 20 % or more, Genant's first grade) would have flagged 40 % of B's bodies on the development exams below: B's body masks vary too much from one body to the next for such a flag to say more about the vertebra than about the segmentation.
 
-**Checked on real segmentations** (stage `findings-check`, `hatemmadi/spinebench-findings-check`, 5 Dec): on B's out-of-fold predictions of all 1,174 CSpineSeg development exams, each made by a fold model that never saw the exam, the checks flagged disc narrowing most at C5-C6 and C6-C7, where cervical degeneration is most common, and missing discs most at C5-C6 and C4-C5, where anterior fusions are most often done. The exact counts are in the notebook's log.
+**Checked on real segmentations** (stage `findings-check`, `hatemmadi/spinebench-findings-check`, 5 Dec): on B's out-of-fold predictions of all 1,174 CSpineSeg development exams, each made by a fold model that never saw the exam, 482 (41 %) had no issue flagged, 685 (58 %) a possible finding and 59 (5 %) a problem with the result. By check:
+
+- **disc narrowing** on 436 exams (37 %), most at C5-C6 (247) and C6-C7 (198), then C4-C5 (101): the order in which cervical discs degenerate;
+- **a kyphotic curve** on 273 (23 %);
+- **a disc protrusion** on 230 (20 %), most at C6-C7 (147) and C5-C6 (96), where herniations are most common. At C7-T1, before that check stopped there, it flagged 132 exams, though protrusions are rare there;
+- **no disc between two bodies** on 97 (8 %), most at C5-C6 (58) and C4-C5 (44): the levels most often fused in surgery, which replaces the disc with a graft;
+- **a problem with the level names** on 59 (5 %), mostly in the upper thoracic spine near the bottom of the image.
+
+B segmented posterior elements on only 40 of the 1,174 exams, so the canal could not be measured on the rest. These are rates on a clinical population, not accuracies: no reference says which exams truly have each finding.
 
 The page lists the possible issues first, then the problems with the result, then the cervical curve's angle, what could not be measured and what was checked. `summary.json` holds the same: `headline`, `findings` (each with its kind, level, severity, title, detail and the mask values it points at), `measurements`, `alignment` and `notes`. A model that does not name levels, such as the in-domain models, gets a note instead.
 
