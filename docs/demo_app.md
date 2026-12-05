@@ -3,7 +3,9 @@
 A page that runs on your own computer. You upload a spine MRI and the model segments it straight away. You then see:
 
 - the levels it found, such as "Found vertebral bodies C2 to C7 (6); discs C2-C3 to C7-T1 (6)";
-- a sagittal view with the segmentation over the scan and the level names beside the bodies, with a slider across the sagittal slices;
+- **what it found:** a line such as "2 possible issues: C5–C6 disc narrowed; C6 vertebral body height loss", then each issue in plain words with its measurement, or "No issue flagged" ([What it says](#what-it-says), below);
+- a sagittal view with the segmentation over the scan and the level names beside the bodies, with a slider across the sagittal slices; the structures an issue points at are outlined in red;
+- a table of measurements per level: the body's anterior, middle and posterior heights and its depth, the spinal canal's depth and the Torg–Pavlov ratio, the disc's height and how far it reaches behind the bodies;
 - a table with each structure's level, size in millilitres and the sagittal slices it spans;
 - downloads: the mask (NIfTI, on the scan's own grid), `summary.json` and `overlay.png`.
 
@@ -144,6 +146,24 @@ The model card's `voxel_order` holds the order, and `--voxel-order` overrides it
 - **The table and `summary.json`** name each structure and give its level, its voxels, its volume in millilitres and the sagittal slices it spans. Structures under 10 voxels are left out.
 - **The view** turns every scan to RAS, so it reads the same way whatever the file's orientation. Superior is up and anterior is to the left, with pixels scaled to the voxel spacing. The level names sit in front of each vertebral body.
 
+## What it says
+
+After segmenting, the app measures every level the model named and says what looks wrong, in plain words, with the measurement and the level (`spinebench/app/findings.py`). These are automatic measurements on the segmentation, checked against simple published limits: **not a diagnosis**. A wrong segmentation gives wrong measurements, so every flag needs a look at the image.
+
+Each structure is measured in its own mid-sagittal plane, the sagittal slice where it is largest. A vertebral body is measured along its posterior wall, which keeps its line when the front of the body collapses; the posterior walls also give the cervical curve (Harrison's posterior tangents).
+
+| Check | Flagged when | Says |
+|---|---|---|
+| Disc height | A disc is under 70 % of the median height of the scan's other discs | Possible disc degeneration (disc space narrowing) |
+| Vertebral body height | The anterior, middle or posterior height is 20 % or more under the body's tallest height, or the whole body 20 % under its neighbours'. C2 is not graded: its dens makes its shape its own | Possible wedge, biconcave or crush compression deformity, graded mild, moderate or severe (Genant grades 1 to 3: 20, 25 and 40 %) |
+| A disc between two bodies | Two neighbouring bodies with no disc between them | 2 mm apart or less: possible fusion (a block vertebra, or surgery). Further apart: the model missed something there |
+| Disc behind the bodies | The disc reaches 3 mm or more behind the line joining the back of the bodies above and below | Possible disc bulge or protrusion toward the canal |
+| Spinal canal | The bony canal, from the back of the body to the front of the posterior elements, is under 0.8 of the body's depth (the Torg–Pavlov ratio, which does not depend on the scan's scale) | Possible narrow canal (stenosis) |
+| Cervical curve | From the highest to the lowest of C3 to C7, the curve bends more than 5 degrees the wrong way | Possible loss of lordosis (kyphosis); it can also come from how the patient lay |
+| The result itself | A level missing between two others, levels out of order, or a quarter of a structure apart from the rest | A problem with the result: the level names there are unreliable |
+
+The page lists the possible issues first, then the problems with the result, then the cervical curve's angle and what was checked. `summary.json` holds the same: `headline`, `findings` (each with its kind, level, severity, title, detail and the mask values it points at), `measurements` and `alignment`. A model that does not name levels, such as the in-domain models, gets a note instead.
+
 ## Privacy
 
 - Everything runs on your computer. Uploads and results go to a temporary folder that is deleted when the app stops.
@@ -159,6 +179,7 @@ The model card's `voxel_order` holds the order, and `--voxel-order` overrides it
 | `scans.py` | Checks uploads and turns them into one 3D `.nii.gz` |
 | `predictors.py` | The model: `NnUNetPredictor` for a model folder, and `StubPredictor` |
 | `report.py` | The table, the levels line and the sagittal view |
+| `findings.py` | The measurements per level and the possible issues ([What it says](#what-it-says)) |
 | `ui.py` | The Gradio page |
 | `package.py` | The model folder from a training output |
 | `__main__.py` | The command line |
