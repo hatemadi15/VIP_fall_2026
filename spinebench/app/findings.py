@@ -15,8 +15,9 @@ Only the cervical spine is graded, the bodies C3 to C7 and the discs C2-C3 to C7
 thoracic bodies taller, so they cannot be held to the same limits. C2's dens makes its shape its own. The checks,
 head to foot:
 - disc narrowing: a disc under DISC_NARROW of the median height of the scan's other graded discs;
-- vertebral body height loss: anterior, middle or posterior height at least BODY_LOSS under the body's own
-  tallest height, or its neighbours' (Genant's semiquantitative grades: 20, 25 and 40 %);
+- vertebral body height loss: the body's anterior, middle or posterior height at least BODY_LOSS under what the
+  proportions of the scan's other cervical bodies predict, or its height that much under its neighbours' (Genant's
+  semiquantitative grades: 20, 25 and 40 %);
 - no disc between two neighbouring bodies (possible fusion), or nothing at all between them (a segmentation miss);
 - a disc reaching PROTRUSION_MM or more behind the line joining the posterior corners of the bodies around it;
 - a narrow bony canal: its depth, from the back of the body to the front of the posterior elements, under
@@ -40,9 +41,9 @@ from .report import Case, kind_and_level, pretty
 
 DISC_NARROW = 0.70
 BODY_LOSS = 0.20
-PROTRUSION_MM = 3.0
+PROTRUSION_MM = 4.0
 TORG_PAVLOV = 0.80
-KYPHOSIS_DEG = -5.0
+KYPHOSIS_DEG = -10.0
 FUSION_GAP_MM = 2.0
 SPLIT_SHARE = 0.25
 MIN_VOXELS = 10
@@ -318,17 +319,29 @@ def _grade(loss: float) -> str:
             else "mild (Genant grade 1)")
 
 
-def _body_loss(body: dict, neighbours: list[float]) -> tuple[str, float]:
-    """Where a body has lost height, and how much: the largest of its anterior, middle and posterior heights' shortfall
-    against its tallest, and its tallest height's against the mean of its neighbours'."""
+def _shape(body: dict) -> dict[str, float]:
+    """A body's proportions: anterior over posterior height, posterior over anterior, middle over the taller end."""
 
     tallest = max(body["anterior"], body["posterior"])
-    if tallest <= 0:
-        return "anterior", 0.0
-    losses = {"anterior": 1 - body["anterior"] / tallest, "posterior": 1 - body["posterior"] / tallest,
-              "middle": 1 - body["middle"] / tallest}
+    if min(body["anterior"], body["posterior"]) <= 0:
+        return {}
+    return {"anterior": body["anterior"] / body["posterior"], "posterior": body["posterior"] / body["anterior"],
+            "middle": body["middle"] / tallest}
+
+
+def _body_loss(body: dict, others: list[dict], neighbours: list[float]) -> tuple[str, float] | None:
+    """Where a body has lost height, and how much, against the scan's other graded bodies: each of its proportions'
+    shortfall against the median of theirs, and its tallest height's against the mean of its neighbours'. Held to
+    the same scan's bodies, a segmentation's own habits, such as rounded corners, cancel out. None with fewer than
+    two other bodies to compare with."""
+
+    shapes = [shape for shape in (_shape(other) for other in others) if shape]
+    mine = _shape(body)
+    if len(shapes) < 2 or not mine:
+        return None
+    losses = {where: 1 - mine[where] / float(np.median([shape[where] for shape in shapes])) for where in mine}
     if neighbours and np.mean(neighbours) > 0:
-        losses["whole body"] = 1 - tallest / float(np.mean(neighbours))
+        losses["whole body"] = 1 - max(body["anterior"], body["posterior"]) / float(np.mean(neighbours))
     return max(losses.items(), key=lambda item: item[1])
 
 
@@ -435,12 +448,16 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
         neighbours = [max(measured[n]["anterior"], measured[n]["posterior"])
                       for n in GRADED_BODIES[max(0, index - 1):index + 2]
                       if n != level and measured.get(n) is not None]
-        losses[level] = where, loss = _body_loss(body, neighbours)
+        others = [measured[n] for n in GRADED_BODIES if n != level and measured.get(n) is not None]
+        result = _body_loss(body, others, neighbours)
+        if result is None:
+            continue
+        losses[level] = where, loss = result
         if loss >= BODY_LOSS:
             shape = {"anterior": "wedge", "posterior": "reverse wedge", "middle": "biconcave",
                      "whole body": "crush"}[where]
             compared = (f"the neighbouring bodies' {np.mean(neighbours):.1f} mm" if where == "whole body"
-                        else "its tallest height")
+                        else "what the scan's other cervical bodies' proportions predict")
             findings.append(Finding(
                 "body height", level, POSSIBLE, f"{level} vertebral body height loss",
                 f"Anterior {body['anterior']:.1f}, middle {body['middle']:.1f}, posterior {body['posterior']:.1f} mm: "
@@ -453,7 +470,7 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
     if len(cervical) >= 3:
         top, bottom = cervical[0], cervical[-1]
         degrees = measured[top]["angle"] - measured[bottom]["angle"]
-        shape = "lordosis" if degrees > 5 else "straight" if degrees >= KYPHOSIS_DEG else "kyphosis"
+        shape = "lordosis" if degrees > 5 else "straight" if degrees >= -5 else "kyphosis"
         alignment = {"from": top, "to": bottom, "degrees": round(degrees, 1), "shape": shape}
         if degrees < KYPHOSIS_DEG:
             findings.append(Finding(
