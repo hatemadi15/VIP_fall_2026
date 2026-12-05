@@ -14,7 +14,9 @@ Research prototype only: not for clinical use. Developers: the app's internals a
 After each upload, the page shows:
 
 - the levels it found, for example "vertebral bodies C2 to C7 (6); discs C2-C3 to C7-T1 (6)";
-- a sagittal view with the segmentation over the scan, the level names beside the vertebral bodies, a slider through the slices and a switch for the overlay;
+- **what it found:** the possible issues in plain words, each with its measurement and level, for example "C5–C6 disc narrowed: 3.1 mm tall at its middle, 38 % less than the other cervical discs", or "No issue flagged". These are automatic measurements on the segmentation, not a diagnosis ([what it checks](demo_app.md#what-it-says));
+- a sagittal view with the segmentation over the scan, the level names beside the vertebral bodies, a slider through the slices and a switch for the overlay; the structures an issue points at are outlined in red;
+- a table of measurements per level: vertebral body heights and depth, the canal, the disc's height and how far it reaches behind the bodies;
 - a table with each structure's level, volume in mL and the slices it spans;
 - downloads: the mask (NIfTI, on the scan's own grid), `summary.json` and `overlay.png`.
 
@@ -116,7 +118,7 @@ Stop it with Ctrl+C in the terminal. Its uploads and results are deleted then.
 .venv\Scripts\python.exe -m spinebench.app predict --model spinebench_demo_model scan.nii.gz --out results
 ```
 
-It writes the mask, `summary.json` and `overlay.png` to `results` and prints the table.
+It writes the mask, `summary.json` and `overlay.png` to `results`, and prints the table and what it found.
 
 ## Choosing a scan
 
@@ -143,7 +145,7 @@ CSpineSeg is under a data use agreement. Keep its scans on your laptop, never in
 Segment one scan before the meeting, so the model is loaded and a finished result is already on screen.
 
 1. **Before the meeting:** run Steps 2 to 4 once, then start the app and segment one scan. Leave that page open.
-2. **In the meeting:** show the finished result, then upload a second scan. While it runs, walk through the first one: the levels line, the slider through the sagittal slices, the table and the downloads.
+2. **In the meeting:** show the finished result, then upload a second scan. While it runs, walk through the first one: the levels line, what it found and the red outlines on the view, the slider through the sagittal slices, the tables and the downloads.
 3. **Backup:** keep a screenshot of a finished result. If the model fails, `serve --stub` still shows the page.
 
 Plug the laptop in: segmenting keeps the processor busy, and many laptops slow down on battery.
