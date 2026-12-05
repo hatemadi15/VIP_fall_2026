@@ -4,6 +4,9 @@ These are automatic measurements on the model's segmentation, checked against si
 a reader at a level. They are not a diagnosis: a wrong segmentation gives wrong measurements, and every flag
 needs a look at the image.
 
+Vertebral body heights are measured and shown, but not graded: on B's segmentations they vary too much from one body
+to the next to tell a compression deformity from the segmentation's own habits (stage findings-check).
+
 Each structure is measured on its largest connected piece in its own mid-sagittal plane, the sagittal slice where it
 is largest, in the scan turned to RAS (report.Case): axis 0 runs left to right, axis 1 posterior to anterior, axis 2
 inferior to superior. A vertebral body is measured along its posterior wall, so a tilted body is not read as a
@@ -15,9 +18,6 @@ Only the cervical spine is graded, the bodies C3 to C7 and the discs C2-C3 to C7
 thoracic bodies taller, so they cannot be held to the same limits. C2's dens makes its shape its own. The checks,
 head to foot:
 - disc narrowing: a disc under DISC_NARROW of the median height of the scan's other graded discs;
-- vertebral body height loss: the body's anterior, middle or posterior height at least BODY_LOSS under what the
-  proportions of the scan's other cervical bodies predict, or its height that much under its neighbours' (Genant's
-  semiquantitative grades: 20, 25 and 40 %);
 - no disc between two neighbouring bodies (possible fusion), or nothing at all between them (a segmentation miss);
 - a disc reaching PROTRUSION_MM or more behind the line joining the posterior corners of the bodies around it;
 - a narrow bony canal: its depth, from the back of the body to the front of the posterior elements, under
@@ -40,7 +40,6 @@ from spinebench.levels import VERTEBRAE
 from .report import Case, kind_and_level, pretty
 
 DISC_NARROW = 0.70
-BODY_LOSS = 0.20
 PROTRUSION_MM = 4.0
 TORG_PAVLOV = 0.80
 KYPHOSIS_DEG = -10.0
@@ -51,8 +50,8 @@ GRADED_BODIES = ("C3", "C4", "C5", "C6", "C7")
 GRADED_DISCS = ("C2-C3", "C3-C4", "C4-C5", "C5-C6", "C6-C7", "C7-T1")
 ORDER = {level: i for i, level in enumerate(VERTEBRAE)}
 POSSIBLE, CHECK = "possible finding", "check the result"
-CHECKED = ("disc heights", "vertebral body heights", "a disc between every two bodies", "discs bulging behind the "
-           "bodies", "the spinal canal's depth", "the cervical curve", "the order of the level names")
+CHECKED = ("disc heights", "a disc between every two bodies", "discs reaching behind the bodies",
+           "the spinal canal's depth", "the cervical curve", "the order of the level names")
 
 
 @dataclass
@@ -76,6 +75,7 @@ class Analysis:
     measurements: list[dict]
     alignment: dict | None
     note: str = ""
+    notes: tuple[str, ...] = ()
 
     @property
     def flagged(self) -> set[int]:
@@ -83,7 +83,7 @@ class Analysis:
 
     def as_dict(self) -> dict:
         return {"findings": [f.as_dict() for f in self.findings], "measurements": self.measurements,
-                "alignment": self.alignment, "checked": list(CHECKED), "note": self.note}
+                "alignment": self.alignment, "checked": list(CHECKED), "note": self.note, "notes": list(self.notes)}
 
 
 # --- Geometry in one sagittal slice, in millimetres ---------------------------------------------------------------
@@ -314,37 +314,6 @@ def _percent(fraction: float) -> str:
     return f"{round(100 * fraction)} %"
 
 
-def _grade(loss: float) -> str:
-    return ("severe (Genant grade 3)" if loss >= 0.40 else "moderate (Genant grade 2)" if loss >= 0.25
-            else "mild (Genant grade 1)")
-
-
-def _shape(body: dict) -> dict[str, float]:
-    """A body's proportions: anterior over posterior height, posterior over anterior, middle over the taller end."""
-
-    tallest = max(body["anterior"], body["posterior"])
-    if min(body["anterior"], body["posterior"]) <= 0:
-        return {}
-    return {"anterior": body["anterior"] / body["posterior"], "posterior": body["posterior"] / body["anterior"],
-            "middle": body["middle"] / tallest}
-
-
-def _body_loss(body: dict, others: list[dict], neighbours: list[float]) -> tuple[str, float] | None:
-    """Where a body has lost height, and how much, against the scan's other graded bodies: each of its proportions'
-    shortfall against the median of theirs, and its tallest height's against the mean of its neighbours'. Held to
-    the same scan's bodies, a segmentation's own habits, such as rounded corners, cancel out. None with fewer than
-    two other bodies to compare with."""
-
-    shapes = [shape for shape in (_shape(other) for other in others) if shape]
-    mine = _shape(body)
-    if len(shapes) < 2 or not mine:
-        return None
-    losses = {where: 1 - mine[where] / float(np.median([shape[where] for shape in shapes])) for where in mine}
-    if neighbours and np.mean(neighbours) > 0:
-        losses["whole body"] = 1 - max(body["anterior"], body["posterior"]) / float(np.mean(neighbours))
-    return max(losses.items(), key=lambda item: item[1])
-
-
 def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
     """The measurements of every level the model named, and the possible issues, head to foot."""
 
@@ -429,9 +398,10 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
                 "Possible disc bulge or protrusion toward the spinal canal: look at the canal on the image.",
                 (disc["value"],)))
 
-    # Vertebral bodies: height loss and the bony canal, on C3 to C7.
+    # The bony canal behind C3 to C7. Body heights are measured and shown, but not graded: on 1,174 CSpineSeg
+    # development exams B's bodies varied too much from one to the next for a compression check (40 % of them
+    # would have been flagged; stage findings-check), so a flag would say more about the segmentation.
     canals: dict[str, tuple[float, float] | None] = {}
-    losses: dict[str, tuple[str, float]] = {}
     for level in bodies:
         body = measured[level]
         if body is None or level not in GRADED_BODIES:
@@ -444,25 +414,6 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
                 f"The bony canal is {canal[0]:.1f} mm deep behind the {level} body, {ratio:.2f} of the body's depth "
                 f"(a Torg-Pavlov ratio under {TORG_PAVLOV:.2f} suggests a narrow canal). Possible spinal stenosis: "
                 "look at the cord on the image.", (body["value"],)))
-        index = GRADED_BODIES.index(level)
-        neighbours = [max(measured[n]["anterior"], measured[n]["posterior"])
-                      for n in GRADED_BODIES[max(0, index - 1):index + 2]
-                      if n != level and measured.get(n) is not None]
-        others = [measured[n] for n in GRADED_BODIES if n != level and measured.get(n) is not None]
-        result = _body_loss(body, others, neighbours)
-        if result is None:
-            continue
-        losses[level] = where, loss = result
-        if loss >= BODY_LOSS:
-            shape = {"anterior": "wedge", "posterior": "reverse wedge", "middle": "biconcave",
-                     "whole body": "crush"}[where]
-            compared = (f"the neighbouring bodies' {np.mean(neighbours):.1f} mm" if where == "whole body"
-                        else "what the scan's other cervical bodies' proportions predict")
-            findings.append(Finding(
-                "body height", level, POSSIBLE, f"{level} vertebral body height loss",
-                f"Anterior {body['anterior']:.1f}, middle {body['middle']:.1f}, posterior {body['posterior']:.1f} mm: "
-                f"the {where} height is {_percent(loss)} under {compared}. Possible {shape} compression deformity, "
-                f"{_grade(loss)}.", (body["value"],)))
 
     # The cervical curve, from the tilt of the posterior walls of the highest and lowest of C3 to C7.
     cervical = [level for level in GRADED_BODIES if measured.get(level) is not None]
@@ -489,7 +440,6 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
             "level": level, "cut_by_the_image_edge": scan.cut(value),
             "body_anterior_mm": _mm(body and body["anterior"]), "body_middle_mm": _mm(body and body["middle"]),
             "body_posterior_mm": _mm(body and body["posterior"]), "body_depth_mm": _mm(body and body["depth"]),
-            "body_loss": round(losses[level][1], 3) if level in losses else None,
             "canal_mm": _mm(canal and canal[0]),
             "torg_pavlov": None if not canal or not canal[1] else round(canal[0] / canal[1], 2),
             "disc_below": disc_name if disc_name in heights else "",
@@ -497,7 +447,12 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
             "disc_ratio": round(ratios[disc_name], 3) if disc_name in ratios else None,
             "disc_bulge_mm": _mm(bulges.get(disc_name))})
     findings.sort(key=lambda f: (ORDER.get(f.level.split("-")[0], len(ORDER)), f.severity != POSSIBLE))
-    return Analysis(findings, measurements, alignment)
+    notes = []
+    if canals and not any(canals.values()):
+        notes.append("The spinal canal was not measured: " + (
+            "the model segmented no posterior elements on this scan." if not scan.arch_values
+            else "the posterior elements do not reach behind the bodies in their mid-sagittal planes."))
+    return Analysis(findings, measurements, alignment, notes=tuple(notes))
 
 
 def headline(analysis: Analysis) -> str:
@@ -534,11 +489,12 @@ def markdown(analysis: Analysis) -> str:
     if analysis.alignment:
         a = analysis.alignment
         lines.append(f"Cervical curve {a['from']} to {a['to']}: {a['degrees']:+.0f} degrees ({a['shape']}).")
+    lines += list(analysis.notes)
     cut = [m["level"] for m in analysis.measurements if m["cut_by_the_image_edge"]]
     if cut:
         lines.append(f"Not measured, cut by the edge of the image: {', '.join(cut)}.")
-    lines.append(f"Checked, on the cervical spine (C2–C3 to C7–T1): {', '.join(CHECKED)}. Flagged structures are "
-                 "outlined in red on the view.")
+    lines.append(f"Checked, on the cervical spine (C2–C3 to C7–T1): {', '.join(CHECKED)}. Vertebral body heights "
+                 "are shown but not graded. Flagged structures are outlined in red on the view.")
     lines.append("*Automatic measurements on the segmentation, not a diagnosis: check every flag on the image.*")
     return "\n".join(lines)
 
