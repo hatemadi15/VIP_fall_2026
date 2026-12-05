@@ -18,6 +18,7 @@ import time
 import traceback
 from pathlib import Path
 
+from . import findings
 from .predictors import Predictor
 from .report import default_slice, levels_line, load_case, render, summarize, write_outputs
 from .scans import ENDINGS, ScanError, to_nifti
@@ -39,9 +40,12 @@ def process(predictor: Predictor, upload: str | Path, workroot: Path) -> dict:
     seconds = time.time() - started
     case = load_case(scan.path, mask, predictor.labels)
     rows = summarize(case)
+    analysis = findings.analyze(case)
+    case.highlight = frozenset(analysis.flagged)
     info = {**predictor.info(), "scan": scan.describe(), "seconds": round(seconds, 1)}
-    files = [mask, *write_outputs(case, rows, info, workdir / "output")]
-    return {"case": case, "rows": rows, "info": info, "files": files, "scan": scan}
+    found = {"headline": findings.headline(analysis), **analysis.as_dict()}
+    files = [mask, *write_outputs(case, rows, info, workdir / "output", found)]
+    return {"case": case, "rows": rows, "info": info, "files": files, "scan": scan, "analysis": analysis}
 
 
 def build_app(predictor: Predictor, workroot: Path):
@@ -52,7 +56,8 @@ def build_app(predictor: Predictor, workroot: Path):
                + (" On a CPU this takes a few minutes." if device == "cpu" else ""))
 
     def on_upload(upload):
-        blank = ("", [], None, gr.update(interactive=False), None)  # levels, table, view, slider, files
+        # levels, findings, table, measurements, view, slider, files
+        blank = ("", "", [], [], None, gr.update(interactive=False), None)
         if upload is None:
             yield (None, "Upload a scan to start.", *blank)
             return
@@ -73,7 +78,11 @@ def build_app(predictor: Predictor, workroot: Path):
         where = f" on {device}" if device and device != "none" else ""
         status = f"Segmented in {info['seconds']:.1f} s{where}. {result['scan'].describe()}."
         table = [[row[c] for c in COLUMNS] for row in result["rows"]]
-        yield (case, status, f"**{levels_line(result['rows'])}**", table, render(case, x),
+        analysis = result["analysis"]
+        measured = [["" if row[c] is None else row[c] for c in findings.MEASUREMENT_COLUMNS]
+                    for row in analysis.measurements]
+        yield (case, status, f"**{levels_line(result['rows'])}**", findings.markdown(analysis), table, measured,
+               render(case, x),
                gr.update(minimum=0, maximum=max(case.slices - 1, 1), value=x, step=1, interactive=True),
                [str(f) for f in result["files"]])
 
@@ -89,6 +98,7 @@ def build_app(predictor: Predictor, workroot: Path):
                             "its .raw. Best on sagittal T2 MRI of the cervical spine.")
                 status = gr.Markdown("Upload a scan to start.")
                 levels = gr.Markdown()
+                found = gr.Markdown()
                 files = gr.File(label="Downloads: the mask (NIfTI), summary.json, overlay.png",
                                 file_count="multiple", interactive=False)
             with gr.Column(scale=2):
@@ -97,10 +107,14 @@ def build_app(predictor: Predictor, workroot: Path):
                 slider = gr.Slider(label="Sagittal slice", minimum=0, maximum=1, step=1, value=0,
                                    interactive=False)
                 overlay = gr.Checkbox(label="Show the segmentation", value=True)
+                measurements = gr.Dataframe(headers=findings.MEASUREMENT_HEADERS, interactive=False, wrap=True,
+                                            max_height=480, buttons=["copy"],
+                                            label="Measurements per level, in each structure's mid-sagittal plane")
                 table = gr.Dataframe(headers=HEADERS, interactive=False, wrap=True, max_height=480,
-                                     buttons=["copy"])
+                                     buttons=["copy"], label="Structures")
         case = gr.State(None)
-        upload.upload(on_upload, inputs=upload, outputs=[case, status, levels, table, view, slider, files])
+        upload.upload(on_upload, inputs=upload,
+                      outputs=[case, status, levels, found, table, measurements, view, slider, files])
         for control in (slider, overlay):
             control.change(on_view, inputs=[case, slider, overlay], outputs=view, show_progress="hidden",
                            trigger_mode="always_last")

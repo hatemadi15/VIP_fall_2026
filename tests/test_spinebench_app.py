@@ -404,11 +404,12 @@ def test_the_page_answers_an_upload_and_a_bad_file(tmp_path: Path) -> None:
     handlers = {f.fn.__name__: f.fn for f in app.fns.values()}
     first, last = list(handlers["on_upload"](str(write_scan(tmp_path / "s.nii.gz"))))
     assert first[1] == "Segmenting..." and all(part == {"__type__": "update"} for part in first[2:])
-    case, status, levels, table, view, slider, files = last
+    case, status, levels, found, table, measured, view, slider, files = last
     assert status.startswith("Segmented in") and "C2 to C7" in levels and len(table) == 18 and len(files) == 3
+    assert "No issue flagged" in found and [row[0] for row in measured] == ["C2", "C3", "C4", "C5", "C6", "C7"]
     assert view.size[0] == 640 and slider["interactive"] is True
     assert handlers["on_view"](case, 0, False).size == view.size
     (tmp_path / "notes.txt").write_text("hello")
     failed = list(handlers["on_upload"](str(tmp_path / "notes.txt")))[-1]
-    assert failed[0] is None and failed[1].startswith("**This file cannot be used:**") and failed[3] == []
+    assert failed[0] is None and failed[1].startswith("**This file cannot be used:**") and failed[4] == []
     assert [answer[1] for answer in handlers["on_upload"](None)] == ["Upload a scan to start."]
