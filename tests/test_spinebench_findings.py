@@ -140,7 +140,7 @@ def test_a_narrow_canal_is_flagged_by_the_torg_pavlov_ratio() -> None:
 
     analysis = findings.analyze(spine(draw=narrow))
     assert kinds(analysis) == [("canal", "C5", findings.POSSIBLE)]
-    assert set(analysis.findings[0].labels) == {VALUE["body_C5"], VALUE["posterior_C5"]}
+    assert analysis.findings[0].labels == (VALUE["body_C5"],)
 
 
 def test_a_reversed_curve_is_kyphosis_and_a_forward_one_lordosis() -> None:
@@ -199,7 +199,7 @@ def test_the_page_and_summary_say_what_it_found(tmp_path: Path) -> None:
     summary = json.loads(result["files"][1].read_text())
     assert summary["headline"] == "No issue flagged." and summary["findings"] == []
     assert [row["level"] for row in summary["measurements"]] == ["C2", "C3", "C4", "C5", "C6", "C7"]
-    assert "Checked:" in findings.markdown(result["analysis"])
+    assert "Checked, on the cervical spine" in findings.markdown(result["analysis"])
 
 
 def test_the_kaggle_check_counts_findings_on_predicted_masks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

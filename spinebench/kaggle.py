@@ -1769,16 +1769,37 @@ def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers
         if not values:
             return "none"
         low, mid, high = np.quantile(values, (0.25, 0.5, 0.75))
-        return f"{mid:.1f} [{low:.1f}-{high:.1f}], n={len(values)}"
+        return f"{mid:.2f} [{low:.2f}-{high:.2f}], n={len(values)}"
+
+    def tails(values: list[float], cuts: tuple[float, ...], below: bool) -> str:
+        """Percentiles, and the share past each cut: under it when below, else at or over it."""
+
+        if not values:
+            return "none"
+        marks = (5, 10, 25, 50) if below else (50, 75, 90, 95)
+        share = [f"{'<' if below else '>='}{cut:g}: {100 * np.mean([(v < cut) if below else (v >= cut) for v in values]):.0f} %"
+                 for cut in cuts]
+        return (", ".join(f"p{m} {np.percentile(values, m):.2f}" for m in marks) + "; " + ", ".join(share)
+                + f"; n={len(values)}")
 
     rows = [m for r in results for m in r["measurements"] if m["level"] in ("C3", "C4", "C5", "C6", "C7")]
     pick = lambda key: [m[key] for m in rows if m.get(key) is not None]  # noqa: E731
-    log("measurements, C3 to C7, median [quartiles]: body height anterior " + spread(pick("body_anterior_mm"))
-        + "; middle " + spread(pick("body_middle_mm")) + "; posterior " + spread(pick("body_posterior_mm"))
-        + "; body depth " + spread(pick("body_depth_mm")) + " mm")
-    log("disc height " + spread(pick("disc_height_mm")) + " mm; disc behind the bodies " + spread(pick("disc_bulge_mm"))
-        + " mm; canal " + spread(pick("canal_mm")) + " mm; Torg-Pavlov ratio " + spread(pick("torg_pavlov"))
-        + "; cervical curve " + spread([r["alignment"]["degrees"] for r in results if r["alignment"]]) + " degrees")
+    discs = [m for r in results for m in r["measurements"] if m.get("disc_ratio") is not None]
+    log(f"C3 to C7: {len(rows)} bodies named, {sum(1 for m in rows if m['cut_by_the_image_edge'])} cut by the image's "
+        f"edge, {len(pick('body_anterior_mm'))} measured, {len(pick('canal_mm'))} with a canal measured")
+    log("body heights, median [quartiles], mm: anterior " + spread(pick("body_anterior_mm")) + "; middle "
+        + spread(pick("body_middle_mm")) + "; posterior " + spread(pick("body_posterior_mm")) + "; depth "
+        + spread(pick("body_depth_mm")))
+    log("body height loss: " + tails(pick("body_loss"), (0.20, 0.25, 0.30, 0.40), below=False))
+    log("disc height against the other cervical discs: " + tails([m["disc_ratio"] for m in discs], (0.5, 0.6, 0.7),
+                                                                 below=True)
+        + "; disc height mm " + spread([m["disc_height_mm"] for m in discs]))
+    log("disc behind the bodies, mm: " + tails([m["disc_bulge_mm"] for m in discs if m.get("disc_bulge_mm") is not None],
+                                               (2.0, 3.0, 4.0, 5.0), below=False))
+    log("Torg-Pavlov ratio: " + tails(pick("torg_pavlov"), (0.7, 0.8), below=True) + "; canal mm "
+        + spread(pick("canal_mm")))
+    log("cervical curve, degrees: " + tails([r["alignment"]["degrees"] for r in results if r["alignment"]],
+                                            (-15.0, -10.0, -5.0), below=True))
     write_csv([{"name": r["name"], "findings": "; ".join(f"{k} {lvl} ({s})" for k, lvl, s in r["findings"]),
                 "curve_degrees": r["alignment"]["degrees"] if r["alignment"] else ""} for r in results],
               WORKING / "findings_check" / "exams.csv")
