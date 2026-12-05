@@ -19,7 +19,9 @@ thoracic bodies taller, so they cannot be held to the same limits. C2's dens mak
 head to foot:
 - disc narrowing: a disc under DISC_NARROW of the median height of the scan's other graded discs;
 - no disc between two neighbouring bodies (possible fusion), or nothing at all between them (a segmentation miss);
-- a disc reaching PROTRUSION_MM or more behind the line joining the posterior corners of the bodies around it;
+- a disc reaching PROTRUSION_MM or more behind the line joining the posterior corners of the bodies around it, from
+  C2-C3 to C6-C7: at C7-T1, where the curve turns, that line flagged a sixth of B's development exams, though
+  protrusions are rare there;
 - a narrow bony canal: its depth, from the back of the body to the front of the posterior elements, under
   TORG_PAVLOV of the body's depth (the Torg-Pavlov ratio, which does not depend on the scan's scale);
 - kyphosis: the cervical curve reversed by more than KYPHOSIS_DEG between the highest and lowest of C3 to C7,
@@ -48,6 +50,7 @@ SPLIT_SHARE = 0.25
 MIN_VOXELS = 10
 GRADED_BODIES = ("C3", "C4", "C5", "C6", "C7")
 GRADED_DISCS = ("C2-C3", "C3-C4", "C4-C5", "C5-C6", "C6-C7", "C7-T1")
+BULGE_DISCS = GRADED_DISCS[:-1]  # where the curve turns, at C7-T1, the line behind the bodies misleads
 ORDER = {level: i for i, level in enumerate(VERTEBRAE)}
 POSSIBLE, CHECK = "possible finding", "check the result"
 CHECKED = ("disc heights", "a disc between every two bodies", "discs reaching behind the bodies",
@@ -391,7 +394,7 @@ def analyze(case: Case, min_voxels: int = MIN_VOXELS) -> Analysis:
                     f"cervical discs (median {reference:.1f} mm). Possible disc degeneration (disc space narrowing).",
                     (disc["value"],)))
         bulges[name] = bulge = scan.bulge(upper, lower, disc["value"])
-        if bulge is not None and bulge >= PROTRUSION_MM:
+        if bulge is not None and bulge >= PROTRUSION_MM and name in BULGE_DISCS:
             findings.append(Finding(
                 "disc bulge", name, POSSIBLE, f"{name.replace('-', '–')} disc reaches behind the bodies",
                 f"The disc extends {bulge:.1f} mm behind the line joining the back of the {upper} and {lower} bodies. "
