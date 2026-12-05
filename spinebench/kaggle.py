@@ -1748,7 +1748,7 @@ def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers
 
     import numpy as np
 
-    from .app.findings import CHECK, POSSIBLE
+    from .app.findings import CHECK, ORDER, POSSIBLE
 
     oof = first(f"predictions/spinebench-{trainer}-oof", depth=6)
     if oof is None or not (oof / dataset).is_dir():
@@ -1765,7 +1765,10 @@ def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers
     log("exams flagged by each check: " + "; ".join(f"{kind} {n} ({100 * n / max(exams, 1):.0f} %)"
                                                      for kind, n in by_kind.most_common()))
     by_level = Counter((kind, level) for r in results for kind, level, _ in r["findings"])
-    log("most flagged: " + "; ".join(f"{kind} at {level} {n}" for (kind, level), n in by_level.most_common(8)))
+    for kind, _ in by_kind.most_common():
+        levels = sorted(((level, n) for (k, level), n in by_level.items() if k == kind),
+                        key=lambda item: ORDER.get(item[0].split("-")[0], len(ORDER)))
+        log(f"{kind}, by level: " + ", ".join(f"{level} {n}" for level, n in levels))
 
     def spread(values: list[float]) -> str:
         if not values:
@@ -1795,7 +1798,6 @@ def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers
     log("body heights, median [quartiles], mm: anterior " + spread(pick("body_anterior_mm")) + "; middle "
         + spread(pick("body_middle_mm")) + "; posterior " + spread(pick("body_posterior_mm")) + "; depth "
         + spread(pick("body_depth_mm")))
-    log("body height loss: " + tails(pick("body_loss"), (0.20, 0.25, 0.30, 0.40), below=False))
     log("disc height against the other cervical discs: " + tails([m["disc_ratio"] for m in discs], (0.5, 0.6, 0.7),
                                                                  below=True)
         + "; disc height mm " + spread([m["disc_height_mm"] for m in discs]))

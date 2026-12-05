@@ -94,15 +94,15 @@ def test_a_narrowed_disc_is_flagged() -> None:
     assert "narrowed" in findings.headline(analysis)
 
 
-def test_a_wedged_body_is_graded() -> None:
+def test_a_wedged_body_is_measured_but_not_graded() -> None:
     def wedge(mask, spans):
         z0, z1 = spans["body_C6"]
         mask[1:4, 36:BODY_Y[1], z1 - 4:z1 + 1] = 0  # the anterior third loses its top 5 mm: 9 against 14
 
     analysis = findings.analyze(spine(draw=wedge))
-    assert kinds(analysis) == [("body height", "C6", findings.POSSIBLE)]
-    detail = analysis.findings[0].detail
-    assert "wedge" in detail and "Genant grade" in detail
+    assert analysis.findings == []  # body heights are shown, not graded (findings.py's docstring says why)
+    row = next(r for r in analysis.measurements if r["level"] == "C6")
+    assert row["body_anterior_mm"] == pytest.approx(9, abs=1.0) and row["body_posterior_mm"] == pytest.approx(14, abs=1.0)
 
 
 def test_touching_bodies_without_a_disc_read_as_a_possible_fusion() -> None:
@@ -178,6 +178,15 @@ def test_a_model_without_levels_gets_a_note_not_findings() -> None:
                        {1: "vertebral_body", 2: "disc"}, (0.0, 1.0))
     analysis = findings.analyze(case)
     assert analysis.findings == [] and "does not name vertebral levels" in findings.headline(analysis)
+
+
+def test_a_scan_without_posterior_elements_says_the_canal_was_not_measured() -> None:
+    def no_arches(mask, spans):
+        mask[np.isin(mask, [VALUE[f"posterior_{level}"] for level in LEVELS])] = 0
+
+    analysis = findings.analyze(spine(draw=no_arches))
+    assert analysis.findings == [] and "no posterior elements" in findings.markdown(analysis)
+    assert all(row["canal_mm"] is None for row in analysis.measurements)
 
 
 def test_flagged_structures_are_outlined_in_red() -> None:
