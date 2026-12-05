@@ -1731,7 +1731,9 @@ def _findings_of(path: str) -> dict:
     labels = {value: name for value, name in enumerate(B_CLASSES) if value}
     zooms = tuple(float(z) for z in image.header.get_zooms()[:3])
     analysis = analyze(Case(np.zeros((1, 1, 1), np.float32), mask, zooms, labels, (0.0, 1.0)))
+    arch = [value for value, name in labels.items() if name.startswith("posterior_")]
     return {"name": Path(path).name.split(".nii")[0], "alignment": analysis.alignment,
+            "posterior_voxels": int(np.isin(mask, arch).sum()),
             "findings": [(f.kind, f.level, f.severity) for f in analysis.findings],
             "measurements": analysis.measurements}
 
@@ -1785,6 +1787,9 @@ def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers
     rows = [m for r in results for m in r["measurements"] if m["level"] in ("C3", "C4", "C5", "C6", "C7")]
     pick = lambda key: [m[key] for m in rows if m.get(key) is not None]  # noqa: E731
     discs = [m for r in results for m in r["measurements"] if m.get("disc_ratio") is not None]
+    arch = [r["posterior_voxels"] for r in results]
+    log(f"posterior elements: segmented on {sum(1 for n in arch if n)} of {exams} exams; voxels per exam, median "
+        f"{float(np.median(arch)) if arch else 0:.0f}")
     log(f"C3 to C7: {len(rows)} bodies named, {sum(1 for m in rows if m['cut_by_the_image_edge'])} cut by the image's "
         f"edge, {len(pick('body_anterior_mm'))} measured, {len(pick('canal_mm'))} with a canal measured")
     log("body heights, median [quartiles], mm: anterior " + spread(pick("body_anterior_mm")) + "; middle "
