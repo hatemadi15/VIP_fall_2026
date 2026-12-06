@@ -3,7 +3,7 @@
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
 **Last updated:** 2026-12-06.
-- **Hatem, 6 December:** The ablations' second session finished at 09:10 UTC: `b-perdataset` at 210 and `b-equalweights` at 200 of 250 epochs, both stopped at the time budget, with no errors. The third session, which finishes training and validates, was pushed at 09:11 UTC and is queued. **Still waiting on people:** Ranim's practice round (a2) is not uploaded, and the adjudicator is not named.
+- **Hatem, 6 December:** The ablations' second session finished at 09:10 UTC: `b-perdataset` at 210 and `b-equalweights` at 200 of 250 epochs, both stopped at the time budget, with no errors. The third session, which finishes training and validates, was pushed at 09:11 UTC and is queued. B-token's fold 0, the last ablation, was pushed at 11:42 UTC on GPU time nothing else needs; it finishes after the freeze and does not touch A. **Still waiting on people:** Ranim's practice round (a2) is not uploaded, and the adjudicator is not named.
 - **Hatem, 5 December:** B's five folds are all finished, and so are their test predictions: the five folds together and each fold on its own, 76 of 76 test exams each. B's out-of-fold predictions are collected, and B's whole-spine agreement, a development number, is a mean Dice per label of 0.604 over 56 subjects. Omar's test round (76 exams) is uploaded and passed the check with 0 errors. The ablations' first session reached 107 and 100 of 250 epochs; the second has been running since 22:09 UTC, after almost 7 hours in Kaggle's queue. **Waiting on people:** Ranim's practice round (a2), due 4 Dec, is not uploaded, and the adjudicator is not named; both test rounds, the adjudication and the final points must be done by 10 Dec for A10-test on 11 Dec.
 - **Hatem, 30 November:** where B's folds 1 to 4 stand, from the notebooks' outputs. Omar's fold 3 is finished. Omar's fold 4 trained all 250 epochs, but the time budget stopped its validation partway, so it needs one short session. Ranim's folds 1 and 2 are still at epoch 56 of 250: sessions 2 and 3 have not run. Both continuations are under Ready now. The gold plus silver in-domain model's folds 3 and 4 finished before A7's five-fold predictions, and their row is now under Done.
 - **Hatem, 29 November:** A10-dev is done: the six tools on the 414 development exams, Dice-type metrics only ([report](reports/2026-11-29_A10-dev.md)). B's fold-0 and B7's test predictions are done, 76 of 76 test exams each, and wait for A's freeze to be scored. Fawzi is on the repository and can edit this board.
@@ -65,6 +65,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
 | B-ablations, session 3 | Fold 0 of `b-perdataset` and of `b-equalweights`, one per T4, from epochs 210 and 200 | Hatem | 2026-12-06 | `hatemmadi/spinebench-b-ablations-f0-s3`, version 1 (private) | `"resume": True`, attaching session 2. Queued at 09:11 UTC; then about 4 and 5.5 hours to reach 250 epochs, and validation |
+| B-token | Fold 0 of `b-token`: B with the dataset token, the last ablation | Hatem | 2026-12-06 | `hatemmadi/spinebench-b-token-f0`, version 1 (private) | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}`, on a T4, attaching B's data. Queued at 11:42 UTC; about three 11-hour sessions, the last after the 12 Dec quota reset. It uses GPU time nothing else needs and does not touch A's freeze |
 
 ## Plan to 11 December, by person
 
@@ -117,7 +118,6 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 | A8-review-practice | Check and compare the practice points | Anyone, 1 | Both practice rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2"), "role": "practice"}`, CPU |
 | A8-review-test | Check and compare the test points, and list what to adjudicate | Anyone, 2 | Both test rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
-| B-token | Fold 0 of `b-token` | Hatem, 4, if time | After B3, and dropped if time runs short (2026-11-16); B's data, version 3 (code 33 or later) | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,)}` |
 | A10-test | The headline scores on the 76 test exams | Hatem, 4 | Everything in A, the final points, and A frozen (plan, Section 5.8) | `"score"`, `{}`, CPU |
 | B5-frozen | B's level accuracy on spine-generic and neck positions | Hatem, once B is final | No choice about B left | `"score-external"`, `{"frozen": True}` |
 
