@@ -10,7 +10,7 @@
   - Dice uses a one-sided non-inferiority test with a margin of 0.01. It passes when the lower end of the 95% interval is above -0.01.
 - **Inputs:**
   - `hatemmadi/spinebench-code`, version 45;
-  - `hatemmadi/spinebench-a10-test-airef`, whose output holds the 17 per-exam tables.
+  - `hatemmadi/spinebench-a10-test-airef`, whose output holds the 17 per-exam tables. That notebook is now `hatemmadi/spinebench-a10-test-a1ref`, and this run used its version 1.
 - **Time:** under a minute of computation, under 10 minutes from push to finish; no errors.
 
 ## The level reference
