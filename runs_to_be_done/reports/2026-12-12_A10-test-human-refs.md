@@ -33,8 +33,8 @@ The merge produced 76 exams final: 937 points averaged, Omar's point kept for 32
 |---|---|---|---|
 | Scoring against reference 1 | `hatemmadi/spinebench-a10-test-a1ref`, version 2 | A10-test's 23 inputs, with reference 1 in place of the AI-assisted points | 19:57 to about 21:30 UTC, no errors |
 | Paired tests on it | `hatemmadi/spinebench-paired-tests-a1ref`, version 1 | That run's per-exam tables | Minutes, no errors |
-| Scoring against reference 2 | `hatemmadi/spinebench-a10-test-merged`, version 1 | The same, with reference 2 | From 21:34 UTC |
-| Paired tests on it | `hatemmadi/spinebench-paired-tests-merged` | That run's per-exam tables | After it |
+| Scoring against reference 2 | `hatemmadi/spinebench-a10-test-merged`, version 1 | The same, with reference 2 | 21:34 to 23:10 UTC, no errors |
+| Paired tests on it | `hatemmadi/spinebench-paired-tests-merged`, version 1 | That run's per-exam tables | Minutes, no errors |
 
 **A naming problem.** The scoring against reference 1 was meant to be a new notebook. It was built from a pulled copy of A10-test's settings, which carried that notebook's numeric ID. So the push became version 2 of A10-test's notebook and renamed it from `spinebench-a10-test-airef` to `spinebench-a10-test-a1ref`.
 - **What is unchanged:** version 1 is still the 11 December run against the AI-assisted reference, with its output.
@@ -62,7 +62,25 @@ Dice does not use the level points, so it is unchanged: every Dice-type number i
 
 B's folds 1 to 4, each alone, score 0.991 to 0.992 against Omar's points.
 
-**Against the merged reference:** [to follow when `hatemmadi/spinebench-a10-test-merged` finishes]
+**Against the merged reference** (75 exams, 1,258 points; `hatemmadi/spinebench-a10-test-merged`, 21:34 to 23:10 UTC, no errors):
+
+| Model | Level accuracy | Off by one level | Level macro-F1 |
+|---|---|---|---|
+| TotalSpineSeg | 0.998 [0.995, 1.000] | 0.000 | 0.998 |
+| B, five folds | 0.993 [0.986, 0.998] | 0.000 | 0.993 |
+| B, fold 0 | 0.993 [0.986, 0.998] | 0.000 | 0.993 |
+| SPINEPS | 0.985 [0.976, 0.993] | 0.002 | 0.986 |
+| TotalSegmentator `total_mr` | 0.914 [0.858, 0.959] | 0.073 | 0.921 |
+| Baseline 3, two-stage | 0.909 [0.882, 0.933] | 0.048 | 0.911 |
+| In-domain, gold plus silver, fold 0 | 0.590 [0.507, 0.678] | 0.157 | 0.584 |
+| In-domain, gold plus silver, five folds | 0.587 [0.505, 0.674] | 0.180 | 0.579 |
+| In-domain, gold only, fold 0 | 0.563 [0.482, 0.651] | 0.214 | 0.553 |
+| Baseline 4, naive pooling | 0.535 [0.464, 0.609] | 0.207 | 0.514 |
+| TotalSegmentator `vertebrae_mr` | 0.514 [0.502, 0.523] | 0.013 | 0.496 |
+| VIBESegmentator | 0.222 [0.181, 0.267] | 0.135 | 0.167 |
+| MRSegmentator | 0.010 [0.002, 0.021] | 0.024 | 0.017 |
+
+These are within 0.003 of the numbers against Omar's points alone, because the two references carry the same levels and differ only in where the agreed points sit. B's folds 1 to 4 score 0.991 each.
 
 ## Result: the paired tests against Omar's points
 
@@ -80,7 +98,19 @@ These are the plan's primary family (Section 5.6), Holm-adjusted together, with 
 
 **Exploratory, outside the family:** the five-fold Dice comparison is unchanged, at -0.0062 [-0.0106, -0.0030], which does not meet the margin.
 
-**Against the merged reference:** [to follow]
+**Against the merged reference** (`hatemmadi/spinebench-paired-tests-merged`, no errors):
+
+| B against | Metric | B minus the other | 95% interval | p | Holm p | Exams where B is higher, lower, equal |
+|---|---|---|---|---|---|---|
+| TotalSpineSeg | Level accuracy | -0.0055 | -0.0118 to -0.0008 | 0.054 | 0.11 | 0, 5, 70 |
+| SPINEPS | Level accuracy | +0.0079 | +0.0008 to +0.0165 | 0.054 | 0.11 | 7, 1, 67 |
+| TotalSegmentator `total_mr` | Level accuracy | +0.079 | +0.037 to +0.131 | 0.002 | 0.006 | 12, 0, 63 |
+| TotalSegmentator `vertebrae_mr` | Level accuracy | +0.479 | +0.468 to +0.492 | 0.0005 | 0.0035 | 75, 0, 0 |
+| VIBESegmentator | Level accuracy | +0.771 | +0.726 to +0.812 | 0.0005 | 0.0035 | 73, 0, 2 |
+| MRSegmentator | Level accuracy | +0.983 | +0.971 to +0.992 | 0.0005 | 0.0035 | 75, 0, 0 |
+| B's fold 0 against the gold plus silver in-domain fold 0 | Macro Dice, non-inferiority, margin 0.01 | -0.0061 | -0.0094 to -0.0033 | 0.0025, one-sided | 0.0075 | 12, 64, 0 |
+
+**How to read the two closest rows.** Against TotalSpineSeg and SPINEPS, the 95% intervals just exclude zero, in opposite directions. But the planned test gives p 0.054 for each, which is 0.11 after Holm's correction, so neither difference is significant. The intervals do suggest an order, with TotalSpineSeg about 0.005 ahead of B and B about 0.008 ahead of SPINEPS. TotalSpineSeg is never below B in any exam, and B is below it in 5.
 
 ## What the results show
 
@@ -88,7 +118,10 @@ These are the plan's primary family (Section 5.6), Holm-adjusted together, with 
   - B is level with TotalSpineSeg and SPINEPS, and better than the other four tools after Holm's correction.
   - Its Dice is non-inferior to the in-domain model's, narrowly.
 - **Against the human read, the three leading models all score higher.** TotalSpineSeg goes from 0.973 to 0.997, B from 0.971 to 0.992 and SPINEPS from 0.967 to 0.984. `vertebrae_mr`, which made the candidates' bodies, scores lower: 0.514 against 0.537. The two references also differ in coverage: Omar placed 48 more points, most at T2-T3 and T3, over one exam fewer.
-- **TotalSpineSeg is ahead of B by 0.005 on average,** and the interval reaches zero. B is lower in 5 of the 75 exams and higher in 1. That is no evidence that B is better, and not significant evidence that it is worse.
+- **TotalSpineSeg is ahead of B by about 0.005 on average.**
+  - Against Omar's points the interval reaches zero. B is lower in 5 of the 75 exams and higher in 1.
+  - Against the merged reference the interval just excludes zero, with B lower in 5 exams and higher in none.
+  - After Holm's correction neither difference is significant. There is no evidence that B is better, and TotalSpineSeg may be slightly ahead.
 - **The headline claim is not supported.** It says "B identifies cervical levels more accurately than every public tool, against references no tool produced". Against a reference no tool produced, B ties the two best tools rather than beating them.
 - **The narrower claim now rests on a human read:** B names cervical levels as accurately as the two best public tools and better than the other four, with Dice within 0.01 of an in-domain nnU-Net trained on CSpineSeg alone, fold 0 against fold 0. That read has one reader, and no person adjudicated.
 
