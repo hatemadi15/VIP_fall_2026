@@ -75,7 +75,7 @@ The plan's reference is points placed independently by two trained team members,
   - Omar's points were compared with them on 12 December. Of 1,280 labels, the two name the same level for 1,173 (937 within 5 mm, 236 farther apart) and conflict on 19, in 10 exams.
   - Omar alone placed 66 points, most at T2-T3 and T3, and the candidates alone placed 22.
   - 343 labels are flagged in all, and no person adjudicated them. At Hatem's request, an AI assistant (Claude) wrote and applied a rule, with no image viewed: agreed points are averaged; wherever the two disagree, Omar's point stands; points only the candidates placed are dropped. So the merged reference carries exactly Omar's levels.
-  - The 19 level conflicts were settled for Omar by the rule, not by anyone looking at the images.
+  - No one looked at the images for the 19 level conflicts. A second automated check, also written and run by an AI assistant, counted the expert mask's discs from levels both reads agree on. It named Omar's level for 7 conflicts and the candidates' for 1. For the other 11 the masks could not settle it: 6 counted to neither read's label, and 5 gave counts from above and below that disagree. No exam changed.
 
 **External references.** spine-generic's and neck positions' manual disc points are Spinal Cord Toolbox labels at each disc's posterior tip; no tool produced them. B is scored on the T2w points. whole-spine's labels come from TotalSpineSeg's pipeline, so agreement with them is an internal check, not an external test.
 
@@ -316,7 +316,7 @@ Sources: `runs_to_be_done/reports/2026-12-12_B5-frozen.md`, `2026-11-15_B2-ablat
 - **The level references.** The plan's reference, two independent human reads adjudicated by a third person, does not exist. We report three instead:
   - an AI-assisted reference, which favours both TotalSegmentator tasks;
   - Omar's points alone, a single human read that no tool produced;
-  - the two merged by a rule that keeps Omar's read wherever they differ. An AI assistant wrote and applied the rule, no person adjudicated, and no one looked at the images for the 19 level conflicts.
+  - the two merged by a rule that keeps Omar's read wherever they differ. An AI assistant wrote and applied the rule, and no person adjudicated. For the 19 level conflicts, a count of the expert masks' discs sided with Omar in 7 of the 8 it could decide.
 
   The two reads name the same level for 1,173 labels and conflict on 19. That is agreement between one person and a reviewed tool output, not agreement between two human annotators.
 - **B learns CSpineSeg's levels partly from TotalSpineSeg** (the board's flag, since 16 November): on 249 expert training exams. spine-generic's level masks are TotalSpineSeg output too, and whole-spine's were corrected from an early TotalSpineSeg model. Against TotalSpineSeg, B is partly a student against its teacher and can inherit its systematic naming errors, so every level comparison with TotalSpineSeg must say so.
