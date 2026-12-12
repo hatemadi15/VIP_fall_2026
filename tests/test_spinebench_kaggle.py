@@ -143,6 +143,14 @@ def test_fold_folders_follow_nnunets_naming(tmp_path: Path) -> None:
     assert kaggle.fold_dir(tmp_path, 101, 0) == fold and kaggle.fold_dir(tmp_path, 101, 1) is None
 
 
+def test_the_newest_training_log_is_found_by_its_date_not_by_its_name_as_text(tmp_path: Path) -> None:
+    assert kaggle.latest_training_log(tmp_path) is None
+    for name in ("training_log_2026_12_6_21_21_48.txt", "training_log_2026_12_7_08_37_53.txt",
+                 "training_log_2026_12_12_00_37_19.txt"):
+        (tmp_path / name).write_text("Epoch time: 370.00 s\n", encoding="utf-8")
+    assert kaggle.latest_training_log(tmp_path) == tmp_path / "training_log_2026_12_12_00_37_19.txt"
+
+
 MODEL = f"Dataset102_CSpineSegMix/{kaggle.TRAINER}__{kaggle.PLANS}__{kaggle.CONFIGURATION}"
 
 
