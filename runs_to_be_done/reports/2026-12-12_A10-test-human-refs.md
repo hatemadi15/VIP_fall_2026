@@ -27,6 +27,20 @@ These totals come from a counts-only notebook (`hatemmadi/spinebench-review-a1-a
 
 The merge produced 76 exams final: 937 points averaged, Omar's point kept for 321 (236 positions, 19 level conflicts, 66 points only he placed), and 22 candidate points dropped. Its levels are exactly Omar's, so it differs from reference 1 only in where the agreed points sit, each by at most 2.5 mm.
 
+**The 19 level conflicts, checked against the expert masks** (`hatemmadi/spinebench-points-final-checked`). At Hatem's request, an AI assistant (Claude) wrote and ran a check, with no image viewed and no person adjudicating:
+- **How it counts:** it finds each conflict's structure, a body or a disc, in CSpineSeg's expert mask, which people drew. It then counts the mask's discs from the nearest levels both reads agree on.
+- **When it declines:** a count is not used when the mask looks incomplete between the two structures. That is when more separate bodies lie between them than the discs between them allow.
+- **When an exam switches:** only if every conflict in it counts to the candidates' label and the nearest sits within two levels of an agreed level. This rule was fixed before the check ran on real data.
+
+| Outcome for the 19 conflicts | Conflicts |
+|---|---|
+| The count names Omar's level | 7 |
+| The count names the candidates' level | 1 |
+| The count names neither | 6 |
+| The counts from above and below disagree | 5 |
+
+So where the masks decide, they side with Omar in 7 of 8. The other 11 the masks cannot settle. No exam met the rule to switch, so all 10 exams with a conflict keep Omar's read. The check's final points are therefore the merged reference's, and the scores against it stand.
+
 ## Notebooks
 
 | Run | Notebook | Inputs | Time |
