@@ -33,6 +33,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -746,6 +747,15 @@ def fold_dir(results: Path, dataset_id: int, fold: int, trainer: str = TRAINER) 
     return matches[0] if matches else None
 
 
+def latest_training_log(fold: Path) -> Path | None:
+    """The newest of nnU-Net's training logs in a fold folder; a resumed session holds every earlier session's log
+    too. Their names carry unpadded dates (training_log_2026_12_7_08_37_53.txt), so they are ordered by those
+    numbers: as text, 12 December's log sorts before 7 December's."""
+
+    logs = sorted(fold.glob("training_log_*.txt"), key=lambda path: [int(n) for n in re.findall(r"\d+", path.name)])
+    return logs[-1] if logs else None
+
+
 def validated(fold: Path, trainer: str = TRAINER) -> bool:
     """Whether a trained fold's validation finished. nnU-Net writes validation/summary.json last; B's trainers then
     rename it and write summary_b.json (spinebench/b_trainer.py)."""
@@ -940,9 +950,9 @@ def stage_nnunet_train(dataset_id: int | tuple[int, ...] = 101, folds: tuple[int
         log(f"{label(dataset, name, fold)}: {state}")
         progress = fold_dir(results, dataset, fold, name)
         if progress is not None:
-            logs = sorted(progress.glob("training_log_*.txt"))
-            if logs:
-                epochs = [line for line in logs[-1].read_text(errors="ignore").splitlines() if "Epoch time" in line]
+            latest = latest_training_log(progress)
+            if latest is not None:
+                epochs = [line for line in latest.read_text(errors="ignore").splitlines() if "Epoch time" in line]
                 log(f"{label(dataset, name, fold)}: {len(epochs)} epochs this session; "
                     f"last: {epochs[-1].strip() if epochs else 'none'}")
 
