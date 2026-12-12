@@ -2,7 +2,8 @@
 
 The team's board for every Kaggle run. "Ready now" lists only runs nobody has taken. The [runbook](../docs/kaggle_runbook.md) explains the stages; each run's start sheet in [handoffs/](handoffs/README.md) says exactly how to start it.
 
-**Last updated:** 2026-12-11.
+**Last updated:** 2026-12-12.
+- **Hatem, 12 December:** B-token's session 3 started at 00:33 UTC, after the weekly quota reset, with no queue: the last 38 of 250 epochs and fold 0's validation, about 5 hours. The fold-0 audit with all four arms follows. It is a development comparison and does not touch A's test scores.
 - **Hatem, 11 December:** A10-test is done: 17 runs, 76 of 76 test exams each, no errors ([report](reports/2026-12-11_A10-test-airef.md)). Macro Dice: B 0.886 and the gold plus silver in-domain model 0.893; fold 0 against fold 0, 0.886 against 0.892. The paired non-inferiority test (margin 0.01) has not been run yet. Level accuracy is against an **AI-assisted reference**: Ranim's AI-generated candidates (TotalSegmentator `vertebrae_mr` and `total_mr`), reviewed by Hatem. It is not an independent a2 set and was not adjudicated, and it favours those two tools. On it, B (0.971) is level with TotalSpineSeg (0.973) and SPINEPS (0.967), and ahead of the other four tools and both baselines. The inputs' dry run passed on 10 December. A human reference can replace this one later; A10-test then runs again, in about 1.5 hours on CPU.
 - **Hatem, 7 December:** The ablations are done: `b-perdataset` and `b-equalweights` both trained 250 epochs on fold 0 and validated. On fold 0's 82 CSpineSeg expert exams they match `b` within 0.001 Dice. On whole-spine's 12 subjects, per-dataset sampling is 0.054 higher per label (0.688 against 0.634), and equal weights are level with `b` ([report](reports/2026-12-07_B-ablations-f0.md)). Development numbers; B's arm stays `b`. B-token's fold 0: session 1 reached 108 of 250 epochs and session 2 212, both stopped at the time budget with no errors; session 3 waits for the 12 Dec quota reset. **Still waiting on people:** Ranim's practice round (a2) is not uploaded, and the adjudicator is not named.
 - **Hatem, 6 December:** The ablations' second session finished at 09:10 UTC: `b-perdataset` at 210 and `b-equalweights` at 200 of 250 epochs, both stopped at the time budget, with no errors. The third session, which finishes training and validates, was pushed at 09:11 UTC and is queued. B-token's fold 0, the last ablation, was pushed at 11:42 UTC on GPU time nothing else needs; it finishes after the freeze and does not touch A. **Still waiting on people:** Ranim's practice round (a2) is not uploaded, and the adjudicator is not named.
@@ -66,6 +67,7 @@ A GPU run of about 30 hours takes an account's weekly quota, so take one per acc
 
 | ID | Run | Who | Started | Notebook | Expect |
 |---|---|---|---|---|---|
+| B-token, session 3 | Fold 0 of `b-token`, B with the dataset token, the last ablation, from epoch 212 | Hatem | 2026-12-12 | `hatemmadi/spinebench-b-token-f0-s3`, version 1 (private) | `"resume": True`, attaching session 2, on a T4. Running since 00:33 UTC, with no queue, after the quota reset. About 5 hours: the last 38 epochs, then fold 0's validation. Then the fold-0 audit with all four arms (CPU) |
 
 ## Plan to 11 December, by person
 
@@ -118,7 +120,6 @@ Dropped on 2026-11-17 with the 2D models (Hadi). Its rule, fixed on 2026-11-13 b
 | A8-review-practice | Check and compare the practice points | Anyone, 1 | Both practice rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2"), "role": "practice"}`, CPU |
 | A8-review-test | Check and compare the test points, and list what to adjudicate | Anyone, 2 | Both test rounds uploaded | `"points-review"`, `{"annotators": ("a1", "a2")}`, CPU |
 | A9-finalize | The final level points | Anyone, 3 | Adjudication uploaded | `"points-finalize"`, `{"annotators": ("a1", "a2")}`, CPU |
-| B-token, session 3 | Fold 0 of `b-token`, from epoch 212: the last 38 epochs and the validation | Hatem | The 12 Dec 00:00 UTC quota reset: it needs about 5 GPU-hours, and this week's quota has about 3.5 left | `"nnunet-train"`, `{"dataset_id": 201, "trainer": "b-token", "folds": (0,), "resume": True}`, on a T4, attaching B's data and `hatemmadi/spinebench-b-token-f0-s2`; then the fold-0 audit with all four arms |
 | A10-test, human reference | Level accuracy again, against the team's final points; the run with the AI-assisted reference is under Done | Hatem | The final human points (A8, A9) | `"score"`, `{}`, CPU |
 | B5-frozen | B's level accuracy on spine-generic and neck positions | Hatem, once B is final | No choice about B left | `"score-external"`, `{"frozen": True}` |
 
