@@ -1,0 +1,10 @@
+{
+ "title": "Results on 76 CSpineSeg test exams",
+ "seconds": 17,
+ "lines": [
+  "Dice 0.886, within 0.01 of an in-domain nnU-Net (0.892): non-inferior.",
+  "Level naming against one reader's points: 0.992, on par with TotalSpineSeg (0.997) and SPINEPS (0.984), ahead of four other public tools.",
+  "Against manual disc points elsewhere: 0.999 on spine-generic's held-out sites, 0.985 on neck positions.",
+  "SpineBench, VIP Fall 2026. Recorded with Claude, an AI assistant."
+ ]
+}

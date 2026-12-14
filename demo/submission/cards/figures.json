@@ -1,0 +1,10 @@
+[
+ {
+  "src": "app_neutral.png",
+  "caption": "<b>Figure 1.</b> The app on the neutral scan, as in the video: the levels found, what it found, and the sagittal view with B's segmentation and the level names. The red outlines mark the structures that the app's own check flags: T2 and T3, out of order at the bottom edge."
+ },
+ {
+  "src": "app_head_down.png",
+  "caption": "<b>Figure 2.</b> The same volunteer with the head bent down. The app's checks flag C7, the C7\u2013T1 disc and T1, part of each lying apart from the rest. The posterior pieces at C7 and T1 are spinous processes that B labelled as part of the bodies."
+ }
+]

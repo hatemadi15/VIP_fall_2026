@@ -1,0 +1,10 @@
+{
+ "title": "SpineBench: the demo app",
+ "seconds": 17,
+ "lines": [
+  "Upload a spine MRI: B, our level-aware nnU-Net, segments each vertebra and disc and names its level.",
+  "Two public scans of one volunteer (OpenNeuro ds004507, CC0), neutral and head down. B never trained on them.",
+  "B ran on Kaggle's CPU. The app replays B's masks and computes everything else live.",
+  "Research prototype: not for clinical use."
+ ]
+}
