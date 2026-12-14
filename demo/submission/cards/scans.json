@@ -1,0 +1,18 @@
+[
+ {
+  "path": "upload/neck_neutral.nii.gz",
+  "label": "head neutral",
+  "result": "B's result: every vertebral body and disc it found, each named by its level",
+  "found": "What it found: no possible issue. Its own check flags T2 and T3, at the bottom edge, as out of order (red).",
+  "note": "B paints the spinous processes in their body's colour: it named no posterior elements here, so the canal is not measured.",
+  "expect": "64 x 384 x 384"
+ },
+ {
+  "path": "upload/neck_head_down.nii.gz",
+  "label": "head bent down",
+  "result": "With the head bent down: each body and disc again named by its level",
+  "found": "Its own checks flag C7, the C7–T1 disc and T1 (red): part of each lies apart, so those names may be unreliable.",
+  "note": "Through the sagittal slices",
+  "expect": "64 x 320 x 320"
+ }
+]
