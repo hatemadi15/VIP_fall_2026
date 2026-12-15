@@ -11,7 +11,7 @@ On 15 December 2026 these were checked in a Linux cloud session with Python 3.11
 - **Step 3, the full run from Zenodo.** It took 46 minutes, nearly all of it downloading, and retried two server errors.
 - **The demo app's page** (step 4).
 
-**The results** are in [the semester report](docs/report/SpineBench_report.md), which has its figures and 25 references.
+**The results** are in [the semester report](docs/report/SpineBench_report.md) ([PDF](docs/report/SpineBench_report.pdf)), which has its figures and 25 references.
 
 **1. Install.** It takes about 2 GB, mostly PyTorch, and 5 to 15 minutes.
 
