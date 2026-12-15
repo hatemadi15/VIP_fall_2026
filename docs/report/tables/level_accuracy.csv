@@ -1,0 +1,14 @@
+model,group,level_accuracy,low,high
+TotalSpineSeg,public tool,0.997,0.993,1.000
+"B, five folds",B,0.992,0.984,0.998
+"B, fold 0",B,0.992,0.984,0.998
+SPINEPS,public tool,0.984,0.974,0.993
+TotalSegmentator total_mr,public tool,0.911,,
+"Baseline 3, two-stage",baseline,0.909,,
+"In-domain, gold plus silver, fold 0",in-domain,0.590,,
+"In-domain, gold plus silver, five folds",in-domain,0.587,,
+"In-domain, gold only, fold 0",in-domain,0.563,,
+"Baseline 4, naive pooling",baseline,0.536,,
+TotalSegmentator vertebrae_mr,public tool,0.514,,
+VIBESegmentator,public tool,0.222,,
+MRSegmentator,public tool,0.010,,

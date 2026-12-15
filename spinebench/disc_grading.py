@@ -36,6 +36,7 @@ DISC_VALUES = range(201, 226)
 MARGIN_MM = 10.0
 GRADES = (1, 2, 3, 4, 5)
 FEATURES = ("signal_ratio", "height_mm", "volume_ml")
+ZENODO = "https://zenodo.org/api/records/10159290/files/{name}/content"  # SPIDER's public release, CC BY 4.0
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -296,6 +297,64 @@ def evaluate(rows: list[dict], folds: int = 5, resamples: int = 2000) -> dict:
     }
 
 
+def fetch(name: str, path: Path, chunk: int = 64 << 20, retries: int = 6) -> None:
+    """One file of SPIDER's Zenodo record, to path, in ranged pieces that resume after a dropped connection (one
+    long request for the 3.7 GB images.zip can time out behind a gateway). Zenodo turns away clients without a
+    user agent."""
+
+    import shutil
+    import time
+    import urllib.error
+    import urllib.request
+
+    url = ZENODO.format(name=name)
+    partial = path.with_name(path.name + ".part")
+    have = partial.stat().st_size if partial.exists() else 0
+    total, failures = None, 0
+    while total is None or have < total:
+        request = urllib.request.Request(url, headers={"User-Agent": "spinebench/1.0 (research)",
+                                                       "Range": f"bytes={have}-{have + chunk - 1}"})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                if response.status == 200:  # the server ignored the range: this is the whole file
+                    with partial.open("wb") as handle:
+                        shutil.copyfileobj(response, handle, 1 << 20)
+                    break
+                total = int(response.headers["Content-Range"].rsplit("/", 1)[1])
+                with partial.open("ab") as handle:
+                    shutil.copyfileobj(response, handle, 1 << 20)
+            have, failures = partial.stat().st_size, 0
+            if total > chunk:
+                print(f"  {name}: {have / 2**20:.0f} of {total / 2**20:.0f} MB", flush=True)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
+            failures += 1
+            if failures > retries:
+                raise
+            print(f"  {name}: {error}; retrying", flush=True)
+            time.sleep(min(60, 2 ** failures))
+            have = partial.stat().st_size if partial.exists() else 0
+    partial.replace(path)
+
+
+def download_spider(target: Path) -> None:
+    """SPIDER's public release (doi:10.5281/zenodo.10159290) into target: radiological_gradings.csv, overview.csv,
+    and images.zip and masks.zip unzipped into images/ and masks/. A few GB; what is already there is kept."""
+
+    import zipfile
+
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ("radiological_gradings.csv", "overview.csv", "masks.zip", "images.zip"):
+        folder = target / name.removesuffix(".zip")
+        if (target / name).exists() or (name.endswith(".zip") and folder.is_dir() and any(folder.rglob("*.mha"))):
+            continue
+        print(f"downloading {name} from Zenodo")
+        fetch(name, target / name)
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(target / name) as archive:
+                archive.extractall(target)
+            (target / name).unlink()
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the grading on a local copy of SPIDER: images/, masks/ and radiological_gradings.csv in one folder, as
     the Zenodo record's archives unzip (doi:10.5281/zenodo.10159290)."""
@@ -308,7 +367,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=Path("results_disc_grading"), help="where to write the results")
     parser.add_argument("--folds", type=int, default=5, help="cross-validation folds, split by patient")
     parser.add_argument("--series", default="t2", help="SPIDER series: t2 (sagittal T2, the default), t1 or t2_SPACE")
+    parser.add_argument("--download", action="store_true",
+                        help="first download SPIDER from Zenodo into the folder (a few GB; kept if already there)")
     args = parser.parse_args(argv)
+    if args.download:
+        download_spider(args.spider)
 
     gradings = next(iter(sorted(args.spider.rglob("radiological_gradings.csv"))), None)
     if gradings is None:

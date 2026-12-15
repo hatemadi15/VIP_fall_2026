@@ -1,0 +1,187 @@
+{
+ "discs": 1454,
+ "patients": 210,
+ "left_out": 0,
+ "shifted_patients": [
+  "107",
+  "152"
+ ],
+ "grades": {
+  "1": 220,
+  "2": 341,
+  "3": 418,
+  "4": 291,
+  "5": 184
+ },
+ "classifier": "multinomial logistic regression on the standardized measurements (scikit-learn defaults)",
+ "features": [
+  "signal_ratio",
+  "height_mm",
+  "volume_ml"
+ ],
+ "folds": 5,
+ "split": "GroupKFold by patient",
+ "model": {
+  "accuracy": 0.482,
+  "kappa_linear": 0.525,
+  "kappa_quadratic": 0.686,
+  "accuracy_95ci": [
+   0.448,
+   0.516
+  ],
+  "kappa_linear_95ci": [
+   0.483,
+   0.564
+  ],
+  "kappa_quadratic_95ci": [
+   0.642,
+   0.726
+  ]
+ },
+ "majority_baseline": {
+  "accuracy": 0.287,
+  "kappa_linear": 0.0,
+  "kappa_quadratic": 0.0,
+  "accuracy_95ci": [
+   0.255,
+   0.322
+  ],
+  "kappa_linear_95ci": [
+   0.0,
+   0.0
+  ],
+  "kappa_quadratic_95ci": [
+   0.0,
+   0.0
+  ]
+ },
+ "confusion_matrix": {
+  "rows": "true grade 1-5",
+  "columns": "predicted grade 1-5",
+  "counts": [
+   [
+    77,
+    106,
+    27,
+    8,
+    2
+   ],
+   [
+    37,
+    154,
+    144,
+    3,
+    3
+   ],
+   [
+    11,
+    64,
+    256,
+    74,
+    13
+   ],
+   [
+    2,
+    15,
+    94,
+    135,
+    45
+   ],
+   [
+    0,
+    7,
+    30,
+    68,
+    79
+   ]
+  ]
+ },
+ "per_fold": [
+  {
+   "fold": 0,
+   "discs": 292,
+   "patients": 42,
+   "accuracy": 0.514,
+   "kappa_quadratic": 0.724
+  },
+  {
+   "fold": 1,
+   "discs": 291,
+   "patients": 42,
+   "accuracy": 0.509,
+   "kappa_quadratic": 0.702
+  },
+  {
+   "fold": 2,
+   "discs": 289,
+   "patients": 42,
+   "accuracy": 0.443,
+   "kappa_quadratic": 0.622
+  },
+  {
+   "fold": 3,
+   "discs": 291,
+   "patients": 42,
+   "accuracy": 0.44,
+   "kappa_quadratic": 0.65
+  },
+  {
+   "fold": 4,
+   "discs": 291,
+   "patients": 42,
+   "accuracy": 0.505,
+   "kappa_quadratic": 0.716
+  }
+ ],
+ "median_by_grade": {
+  "1": {
+   "discs": 220,
+   "signal_ratio": 0.499,
+   "height_mm": 5.663,
+   "volume_ml": 5.499
+  },
+  "2": {
+   "discs": 341,
+   "signal_ratio": 0.352,
+   "height_mm": 5.878,
+   "volume_ml": 6.426
+  },
+  "3": {
+   "discs": 418,
+   "signal_ratio": 0.231,
+   "height_mm": 6.334,
+   "volume_ml": 8.148
+  },
+  "4": {
+   "discs": 291,
+   "signal_ratio": 0.141,
+   "height_mm": 5.721,
+   "volume_ml": 7.449
+  },
+  "5": {
+   "discs": 184,
+   "signal_ratio": 0.133,
+   "height_mm": 4.467,
+   "volume_ml": 6.234
+  }
+ },
+ "spearman_with_grade": {
+  "signal_ratio": {
+   "spearman_rho": -0.676,
+   "p": 6.4496010352316526e-195
+  },
+  "height_mm": {
+   "spearman_rho": -0.166,
+   "p": 1.8444170608130428e-10
+  },
+  "volume_ml": {
+   "spearman_rho": 0.108,
+   "p": 3.776261633924903e-05
+  }
+ },
+ "canal_reference": {
+  "near the disc": 1366,
+  "central slices": 33,
+  "whole canal": 55
+ }
+}
