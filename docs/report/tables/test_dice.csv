@@ -1,0 +1,13 @@
+model,group,macro_dice,low,high
+"In-domain, gold plus silver, five folds",in-domain,0.893,0.878,0.904
+"In-domain, gold plus silver, fold 0",in-domain,0.892,0.878,0.903
+"B, five folds",B,0.886,0.871,0.899
+"B, fold 0",B,0.886,0.872,0.898
+"In-domain, gold only, fold 0",in-domain,0.885,0.870,0.897
+"Baseline 4, naive pooling",baseline,0.872,0.856,0.886
+SPINEPS,public tool,0.818,0.804,0.830
+TotalSegmentator total_mr,public tool,0.768,0.750,0.782
+TotalSpineSeg,public tool,0.765,0.753,0.776
+VIBESegmentator,public tool,0.759,0.747,0.770
+TotalSegmentator vertebrae_mr,public tool,0.340,0.335,0.345
+MRSegmentator,public tool,0.130,0.111,0.148

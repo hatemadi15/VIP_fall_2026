@@ -43,8 +43,8 @@ case_image/
 Converted image names encode the de-identified patient, study/accession, and series. The matching segmentation name is identical except for `_SEG` before `.nii.gz`.
 
 ```text
-593973-000202_Study-MR-205_Series-3.nii.gz
-593973-000202_Study-MR-205_Series-3_SEG.nii.gz
+<patient>_Study-MR-<study>_Series-<series>.nii.gz
+<patient>_Study-MR-<study>_Series-<series>_SEG.nii.gz
 ```
 
 Some downloads may preserve nested folders while manifests or extracted bundles may appear flat. The safe pairing rule is the normalized NIfTI basename, not list order.
@@ -125,7 +125,7 @@ Specific case:
 ```bash
 python demo/cspineseg_demo.py \
   --data-root /path/to/unzipped/CSpineSeg \
-  --case-id 593973-000202
+  --case-id <patient>
 ```
 
 ## Sources

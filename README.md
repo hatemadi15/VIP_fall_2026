@@ -2,32 +2,64 @@
 
 Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset (CSpineSeg), MIDRC DOI [10.60701/H6K0-A61V](https://doi.org/10.60701/H6K0-A61V).
 
-## Local execution for reviewers and Claude
+## Run it locally (for a person or for Claude)
 
-Run commands from this repository's root. Claude or another coding assistant can use the same setup; no agent-specific runtime is required. The full guide is [Run the demo on your laptop](docs/demo_on_your_laptop.md).
+Run every step from the repository root, on Linux, macOS or Windows, with Python 3.10 to 3.14. Claude Code, or any coding assistant with a shell, can follow these steps as written. Nothing needs a Kaggle account or private data unless a step says so.
 
-### Windows PowerShell
+On 15 December 2026 these were checked in a Linux cloud session with Python 3.11:
+- **Step 2,** the tests.
+- **Step 3's command,** on SPIDER scans fetched from Zenodo. The full SPIDER run used the same code on Kaggle's copy of the same files.
+- **The demo app's page** (step 4).
 
-```powershell
+**The results** are in [the semester report](docs/report/SpineBench_report.md), which has its figures and 25 references.
+
+**1. Install.** It takes about 2 GB, mostly PyTorch, and 5 to 15 minutes.
+
+```bash
 git clone https://github.com/hatemadi15/VIP_fall_2026.git
 cd VIP_fall_2026
-py -3.13 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r spinebench\app\requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r spinebench/app/requirements.txt -r demo/requirements-dev.txt scikit-learn
 ```
 
-For macOS (Apple silicon) or Linux, use `python3 -m venv .venv` and `.venv/bin/python` in place of the Windows Python path.
+For an NVIDIA GPU, install PyTorch for your CUDA version from pytorch.org first. Without one, everything runs on the CPU.
 
-**Real model inference:** obtain approved viewer access to the private Kaggle notebook [hatemmadi/spinebench-demo-model](https://www.kaggle.com/code/hatemmadi/spinebench-demo-model), download `spinebench_demo_model.zip` from Output, and unzip it locally. Point `--model` at the folder containing `plans.json`, `dataset.json`, `model_card.json` and `fold_0/checkpoint_final.pth`.
+**2. Run the tests.** They take about a minute.
 
-```powershell
-.venv\Scripts\python.exe -m spinebench.app serve --model spinebench_demo_model --device cpu
+```bash
+python -m pytest -q
 ```
 
-Open **http://127.0.0.1:7860** and select an authorized cervical sagittal T2 MRI. Approved development examples are available through [hatemmadi/spinebench-demo-scans](https://www.kaggle.com/code/hatemmadi/spinebench-demo-scans). Keep scans local; an assistant can run the software without receiving the image files in chat.
+Expect 247 passed and 18 skipped. The skipped tests need private data or a long nnU-Net run.
 
-**Interface check without weights:** `.venv\Scripts\python.exe -m spinebench.app serve --stub` displays placeholder boxes, not real model predictions. Do not use this as evidence of segmentation accuracy.
+**3. Run the disc degeneration grading on public data.** It downloads 3.8 GB from Zenodo; give it 10 to 30 minutes in all.
 
-The code repository does not include restricted scans or private model weights. Network access is needed for installation; a GPU is optional for local inference. Training and reproducing Kaggle experiments follow [the runbook](docs/kaggle_runbook.md) and require their stated private inputs. The local demo performs anatomical segmentation and measurements; it does not establish validated cervical degeneration classification.
+```bash
+python -m spinebench.disc_grading data/spider --download --out results_disc_grading
+```
+
+- **What it downloads:** SPIDER's public release (doi:10.5281/zenodo.10159290, CC BY 4.0), into `data/spider`.
+- **What it does:** it measures every graded disc on the sagittal T2 scans (signal relative to the spinal canal fluid, height and volume). Then it cross-validates a logistic regression by patient.
+- **What it prints:** accuracy, weighted kappa and the confusion matrix. `results_disc_grading/summary.json` holds the same.
+- **To try it on a few scans first:** run `python demo/research_datasets_demo.py fetch spider --id 1_t2 --dest data/spider` for several IDs (1_t2, 2_t2, ...). Then run the command without `--download`, adding `--folds 2`.
+
+**4. Run the demo app.**
+
+- **Without the model:** `python -m spinebench.app serve --stub` opens the page at http://127.0.0.1:7860. It draws boxes, not predictions, so it only checks the page.
+- **With B:**
+  - **Get the model folder.** It is private: `spinebench_demo_model.zip` in the Output of the Kaggle notebook `hatemmadi/spinebench-demo-model`, for team members.
+  - **Serve the page:** `python -m spinebench.app serve --model spinebench_demo_model --device cpu`. On a CPU a scan takes 3 to 4 minutes.
+  - **One scan without the page:** `python -m spinebench.app predict --model spinebench_demo_model scan.nii.gz --out results/`.
+- **The full guide:** [the demo app](docs/demo_app.md) and [running it on a laptop](docs/demo_on_your_laptop.md). Uploads stay on the computer.
+
+**5. Rebuild the report's figures** with `python docs/report/make_figures.py`. It reads the aggregate tables in `docs/report/tables/`. To print the PDF, run `python docs/report/build_pdf.py out/`, which needs pandoc and Node with Playwright.
+
+**What needs Kaggle or private data.**
+- **Training on Kaggle:** B, its comparators and its ablations.
+- **Scoring on CSpineSeg:** every score on CSpineSeg runs on Kaggle, in the team's private storage. CSpineSeg needs a MIDRC Data Use Agreement.
+- **The steps for each stage** are in [the Kaggle runbook](docs/kaggle_runbook.md).
+- **What the repository holds:** no images, masks, model weights or per-patient tables.
 
 ## Current status
 

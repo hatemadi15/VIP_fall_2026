@@ -1,0 +1,609 @@
+{
+ "whole_spine": {
+  "subjects": 56,
+  "structures": {
+   "disc C2-C3": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.781,
+    "dice_same_name": 0.777
+   },
+   "disc C3-C4": {
+    "n": 55,
+    "named right": 55,
+    "offsets": {
+     "0": 55
+    },
+    "coverage": 0.851,
+    "dice_same_name": 0.697
+   },
+   "disc C4-C5": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.781,
+    "dice_same_name": 0.805
+   },
+   "disc C5-C6": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.894,
+    "dice_same_name": 0.784
+   },
+   "disc C6-C7": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.804,
+    "dice_same_name": 0.814
+   },
+   "disc C7-T1": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.858,
+    "dice_same_name": 0.702
+   },
+   "disc T1-T2": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.815,
+    "dice_same_name": 0.771
+   },
+   "disc T2-T3": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.878,
+    "dice_same_name": 0.717
+   },
+   "disc T3-T4": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.805,
+    "dice_same_name": 0.79
+   },
+   "disc T4-T5": {
+    "n": 56,
+    "named right": 49,
+    "offsets": {
+     "-1": 5,
+     "0": 49,
+     "1": 2
+    },
+    "coverage": 0.917,
+    "dice_same_name": 0.668
+   },
+   "disc T5-T6": {
+    "n": 56,
+    "named right": 49,
+    "offsets": {
+     "-1": 5,
+     "0": 49,
+     "1": 2
+    },
+    "coverage": 0.79,
+    "dice_same_name": 0.699
+   },
+   "disc T6-T7": {
+    "n": 56,
+    "named right": 42,
+    "offsets": {
+     "-1": 9,
+     "0": 42,
+     "1": 5
+    },
+    "coverage": 0.887,
+    "dice_same_name": 0.639
+   },
+   "disc T7-T8": {
+    "n": 56,
+    "named right": 53,
+    "offsets": {
+     "0": 53,
+     "1": 3
+    },
+    "coverage": 0.749,
+    "dice_same_name": 0.693
+   },
+   "disc T8-T9": {
+    "n": 56,
+    "named right": 36,
+    "offsets": {
+     "-1": 11,
+     "0": 36,
+     "1": 9
+    },
+    "coverage": 0.9,
+    "dice_same_name": 0.568
+   },
+   "disc T9-T10": {
+    "n": 56,
+    "named right": 52,
+    "offsets": {
+     "0": 52,
+     "1": 3,
+     "2": 1
+    },
+    "coverage": 0.694,
+    "dice_same_name": 0.605
+   },
+   "disc T10-T11": {
+    "n": 56,
+    "named right": 21,
+    "offsets": {
+     "-1": 17,
+     "0": 21,
+     "1": 18
+    },
+    "coverage": 0.887,
+    "dice_same_name": 0.394
+   },
+   "disc T11-T12": {
+    "n": 56,
+    "named right": 51,
+    "offsets": {
+     "0": 51,
+     "1": 5
+    },
+    "coverage": 0.797,
+    "dice_same_name": 0.618
+   },
+   "disc T12-L1": {
+    "n": 56,
+    "named right": 30,
+    "offsets": {
+     "-1": 17,
+     "0": 30,
+     "1": 9
+    },
+    "coverage": 0.886,
+    "dice_same_name": 0.515
+   },
+   "disc L1-L2": {
+    "n": 53,
+    "named right": 46,
+    "offsets": {
+     "-1": 5,
+     "0": 46,
+     "1": 2
+    },
+    "coverage": 0.778,
+    "dice_same_name": 0.518
+   },
+   "disc L2-L3": {
+    "n": 44,
+    "named right": 15,
+    "offsets": {
+     "-1": 29,
+     "0": 15
+    },
+    "coverage": 0.79,
+    "dice_same_name": 0.261
+   },
+   "disc L3-L4": {
+    "n": 23,
+    "named right": 0,
+    "offsets": {
+     "-1": 8,
+     "-2": 15
+    },
+    "coverage": 0.697,
+    "dice_same_name": 0.0
+   },
+   "disc L4-L5": {
+    "n": 13,
+    "named right": 0,
+    "offsets": {
+     "-12": 1,
+     "-15": 2,
+     "-2": 5,
+     "-3": 4,
+     "-6": 1
+    },
+    "coverage": 0.651,
+    "dice_same_name": 0.0
+   },
+   "disc L5-S1": {
+    "n": 5,
+    "named right": 0,
+    "offsets": {
+     "-13": 1,
+     "-15": 1,
+     "-3": 1,
+     "-7": 1,
+     "-9": 1
+    },
+    "coverage": 0.53,
+    "dice_same_name": 0.0
+   },
+   "vertebra C1": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.768,
+    "dice_same_name": 0.741
+   },
+   "vertebra C2": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.693,
+    "dice_same_name": 0.769
+   },
+   "vertebra C3": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.785,
+    "dice_same_name": 0.811
+   },
+   "vertebra C4": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.767,
+    "dice_same_name": 0.793
+   },
+   "vertebra C5": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.797,
+    "dice_same_name": 0.819
+   },
+   "vertebra C6": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.774,
+    "dice_same_name": 0.819
+   },
+   "vertebra C7": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.752,
+    "dice_same_name": 0.797
+   },
+   "vertebra T1": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.811,
+    "dice_same_name": 0.831
+   },
+   "vertebra T2": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.832,
+    "dice_same_name": 0.84
+   },
+   "vertebra T3": {
+    "n": 56,
+    "named right": 56,
+    "offsets": {
+     "0": 56
+    },
+    "coverage": 0.848,
+    "dice_same_name": 0.842
+   },
+   "vertebra T4": {
+    "n": 56,
+    "named right": 55,
+    "offsets": {
+     "0": 55,
+     "1": 1
+    },
+    "coverage": 0.842,
+    "dice_same_name": 0.803
+   },
+   "vertebra T5": {
+    "n": 56,
+    "named right": 49,
+    "offsets": {
+     "-1": 5,
+     "0": 49,
+     "1": 2
+    },
+    "coverage": 0.839,
+    "dice_same_name": 0.759
+   },
+   "vertebra T6": {
+    "n": 56,
+    "named right": 50,
+    "offsets": {
+     "-1": 4,
+     "0": 50,
+     "1": 2
+    },
+    "coverage": 0.814,
+    "dice_same_name": 0.747
+   },
+   "vertebra T7": {
+    "n": 56,
+    "named right": 50,
+    "offsets": {
+     "-1": 3,
+     "0": 50,
+     "1": 3
+    },
+    "coverage": 0.835,
+    "dice_same_name": 0.753
+   },
+   "vertebra T8": {
+    "n": 56,
+    "named right": 47,
+    "offsets": {
+     "-1": 3,
+     "0": 47,
+     "1": 6
+    },
+    "coverage": 0.837,
+    "dice_same_name": 0.735
+   },
+   "vertebra T9": {
+    "n": 56,
+    "named right": 45,
+    "offsets": {
+     "-1": 4,
+     "0": 45,
+     "1": 7
+    },
+    "coverage": 0.847,
+    "dice_same_name": 0.699
+   },
+   "vertebra T10": {
+    "n": 56,
+    "named right": 51,
+    "offsets": {
+     "0": 51,
+     "1": 5
+    },
+    "coverage": 0.868,
+    "dice_same_name": 0.747
+   },
+   "vertebra T11": {
+    "n": 56,
+    "named right": 48,
+    "offsets": {
+     "-1": 2,
+     "0": 48,
+     "1": 6
+    },
+    "coverage": 0.874,
+    "dice_same_name": 0.734
+   },
+   "vertebra T12": {
+    "n": 56,
+    "named right": 48,
+    "offsets": {
+     "-1": 2,
+     "0": 48,
+     "1": 6
+    },
+    "coverage": 0.864,
+    "dice_same_name": 0.708
+   },
+   "vertebra L1": {
+    "n": 56,
+    "named right": 42,
+    "offsets": {
+     "-1": 7,
+     "0": 42,
+     "1": 7
+    },
+    "coverage": 0.851,
+    "dice_same_name": 0.623
+   },
+   "vertebra L2": {
+    "n": 53,
+    "named right": 38,
+    "offsets": {
+     "-1": 13,
+     "0": 38,
+     "1": 2
+    },
+    "coverage": 0.784,
+    "dice_same_name": 0.483
+   },
+   "vertebra L3": {
+    "n": 38,
+    "named right": 5,
+    "offsets": {
+     "-1": 31,
+     "-10": 2,
+     "0": 5
+    },
+    "coverage": 0.771,
+    "dice_same_name": 0.128
+   },
+   "vertebra L4": {
+    "n": 22,
+    "named right": 0,
+    "offsets": {
+     "-1": 4,
+     "-11": 1,
+     "-2": 14,
+     "-20": 1,
+     "-3": 1,
+     "-5": 1
+    },
+    "coverage": 0.652,
+    "dice_same_name": 0.0
+   },
+   "vertebra L5": {
+    "n": 11,
+    "named right": 0,
+    "offsets": {
+     "-2": 4,
+     "-3": 5,
+     "-4": 1,
+     "-8": 1
+    },
+    "coverage": 0.555,
+    "dice_same_name": 0.0
+   },
+   "vertebra S1": {
+    "n": 4,
+    "named right": 0,
+    "offsets": {
+     "-13": 1,
+     "-3": 1,
+     "-5": 1,
+     "-7": 1
+    },
+    "coverage": 0.148,
+    "dice_same_name": 0.0
+   }
+  },
+  "regions": {
+   "disc cervical": {
+    "n": 56,
+    "level_agnostic_dice": 0.784,
+    "median": 0.774
+   },
+   "disc lumbar": {
+    "n": 53,
+    "level_agnostic_dice": 0.824,
+    "median": 0.832
+   },
+   "disc thoracic": {
+    "n": 56,
+    "level_agnostic_dice": 0.842,
+    "median": 0.844
+   },
+   "vertebra cervical": {
+    "n": 56,
+    "level_agnostic_dice": 0.766,
+    "median": 0.768
+   },
+   "vertebra lumbar": {
+    "n": 56,
+    "level_agnostic_dice": 0.832,
+    "median": 0.848
+   },
+   "vertebra thoracic": {
+    "n": 56,
+    "level_agnostic_dice": 0.857,
+    "median": 0.856
+   }
+  },
+  "first_wrong_vertebra": {
+   "T4": 1,
+   "T5": 6,
+   "T6": 1,
+   "T7": 1,
+   "T8": 3,
+   "T9": 3,
+   "T11": 1,
+   "T12": 1,
+   "L1": 2,
+   "L2": 6,
+   "L3": 19,
+   "L4": 1,
+   "none": 11
+  }
+ },
+ "spider": {
+  "scans": 210,
+  "level_agnostic_dice": {
+   "vertebra_dice": {
+    "n": 210,
+    "mean": 0.927,
+    "median": 0.932
+   },
+   "disc_dice": {
+    "n": 210,
+    "mean": 0.901,
+    "median": 0.913
+   }
+  },
+  "b_names": {
+   "disc 1 from the bottom": {
+    "C7-T1": 68,
+    "C6-C7": 56,
+    "T4-T5": 42,
+    "L2-L3": 37,
+    "T1-T2": 6,
+    "T3-T4": 1
+   },
+   "disc 2 from the bottom": {
+    "C7-T1": 68,
+    "C6-C7": 59,
+    "T4-T5": 42,
+    "L2-L3": 38,
+    "T8-T9": 3
+   },
+   "disc 3 from the bottom": {
+    "C6-C7": 75,
+    "C7-T1": 50,
+    "T4-T5": 42,
+    "L2-L3": 40,
+    "T8-T9": 2,
+    "T1-T2": 1
+   },
+   "vertebra 1 from the bottom": {
+    "L1": 85,
+    "L2": 80,
+    "T12": 42,
+    "L3": 3
+   },
+   "vertebra 2 from the bottom": {
+    "L1": 83,
+    "L2": 46,
+    "T12": 43,
+    "L3": 38
+   },
+   "vertebra 3 from the bottom": {
+    "L1": 96,
+    "L2": 53,
+    "T12": 33,
+    "L3": 28
+   }
+  },
+  "lowest_disc_below_lowest_vertebra": {
+   "True": 210
+  }
+ },
+ "note": "B (arm b), out-of-fold predictions from b-collect. Counts and aggregates only."
+}
