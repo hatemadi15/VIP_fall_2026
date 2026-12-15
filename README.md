@@ -2,6 +2,33 @@
 
 Research kickoff for the Duke University Cervical Spine MRI Segmentation Dataset (CSpineSeg), MIDRC DOI [10.60701/H6K0-A61V](https://doi.org/10.60701/H6K0-A61V).
 
+## Local execution for reviewers and Claude
+
+Run commands from this repository's root. Claude or another coding assistant can use the same setup; no agent-specific runtime is required. The full guide is [Run the demo on your laptop](docs/demo_on_your_laptop.md).
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/hatemadi15/VIP_fall_2026.git
+cd VIP_fall_2026
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r spinebench\app\requirements.txt
+```
+
+For macOS (Apple silicon) or Linux, use `python3 -m venv .venv` and `.venv/bin/python` in place of the Windows Python path.
+
+**Real model inference:** obtain approved viewer access to the private Kaggle notebook [hatemmadi/spinebench-demo-model](https://www.kaggle.com/code/hatemmadi/spinebench-demo-model), download `spinebench_demo_model.zip` from Output, and unzip it locally. Point `--model` at the folder containing `plans.json`, `dataset.json`, `model_card.json` and `fold_0/checkpoint_final.pth`.
+
+```powershell
+.venv\Scripts\python.exe -m spinebench.app serve --model spinebench_demo_model --device cpu
+```
+
+Open **http://127.0.0.1:7860** and select an authorized cervical sagittal T2 MRI. Approved development examples are available through [hatemmadi/spinebench-demo-scans](https://www.kaggle.com/code/hatemmadi/spinebench-demo-scans). Keep scans local; an assistant can run the software without receiving the image files in chat.
+
+**Interface check without weights:** `.venv\Scripts\python.exe -m spinebench.app serve --stub` displays placeholder boxes, not real model predictions. Do not use this as evidence of segmentation accuracy.
+
+The code repository does not include restricted scans or private model weights. Network access is needed for installation; a GPU is optional for local inference. Training and reproducing Kaggle experiments follow [the runbook](docs/kaggle_runbook.md) and require their stated private inputs. The local demo performs anatomical segmentation and measurements; it does not establish validated cervical degeneration classification.
+
 ## Current status
 
 - Step 1: literature review completed (cutoff: 2026-09-18), then extended to every dataset with a Kaggle copy (cutoff: 2026-10-23).
