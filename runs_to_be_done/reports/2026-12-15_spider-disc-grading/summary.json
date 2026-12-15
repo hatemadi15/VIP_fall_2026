@@ -1,0 +1,152 @@
+{
+  "accuracy": 0.47042640990371387,
+  "quadratic_weighted_kappa": 0.6758887194030316,
+  "linear_weighted_kappa": 0.5337291974458889,
+  "patients": 210,
+  "discs": 1454,
+  "folds": 5,
+  "patient_mean_accuracy": 0.4708201058201058,
+  "grade_counts": {
+    "1": 220,
+    "2": 341,
+    "3": 418,
+    "4": 291,
+    "5": 184
+  },
+  "majority_baseline": {
+    "accuracy": 0.2874828060522696,
+    "quadratic_weighted_kappa": 0.0,
+    "linear_weighted_kappa": 0.0
+  },
+  "confusion_matrix": [
+    [
+      143,
+      36,
+      20,
+      11,
+      10
+    ],
+    [
+      100,
+      128,
+      86,
+      19,
+      8
+    ],
+    [
+      39,
+      75,
+      149,
+      114,
+      41
+    ],
+    [
+      10,
+      15,
+      46,
+      133,
+      87
+    ],
+    [
+      2,
+      6,
+      8,
+      37,
+      131
+    ]
+  ],
+  "confusion_matrix_order": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "confusion_matrix_axes": "rows=true; columns=predicted",
+  "seed": 20261215,
+  "features": [
+    "disc_to_csf_signal",
+    "disc_height_mm",
+    "disc_volume_ml"
+  ],
+  "classifier": "StandardScaler + LogisticRegression(C=1, class_weight=balanced)",
+  "leakage_check": "all folds: zero patient overlap; scaler fitted within training fold",
+  "patient_bootstrap_95_ci": {
+    "accuracy": [
+      0.43915584151399334,
+      0.5020722560365657
+    ],
+    "quadratic_weighted_kappa": [
+      0.6262039439289857,
+      0.7154689170290395
+    ],
+    "linear_weighted_kappa": [
+      0.49297767831446965,
+      0.5706102838112526
+    ]
+  },
+  "bootstrap_repetitions": 1000,
+  "patient_split_sha256": "6d35600afe23e3e58767e430beac5df9484ca29f2188457c5a0a049377dddb18",
+  "scans_requested": 210,
+  "scans_with_included_discs": 210,
+  "exclusions_by_reason": {
+    "grade_without_disc_mask": 7
+  },
+  "csf_reference_counts": {
+    "local_canal": 1362,
+    "scan_canal": 92
+  },
+  "scan_intensity_floor_counts": {
+    "-1000.0": 188,
+    "0.0": 22
+  },
+  "oblique_scans": 14,
+  "max_native_axis_tilt_degrees": 6.299999785463843,
+  "zero_based_numbering_scans": 2,
+  "created_utc": "2026-12-15T20:10:34.066829+00:00",
+  "population": "SPIDER public conventional sagittal T2 only, expert masks, valid Pfirrmann 1..5",
+  "source": "https://zenodo.org/records/10159290",
+  "feature_protocol": "scan-floor-corrected disc median / median brightest quartile of eroded canal; central PCA height; full disc volume",
+  "interpretation": "Internal grouped CV with expert masks; lumbar grading, not B segmentation or cervical/full-spine validation",
+  "software": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "SimpleITK": "2.5.8",
+    "matplotlib": "3.11.2",
+    "python": "3.12.14"
+  },
+  "input_metadata_sha256": {
+    "overview.csv": "bba75159d5c6ad773e561f4736a52fb5fdb0c16fdcad4f6881ad301fa0cf78a3",
+    "radiological_gradings.csv": "9b6045750dacb8a7f5313de5e5711c027a5a7a12cd7da14bb1d5e1c84ed39f10"
+  },
+  "analysis_module_sha256": "10a7b02ee028176e049dfd93b170cbcd655c02e6487227625c551c8575e43110",
+  "feature_summary": {
+    "disc_to_csf_signal": {
+      "min": 0.0,
+      "q25": 0.10284423828125,
+      "median": 0.1697998046875,
+      "q75": 0.25360107421875,
+      "max": 1.1464276697803586
+    },
+    "disc_height_mm": {
+      "min": 0.5236530936899021,
+      "q25": 5.233748997473839,
+      "median": 6.575661981617429,
+      "q75": 8.231652631879504,
+      "max": 18.166446639673946
+    },
+    "disc_volume_ml": {
+      "min": 1.176510427352445,
+      "q25": 4.900799734131187,
+      "median": 6.97752973414484,
+      "q75": 9.392770556173877,
+      "max": 29.16692746088667
+    }
+  },
+  "experiment_role": "independent replication; primary submission is Hatem 2026-12-15_disc-grading.md",
+  "original_execution_module_sha256": "10a7b02ee028176e049dfd93b170cbcd655c02e6487227625c551c8575e43110",
+  "repository_module": "spinebench/disc_grading_replication.py",
+  "repository_module_sha256": "4eb842c0313931eb5b43faab76dd99fd5af5c9b2c1ea0926e87e8fc5fbc7d251",
+  "module_rename_note": "Original execution module retained in its hash; repository filename and CLI docstring renamed after a concurrent primary implementation was published. Computation unchanged."
+}

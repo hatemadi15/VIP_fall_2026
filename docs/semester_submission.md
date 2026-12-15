@@ -4,6 +4,10 @@
 
 **VIP Fall 2026, cervical-spine MRI. 14 December 2026.** Prepared by Hatem Madi for the team (Hatem, Omar, Ranim, Youssuf and Fawzi). Advisor: Hadi Hasan.
 
+## 15 December addition: disc degeneration grading
+
+Hatem completed the [primary SPIDER grading experiment](../runs_to_be_done/reports/2026-12-15_disc-grading.md), reported in the [semester report](report/SpineBench_report.md): accuracy **48.2%**, quadratic weighted kappa **0.686**, 210 patients and 1,454 expert-masked discs. Youssuf independently implemented and ran a [local CPU replication](../runs_to_be_done/reports/2026-12-15_spider-disc-grading.md): **47.04%** accuracy, quadratic kappa **0.6759**, on the same cohort with a different documented measurement and patient-fold protocol. The replication adds source verification, geometric checks, explicit unmatched-mask exclusions and aggregate reproducibility records; it does not replace the primary results. Both experiments use expert masks and do not establish end-to-end or cervical/full-spine degeneration accuracy. This dated repository addendum does not regenerate the earlier video/PDF.
+
 ## Summary
 
 This semester we built three things:
@@ -49,15 +53,16 @@ Claude, an AI assistant, helped throughout. It wrote much of the code, ran the K
 The app is a page that runs on your own computer. You upload a spine MRI, and B segments it. It accepts NIfTI, MetaImage, NRRD, or a zip of one DICOM series, and works best on sagittal T2-weighted MRI of the cervical spine, as B was trained on. The page then shows:
 
 - **the levels found,** such as "Found vertebral bodies C2 to C7 (6); discs C2-C3 to C7-T1 (6)";
-- **what it found, in plain words.** These are automatic measurements on the segmentation against simple published limits: a narrowed disc, a missing disc between two bodies (a possible fusion), a disc reaching behind the bodies (a possible protrusion), loss of the cervical curve, a narrow canal by the Torg–Pavlov ratio, and problems with the result itself. Each flag gives the level and the measurement, and the flagged structures are outlined in red. It is not a diagnosis.
+- **what it found, in plain words.** These are automatic measurements on the segmentation against simple published limits: a narrowed disc, a missing disc between two bodies (a possible fusion), a disc reaching behind the bodies (a possible protrusion), loss of the cervical curve, a narrow canal by the Torgâ€“Pavlov ratio, and problems with the result itself. Each flag gives the level and the measurement, and the flagged structures are outlined in red. It is not a diagnosis.
 - **a sagittal view** with the segmentation over the scan and the level names beside the bodies, with a slider across the slices;
 - **a table of measurements per level** and each structure's level, volume and slices;
 - **downloads:** the mask on the scan's own grid, `summary.json` and `overlay.png`.
 
 Everything stays on the computer: the page listens only on the computer itself, and uploads are deleted when the app stops. On a laptop's processor a scan takes a few minutes; with an NVIDIA GPU it takes seconds. The model drops in as one folder made on Kaggle: B, arm `b`, fold 0. The checks were run on B's out-of-fold predictions of all 1,174 CSpineSeg development exams: 41% had no issue flagged, 58% a possible finding and 5% a problem with the result. These are rates on a clinical population, not accuracies, since no reference says which exams truly have each finding. The app is a research prototype, not for clinical use.
 
-**The video.** The video (2 min 47 s) shows the app on two public scans of one healthy volunteer from OpenNeuro ds004507 (CC0), with the head neutral and then bent down. B never trained on this dataset. So that the model weights stay on Kaggle, B (arm `b`, fold 0) segmented both scans there with the app's own predictor, on Kaggle's CPU, in 201 s and 195 s. The video shows the real app running on another machine: for each upload it replays B's mask and computes everything else live, the levels, the findings, the measurements and the view. The page says so on screen, and the replayed results match those computed on Kaggle exactly. On both scans B names C1 and the bodies and discs from C2 down into the upper thoracic spine. The app's own checks flag the result near the bottom of the image: T2 and T3 out of order on the neutral scan, and C7, the C7–T1 disc and T1 in separate pieces with the head bent down. On these scans B labels the spinous processes as part of their bodies, so the canal is not measured. No possible issue is flagged, as expected for a healthy volunteer.
+**The video.** The video (2 min 47 s) shows the app on two public scans of one healthy volunteer from OpenNeuro ds004507 (CC0), with the head neutral and then bent down. B never trained on this dataset. So that the model weights stay on Kaggle, B (arm `b`, fold 0) segmented both scans there with the app's own predictor, on Kaggle's CPU, in 201 s and 195 s. The video shows the real app running on another machine: for each upload it replays B's mask and computes everything else live, the levels, the findings, the measurements and the view. The page says so on screen, and the replayed results match those computed on Kaggle exactly. On both scans B names C1 and the bodies and discs from C2 down into the upper thoracic spine. The app's own checks flag the result near the bottom of the image: T2 and T3 out of order on the neutral scan, and C7, the C7â€“T1 disc and T1 in separate pieces with the head bent down. On these scans B labels the spinous processes as part of their bodies, so the canal is not measured. No possible issue is flagged, as expected for a healthy volunteer.
 
 <!-- figure: app -->
 
 <div class="page-break"></div>
+

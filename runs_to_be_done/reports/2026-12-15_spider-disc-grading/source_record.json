@@ -1,0 +1,23 @@
+{
+  "record": 10159290,
+  "doi": "10.5281/zenodo.10159290",
+  "files": {
+    "masks.zip": {
+      "size": 58222897,
+      "checksum": "md5:49861ff25a0108b3b69d0ce808ae51dc"
+    },
+    "radiological_gradings.csv": {
+      "size": 34417,
+      "checksum": "md5:a5b7a6ad7fb4daa0bfa650b716f026f6"
+    },
+    "images.zip": {
+      "size": 3700562886,
+      "checksum": "md5:7a9fa44aac0c72e2937bdef62cff88db"
+    },
+    "overview.csv": {
+      "size": 119856,
+      "checksum": "md5:f9a808d2cf67844baa32114a1a769fde"
+    }
+  },
+  "selection": "overview new_file_name ends with _t2; all 210 public sagittal T2 series"
+}

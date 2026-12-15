@@ -61,6 +61,10 @@ python -m spinebench.disc_grading data/spider --download --out results_disc_grad
 - **The steps for each stage** are in [the Kaggle runbook](docs/kaggle_runbook.md).
 - **What the repository holds:** no images, masks, model weights or per-patient tables.
 
+## Independent SPIDER grading replication
+
+Youssuf independently ran the three-feature expert-mask grading experiment on local CPU: 210 patients, 1,454 discs, five patient-grouped folds, **47.04% exact-grade accuracy** and **0.6759 quadratic weighted kappa**. The [replication report and confusion matrix](runs_to_be_done/reports/2026-12-15_spider-disc-grading.md) include verification, exclusions and reproduction records. [Its protocol](docs/spider_disc_grading.md) differs from Hatem's primary experiment above (48.2%, kappa 0.686); the primary implementation and paper figures remain unchanged. Run the replication with `python -m spinebench.disc_grading_replication --root data/spider --output outputs/spider_disc_grading` after installing `requirements-disc-grading.txt`.
+
 ## Current status
 
 - Step 1: literature review completed (cutoff: 2026-09-18), then extended to every dataset with a Kaggle copy (cutoff: 2026-10-23).
@@ -247,3 +251,4 @@ Raw CSpineSeg medical data is deliberately excluded from Git. Download it from [
 ## Bottom line
 
 CSpineSeg is an anatomical cervical MRI segmentation resource, not a fracture-labeled dataset. After the Step 3 search, the recommended core is (A) benchmarking public spine-MRI tools against CSpineSeg expert masks and (B) a level-aware model trained across datasets with conflicting label protocols. Neither needs a radiologist: their level references are points placed by two trained team members, and both run on Kaggle. (D) degeneration grading on cervical MRI is optional, because it needs new radiologist grades; see [the Step 3 document](docs/complementary_datasets_and_paper_direction.md). Reproducing the attached AUBMC vertebral-compression-fracture classifier would require new pathology labels and is not supported by CSpineSeg alone.
+
