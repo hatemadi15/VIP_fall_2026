@@ -79,5 +79,8 @@ All of this was fixed before any grade was read.
 ## Reproduce
 
 - **Locally, from Zenodo:** `python -m spinebench.disc_grading data/spider --download` (README, step 3).
+  - **The full local run on 15 December** (46 minutes, nearly all of it downloading) found the same 1,454 discs and the same measurements: every median and correlation is identical.
+  - **Its scores differ slightly:** accuracy 0.486 [0.453, 0.518] and quadratic kappa 0.687 [0.643, 0.726], against 0.482 and 0.686 on Kaggle.
+  - **The reason:** scikit-learn's GroupKFold assigned the patients to folds of the same sizes but different membership. The local session had version 1.9.1, and Kaggle's version differs.
 - **On Kaggle:** stage `disc-grading` with SPIDER attached.
 - **What leaves Kaggle:** the per-disc table (`disc_features.csv`) stays there. Only `summary.json` (aggregates) is copied to `docs/report/tables/`.

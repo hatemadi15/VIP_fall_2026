@@ -8,7 +8,7 @@ Run every step from the repository root, on Linux, macOS or Windows, with Python
 
 On 15 December 2026 these were checked in a Linux cloud session with Python 3.11:
 - **Step 2,** the tests.
-- **Step 3's command,** on SPIDER scans fetched from Zenodo. The full SPIDER run used the same code on Kaggle's copy of the same files.
+- **Step 3, the full run from Zenodo.** It took 46 minutes, nearly all of it downloading, and retried two server errors.
 - **The demo app's page** (step 4).
 
 **The results** are in [the semester report](docs/report/SpineBench_report.md), which has its figures and 25 references.
@@ -42,6 +42,7 @@ python -m spinebench.disc_grading data/spider --download --out results_disc_grad
 - **What it downloads:** SPIDER's public release (doi:10.5281/zenodo.10159290, CC BY 4.0), into `data/spider`.
 - **What it does:** it measures every graded disc on the sagittal T2 scans (signal relative to the spinal canal fluid, height and volume). Then it cross-validates a logistic regression by patient.
 - **What it prints:** accuracy, weighted kappa and the confusion matrix. `results_disc_grading/summary.json` holds the same.
+- **What to expect:** 1,454 discs from 210 patients. On 15 December this local run gave accuracy 0.486 and quadratic weighted kappa 0.687, and the report's Kaggle run gave 0.482 and 0.686. The measurements are identical. scikit-learn's GroupKFold puts patients into folds differently from one version to the next, so the scores can move by a few thousandths.
 - **To try it on a few scans first:** run `python demo/research_datasets_demo.py fetch spider --id 1_t2 --dest data/spider` for several IDs (1_t2, 2_t2, ...). Then run the command without `--download`, adding `--folds 2`.
 
 **4. Run the demo app.**
