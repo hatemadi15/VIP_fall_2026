@@ -1822,6 +1822,42 @@ def stage_findings_check(trainer: str = "b", dataset: str = "cspineseg", workers
               WORKING / "findings_check" / "exams.csv")
 
 
+def stage_disc_grading(folds: int = 5, series: str = "t2") -> None:
+    """Automatic disc degeneration grading (Hadi, 15 December 2026; spinebench.disc_grading): on SPIDER's sagittal
+    T2 scans, each graded disc's signal relative to the spinal canal, its height and its volume, from the image and
+    the expert mask; a logistic regression predicts the Pfirrmann grade, cross-validated by patient. Writes
+    results_disc_grading/disc_features.csv (one row per disc: it stays on Kaggle) and summary.json (aggregates).
+    Attach SPIDER (hatemmadi/spider-lumbar-spine-mri). CPU; scikit-learn as Kaggle has it."""
+
+    from . import disc_grading as dg
+
+    root = spider_root()
+    gradings = first("radiological_gradings.csv", depth=5)
+    if gradings is None:
+        raise SystemExit("SPIDER's radiological_gradings.csv is not under /kaggle/input.")
+    out = WORKING / "results_disc_grading"
+    started = time.time()
+    rows, problems = dg.spider_rows(root, gradings, (series,))
+    write_csv(rows, out / "disc_features.csv")
+    log(f"measured {len(rows)} graded discs from {len({r['scan'] for r in rows})} {series} scans "
+        f"in {time.time() - started:.0f} s; {len(problems)} problems")
+    for problem in problems:
+        log(f"  {problem}")
+    summary = dg.evaluate(rows, folds=folds)
+    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    model, base = summary["model"], summary["majority_baseline"]
+    log(f"{summary['discs']} discs from {summary['patients']} patients; grades {summary['grades']}; "
+        f"left out (a measurement missing): {summary['left_out']}; shifted patients {summary['shifted_patients']}")
+    log(f"classifier, out of fold: accuracy {model['accuracy']} {model['accuracy_95ci']}; weighted kappa linear "
+        f"{model['kappa_linear']} {model['kappa_linear_95ci']}, quadratic {model['kappa_quadratic']} "
+        f"{model['kappa_quadratic_95ci']}")
+    log(f"majority grade, out of fold: accuracy {base['accuracy']}; quadratic kappa {base['kappa_quadratic']}")
+    log(f"confusion matrix (rows true 1-5, columns predicted 1-5): {summary['confusion_matrix']['counts']}")
+    log(f"per fold: {summary['per_fold']}")
+    log(f"median by grade: {summary['median_by_grade']}")
+    log(f"Spearman with grade: {summary['spearman_with_grade']}; canal reference: {summary['canal_reference']}")
+
+
 STAGES = {
     "splits": stage_splits, "geometry": stage_geometry, "annotation": stage_annotation, "tool": stage_tool, "tune": stage_tune,
     "nnunet-prepare": stage_nnunet_prepare, "b-prepare": stage_b_prepare, "export-2d": stage_export_2d,
@@ -1832,7 +1868,7 @@ STAGES = {
     "baseline-two-stage": stage_baseline_two_stage, "score-external": stage_score_external,
     "points-review": stage_points_review,
     "points-finalize": stage_points_finalize, "score": stage_score, "demo-model": stage_demo_model,
-    "demo-scans": stage_demo_scans, "findings-check": stage_findings_check,
+    "demo-scans": stage_demo_scans, "findings-check": stage_findings_check, "disc-grading": stage_disc_grading,
 }
 
 
