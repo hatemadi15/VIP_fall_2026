@@ -6,7 +6,9 @@ For every graded disc on SPIDER's sagittal T2 scans, three measurements come fro
 - **signal:** the disc's mean T2 intensity in its three central sagittal slices (its mid-sagittal slice, where its
   area is largest, and the two beside it), divided by the median intensity of the spinal canal in the same slices,
   within MARGIN_MM above and below the disc. The canal is mostly fluid on T2, so the ratio compares across scans
-  and coils;
+  and coils. Both are measured from the image's zero-signal level, its minimum: SPIDER stores its MR images as
+  signed 16-bit integers with the empty background at -1000, so a ratio of the stored values would mean nothing
+  (the first run, on 15 December, did that and gave negative ratios);
 - **height (mm):** in the mid-sagittal slice, the disc's area divided by its length along its own long axis (the
   first principal axis of its pixels), so that a tilted disc such as L5-S1 is not measured too tall;
 - **volume (mL):** the disc mask's volume.
@@ -73,9 +75,10 @@ def align_grades(grades: dict[int, int], mask_discs: list[int]) -> tuple[dict[in
 # ---------------------------------------------------------------------------------------------------------
 
 def disc_measurements(image: np.ndarray, labels: np.ndarray, canal: np.ndarray, spacing: tuple[float, float, float],
-                      value: int, margin_mm: float = MARGIN_MM, min_pixels: int = 5) -> dict | None:
+                      value: int, margin_mm: float = MARGIN_MM, min_pixels: int = 5, zero: float = 0.0) -> dict | None:
     """One disc's signal ratio, height and volume. image, labels and canal are in RAS voxel order (axis 0 left to
-    right, 1 back to front, 2 foot to head), with spacing in mm; canal is labels == CANAL."""
+    right, 1 back to front, 2 foot to head), with spacing in mm; canal is labels == CANAL; zero is the image's
+    zero-signal level (its minimum), from which both intensities are measured."""
 
     disc = labels == value
     voxels = int(disc.sum())
@@ -85,7 +88,7 @@ def disc_measurements(image: np.ndarray, labels: np.ndarray, canal: np.ndarray, 
     mid = int(np.argmax(disc.sum(axis=(1, 2))))
     lo, hi = max(mid - 1, 0), min(mid + 2, disc.shape[0])
     central = disc[lo:hi]
-    signal = float(image[lo:hi][central].mean())
+    signal = float(image[lo:hi][central].mean()) - zero
 
     rows = np.nonzero(central.any(axis=(0, 1)))[0]
     margin = int(math.ceil(margin_mm / sz))
@@ -95,7 +98,7 @@ def disc_measurements(image: np.ndarray, labels: np.ndarray, canal: np.ndarray, 
                                  ("central slices", canal[lo:hi], image[lo:hi]),
                                  ("whole canal", canal, image)):
         if int(region.sum()) >= 20:
-            reference, where = float(np.median(values[region])), name
+            reference, where = float(np.median(values[region])) - zero, name
             break
     ratio = signal / reference if reference > 0 else math.nan
 
@@ -123,10 +126,11 @@ def scan_measurements(image_path: Path, mask_path: Path, values: list[int] | Non
     image = image.astype(np.float64)
     spacing = tuple(np.linalg.norm(affine[:3, :3], axis=0))
     canal = labels == CANAL
+    zero = float(image.min())  # SPIDER: -1000, its empty background
     wanted = values if values is not None else [v for v in DISC_VALUES if (labels == v).any()]
     out = {}
     for value in wanted:
-        found = disc_measurements(image, labels, canal, spacing, value)
+        found = disc_measurements(image, labels, canal, spacing, value, zero=zero)
         if found is not None:
             out[value] = found
     return out
@@ -290,3 +294,48 @@ def evaluate(rows: list[dict], folds: int = 5, resamples: int = 2000) -> dict:
         "canal_reference": {name: sum(1 for r in usable if r["canal_reference"] == name)
                             for name in ("near the disc", "central slices", "whole canal")},
     }
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the grading on a local copy of SPIDER: images/, masks/ and radiological_gradings.csv in one folder, as
+    the Zenodo record's archives unzip (doi:10.5281/zenodo.10159290)."""
+
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(prog="python -m spinebench.disc_grading", description=main.__doc__)
+    parser.add_argument("spider", type=Path, help="the folder holding images/, masks/ and radiological_gradings.csv")
+    parser.add_argument("--out", type=Path, default=Path("results_disc_grading"), help="where to write the results")
+    parser.add_argument("--folds", type=int, default=5, help="cross-validation folds, split by patient")
+    parser.add_argument("--series", default="t2", help="SPIDER series: t2 (sagittal T2, the default), t1 or t2_SPACE")
+    args = parser.parse_args(argv)
+
+    gradings = next(iter(sorted(args.spider.rglob("radiological_gradings.csv"))), None)
+    if gradings is None:
+        parser.error(f"no radiological_gradings.csv under {args.spider}")
+    rows, problems = spider_rows(args.spider, gradings, (args.series,))
+    for problem in problems:
+        print("  " + problem)
+    if not rows:
+        parser.error("no graded disc found")
+    args.out.mkdir(parents=True, exist_ok=True)
+    with (args.out / "disc_features.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    summary = evaluate(rows, folds=args.folds)
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    model = summary["model"]
+    print(f"{summary['discs']} discs from {summary['patients']} patients; grades {summary['grades']}")
+    print(f"accuracy {model['accuracy']} {model['accuracy_95ci']}; weighted kappa linear {model['kappa_linear']} "
+          f"{model['kappa_linear_95ci']}, quadratic {model['kappa_quadratic']} {model['kappa_quadratic_95ci']}; "
+          f"majority grade: accuracy {summary['majority_baseline']['accuracy']}")
+    print("confusion matrix (rows true grade 1-5, columns predicted 1-5):")
+    for grade, row in zip(GRADES, summary["confusion_matrix"]["counts"]):
+        print(f"  {grade}: {row}")
+    print(f"written to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

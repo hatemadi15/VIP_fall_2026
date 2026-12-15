@@ -52,6 +52,13 @@ def test_disc_measurements_on_a_tilted_disc():
     sx, sy, sz = spacing
     assert found["volume_ml"] == pytest.approx(5 * disc.sum() * sx * sy * sz / 1000)
     assert found["signal_ratio"] == pytest.approx(0.4)
+    # SPIDER's stored intensities carry an offset (background -1000): measured from the image's minimum, the ratio
+    # is the same as without the offset
+    stored = image - 1000.0
+    shifted = dg.disc_measurements(stored, labels, labels == 100, spacing, 201, zero=-1000.0)
+    assert shifted["signal_ratio"] == pytest.approx(0.4)
+    # from the stored values instead, the canal reference is negative and there is no ratio
+    assert math.isnan(dg.disc_measurements(stored, labels, labels == 100, spacing, 201)["signal_ratio"])
     assert found["canal_reference"] == "near the disc"
     assert found["height_mm"] == pytest.approx(8.0, rel=0.1)  # not the vertical extent of a 30-degree tilt
     assert dg.disc_measurements(image, labels, labels == 100, spacing, 202) is None
