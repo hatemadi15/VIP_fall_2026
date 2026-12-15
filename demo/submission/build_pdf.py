@@ -1,4 +1,5 @@
-"""Build the submission PDF: docs/semester_submission.md, then docs/semester_writeup_draft.md, as one A4 document.
+"""Build the submission PDF: docs/semester_submission.md, then docs/semester_writeup_draft.md and, when it
+exists, docs/disc_grading.md, as one A4 document.
 
 Usage: python demo/submission/build_pdf.py <figure folder> <out folder>
 The figure folder holds figures.json ([{"src": file name, "caption": text}], as in cards/figures.json) and the
@@ -22,6 +23,9 @@ front = front.replace("<!-- figure: app -->", "\n".join(
 body = (docs / "semester_writeup_draft.md").read_text(encoding="utf-8")
 body = body.replace("# SpineBench: Methods, Results and Limitations (semester draft)", "# Methods, Results and Limitations", 1)
 body = body.replace("**Draft of 12 December 2026.** ", "**Written on 12 December 2026.** ", 1)
+grading = docs / "disc_grading.md"  # added on 15 December: the disc degeneration grading, after the write-up
+if grading.exists():
+    body += '\n\n<div class="page-break"></div>\n\n' + grading.read_text(encoding="utf-8")
 for f in figures:
     (out / f["src"]).write_bytes((figures_dir / f["src"]).read_bytes())
 (out / "style.css").write_text((here / "style.css").read_text(encoding="utf-8"), encoding="utf-8")
