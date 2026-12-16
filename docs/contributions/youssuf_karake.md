@@ -1,5 +1,7 @@
 # Youssuf Karake: individual contribution record
 
+[Download the three-page contribution report (PDF)](youssuf_karake.pdf).
+
 SpineBench contributions
 
 Youssuf Karake, VIP Fall 2026. Individual contribution report, updated 16 December 2026.
