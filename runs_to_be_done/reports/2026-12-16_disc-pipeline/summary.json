@@ -1,0 +1,107 @@
+{
+  "accuracy": 0.4518569463548831,
+  "quadratic_weighted_kappa": 0.6580762388298633,
+  "linear_weighted_kappa": 0.5142060247071627,
+  "patients": 210,
+  "discs": 1454,
+  "folds": 5,
+  "patient_mean_accuracy": 0.4511866969009825,
+  "grade_counts": {
+    "1": 220,
+    "2": 341,
+    "3": 418,
+    "4": 291,
+    "5": 184
+  },
+  "majority_baseline": {
+    "accuracy": 0.2874828060522696,
+    "quadratic_weighted_kappa": 0.0,
+    "linear_weighted_kappa": 0.0
+  },
+  "confusion_matrix": [
+    [
+      141,
+      41,
+      20,
+      8,
+      10
+    ],
+    [
+      102,
+      124,
+      84,
+      18,
+      13
+    ],
+    [
+      44,
+      78,
+      134,
+      112,
+      50
+    ],
+    [
+      12,
+      13,
+      49,
+      130,
+      87
+    ],
+    [
+      4,
+      4,
+      11,
+      37,
+      128
+    ]
+  ],
+  "confusion_matrix_order": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "confusion_matrix_axes": "rows=true; columns=predicted",
+  "seed": 20261215,
+  "features": [
+    "disc_to_csf_signal",
+    "disc_height_mm",
+    "disc_volume_ml"
+  ],
+  "classifier": "StandardScaler + LogisticRegression(C=1, class_weight=balanced)",
+  "leakage_check": "all folds: zero patient overlap; scaler fitted within training fold",
+  "patient_bootstrap_95_ci": {
+    "accuracy": [
+      0.4218756593989884,
+      0.48059909853511956
+    ],
+    "quadratic_weighted_kappa": [
+      0.6089264812793767,
+      0.6987509760654089
+    ],
+    "linear_weighted_kappa": [
+      0.4746904853896171,
+      0.5503103990728861
+    ]
+  },
+  "bootstrap_repetitions": 1000,
+  "patient_split_sha256": "6d35600afe23e3e58767e430beac5df9484ca29f2188457c5a0a049377dddb18",
+  "feature_protocol": "posterior-fluid-roi-v1",
+  "scope": "expert-disc geometry, MRI-estimated posterior fluid ROI",
+  "end_to_end_validated": false,
+  "exclusions_by_reason": {
+    "missing mask or grade": 7
+  },
+  "created_utc": "2026-12-15T21:54:28.658150+00:00",
+  "grader_sha256": "ab8eec98d5cad859a3b72576566b4ae3a8184f0a2292d8814f234f9ef02499ae",
+  "software": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "SimpleITK": "2.5.8",
+    "joblib": "1.6.0",
+    "python": "3.12.14"
+  },
+  "software_record_note": "Recorded after execution in the unchanged fitting environment on 16 December 2026."
+}

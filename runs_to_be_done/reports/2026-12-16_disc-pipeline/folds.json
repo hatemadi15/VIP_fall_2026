@@ -1,0 +1,57 @@
+[
+  {
+    "fold": 0,
+    "train_patients": 168,
+    "test_patients": 42,
+    "train_discs": 1163,
+    "test_discs": 291,
+    "patient_overlap": 0,
+    "accuracy": 0.44673539518900346,
+    "quadratic_weighted_kappa": 0.6909756391105195,
+    "linear_weighted_kappa": 0.5242481142154165
+  },
+  {
+    "fold": 1,
+    "train_patients": 168,
+    "test_patients": 42,
+    "train_discs": 1162,
+    "test_discs": 292,
+    "patient_overlap": 0,
+    "accuracy": 0.4897260273972603,
+    "quadratic_weighted_kappa": 0.7080485031240816,
+    "linear_weighted_kappa": 0.5654562937863457
+  },
+  {
+    "fold": 2,
+    "train_patients": 168,
+    "test_patients": 42,
+    "train_discs": 1165,
+    "test_discs": 289,
+    "patient_overlap": 0,
+    "accuracy": 0.41522491349480967,
+    "quadratic_weighted_kappa": 0.6408373255429916,
+    "linear_weighted_kappa": 0.4859415006899632
+  },
+  {
+    "fold": 3,
+    "train_patients": 168,
+    "test_patients": 42,
+    "train_discs": 1162,
+    "test_discs": 292,
+    "patient_overlap": 0,
+    "accuracy": 0.4726027397260274,
+    "quadratic_weighted_kappa": 0.6980351602895554,
+    "linear_weighted_kappa": 0.5478212872956978
+  },
+  {
+    "fold": 4,
+    "train_patients": 168,
+    "test_patients": 42,
+    "train_discs": 1164,
+    "test_discs": 290,
+    "patient_overlap": 0,
+    "accuracy": 0.43448275862068964,
+    "quadratic_weighted_kappa": 0.553497607499756,
+    "linear_weighted_kappa": 0.4461198230800161
+  }
+]
