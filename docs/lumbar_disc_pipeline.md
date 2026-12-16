@@ -70,3 +70,8 @@ After preprocessing and quota checks, train dataset 203 with trainer `b`, initia
 ## Sharing and presentation
 
 Only aggregate results, code and documentation belong in GitHub. Patient tables, predictions, reviewer worklists and model artifacts remain private. The completed 15-slide `SpineBench_Segmentation_and_Grading.pptx` was uploaded and visibly verified in the shared **VIP – Fall 2026** OneDrive root at **2026-12-16 00:04:16 +02:00**. The deck separates completed expert-mask evidence from the pending end-to-end assessment.
+
+
+## Access update, 16 December 2026, 03:07:50 +02:00
+
+Youssuf's Kaggle login is restored and the account was verified. The private `hatemmadi/spinebench-b-collect` page returns “We can't find that page”, and the notebook is absent from the account's shared-notebook list. The current blocker is viewer access to that saved notebook output, not sign-in. Ask its owner to share it with `youssufkarake` as **Can view**, including the saved version containing the frozen B out-of-fold predictions and `folds.csv`. Then attach that output to the prepared private CPU evaluator. No new evaluation or GPU run was launched in this check.

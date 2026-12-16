@@ -35,3 +35,8 @@ These are **expert-disc-geometry feasibility results**, not predicted-mask or co
 The 15-slide PowerPoint was uploaded and visibly verified in the shared VIP - Fall 2026 OneDrive root at **16 December 2026, 00:04:16 +02:00**. It distinguishes completed results from pending validation. SHA-256: `f9a046f45029b9fd656e864e9070200650a2da36741c1d978ede636b724aa0df`.
 
 See the [implementation and run guide](../../docs/lumbar_disc_pipeline.md) and [Youssuf contribution record](../../docs/contributions/youssuf_karake.md). Patient-level tables, scans, masks and fitted models remain private; GitHub receives code, aggregate metrics and documentation only.
+
+
+## Access update, 16 December 2026, 03:07:50 +02:00
+
+Youssuf's Kaggle login is restored and the account was verified. The private `hatemmadi/spinebench-b-collect` page returns “We can't find that page”, and the notebook is absent from the account's shared-notebook list. The current blocker is viewer access to that saved notebook output, not sign-in. Ask its owner to share it with `youssufkarake` as **Can view**, including the saved version containing the frozen B out-of-fold predictions and `folds.csv`. Then attach that output to the prepared private CPU evaluator. No new evaluation or GPU run was launched in this check.
